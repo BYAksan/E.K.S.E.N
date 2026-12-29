@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.9.1 (2026-12-29)
+- Ajanlar sekmesinde her ajan ayrı bir kare: simgesi Claude mu Antigravity mi olduğunu gösterir, seni bekleyen kare kalın çerçevelidir.
+
 ## 2.9.0 (2026-12-29)
 - Tablete kurulu Teams ve Outlook'un bildirimleri Bilgi sayfasındaki "Teams/Mail" listesinde görünür; satıra dokununca uygulama açılır. Ayarlar'da bildirim erişimi ve "Metni gizle" seçeneği. Bildirimler yalnız bellekte tutulur.
 

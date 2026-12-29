@@ -1,12 +1,15 @@
 package com.vision.kiosk.ui.controllers
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.vision.kiosk.R
@@ -71,36 +74,56 @@ class AiAgentsPane(private val context: Context, root: View) {
         }
     }
 
-    /** Etkin ajan yoksa liste boş kalır. */
+    /** Stream Deck gibi: her ajan bir kare. Etkin ajan yoksa ekran boş kalır. */
     fun render() {
         if (!showingAgents) return
         list.removeAllViews()
-        for (agent in MediaHostRuntime.getAgents()) list.addView(row(agent))
+        for (chunk in MediaHostRuntime.getAgents().chunked(COLUMNS)) {
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            for (agent in chunk) {
+                row.addView(
+                    tile(agent),
+                    LinearLayout.LayoutParams(dp(TILE_DP), dp(TILE_DP)).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
+                )
+            }
+            list.addView(row, LinearLayout.LayoutParams(WRAP, WRAP))
+        }
     }
 
-    private fun row(agent: PcAgent): View {
-        val needsUser = agent.state == AgentState.WAITING || agent.state == AgentState.ERROR
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(52)
+    /** Simge uygulamayı, altındaki yazılar konuyu ve durumu söyler; seni bekleyen kare belirgin çizilir. */
+    private fun tile(agent: PcAgent): View {
+        val needsUser = agent.state == AgentState.WAITING || agent.state == AgentState.ERROR ||
+            agent.state == AgentState.MAYBE_WAITING
+        val tile = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(10), dp(14), dp(10), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(if (needsUser) 3 else 1), if (needsUser) primary else muted)
+            }
+            contentDescription = listOf(agent.app, agent.title, context.getString(label(agent.state))).joinToString(", ")
         }
-        fun text(value: String, size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
+        val icon = ImageView(context).apply {
+            setImageResource(if (agent.app == "Antigravity") R.drawable.ic_ai_antigravity else R.drawable.ic_ai_claude)
+            imageTintList = ColorStateList.valueOf(if (agent.state == AgentState.DONE) muted else primary)
+        }
+        tile.addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)))
+        fun text(value: String, size: Float, color: Int, lines: Int) = TextView(context).apply {
             text = value
             textSize = size
             setTextColor(color)
-            maxLines = 1
+            gravity = Gravity.CENTER
+            maxLines = lines
             ellipsize = TextUtils.TruncateAt.END
-            if (bold) setTypeface(typeface, Typeface.BOLD)
         }
-        val source = listOf(agent.app, agent.pcName).filter { it.isNotEmpty() }.joinToString(" · ")
-        row.addView(text(source, 14f, muted), LinearLayout.LayoutParams(dp(180), WRAP))
-        row.addView(text(agent.title, 18f, primary), LinearLayout.LayoutParams(0, WRAP, 1f))
-        row.addView(
-            text(context.getString(label(agent.state)), 15f, if (needsUser) primary else muted, needsUser),
-            LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(16) }
-        )
-        return row
+        val title = text(agent.title, 14f, primary, 2)
+        tile.addView(title, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
+        if (agent.pcName.isNotEmpty()) tile.addView(text(agent.pcName, 11f, muted, 1), LinearLayout.LayoutParams(MATCH, WRAP))
+        val state = text(context.getString(label(agent.state)), 13f, if (needsUser) primary else muted, 2)
+        if (needsUser) state.setTypeface(state.typeface, Typeface.BOLD)
+        tile.addView(state, LinearLayout.LayoutParams(MATCH, WRAP))
+        return tile
     }
 
     private fun label(state: AgentState): Int = when (state) {
@@ -115,6 +138,9 @@ class AiAgentsPane(private val context: Context, root: View) {
 
     private companion object {
         const val REFRESH_MS = 10_000L
+        const val COLUMNS = 5
+        const val TILE_DP = 150
+        const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
         const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
     }
 }
