@@ -88,6 +88,7 @@ class SettingsActivity : AppCompatActivity() {
         APPEARANCE(R.string.set_appearance),
         SCREEN(R.string.set_screen),
         INFO(R.string.set_info),
+        NOTIFICATIONS(R.string.set_notifications),
         HOMELAB(R.string.set_homelab),
         AI(R.string.set_ai),
         PCS(R.string.set_pcs),
@@ -192,6 +193,11 @@ class SettingsActivity : AppCompatActivity() {
         SystemUi.applyImmersive(this)
         SystemUi.applyOrientation(this, prefs.isFlipped180)
         applyNightBrightness()
+        // Android izin ekranından dönüşte "Açık/Kapalı" güncellensin.
+        if (section == Section.NOTIFICATIONS) {
+            render()
+            renderSectionList()
+        }
     }
 
     override fun onStop() {
@@ -269,6 +275,7 @@ class SettingsActivity : AppCompatActivity() {
             Section.APPEARANCE -> renderAppearance()
             Section.SCREEN -> renderScreen()
             Section.INFO -> renderInfo()
+            Section.NOTIFICATIONS -> renderNotificationSettings()
             Section.HOMELAB -> renderHomelab()
             Section.AI -> renderAi()
             Section.PCS -> renderPcs()
@@ -333,6 +340,9 @@ class SettingsActivity : AppCompatActivity() {
                     NightModeHelper.formatMinutes(prefs.nightEndMinutes)
             } else getString(R.string.set_off)
         Section.INFO -> placeName()
+        Section.NOTIFICATIONS -> getString(
+            if (TabletWorkNotifications.hasAccess(this)) R.string.set_work_notif_on else R.string.set_off
+        )
         Section.HOMELAB ->
             prefs.homelabBaseUrl.ifBlank { getString(R.string.set_url_missing) }
         Section.AI -> aiStore.getActiveProfile().name
@@ -547,6 +557,16 @@ class SettingsActivity : AppCompatActivity() {
             openSubPage(SubPage.LOCATION)
         }
 
+        addHeading(getString(R.string.set_market_shown))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        watchlist().forEach { list.addView(marketRow(list, it)) }
+        binding.content.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addAction(getString(R.string.set_market_add), R.attr.visionAccent) { openSubPage(SubPage.MARKET_ADD) }
+    }
+
+    // ------------------------------------------------------------ bildirimler
+
+    private fun renderNotificationSettings() {
         addHeading(getString(R.string.set_work_notif))
         val access = TabletWorkNotifications.hasAccess(this)
         addRow(
@@ -564,12 +584,6 @@ class SettingsActivity : AppCompatActivity() {
         addRow(getString(R.string.set_work_notif_hide), getString(R.string.set_work_notif_hide_desc), hide) {
             hide.toggle()
         }
-
-        addHeading(getString(R.string.set_market_shown))
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        watchlist().forEach { list.addView(marketRow(list, it)) }
-        binding.content.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addAction(getString(R.string.set_market_add), R.attr.visionAccent) { openSubPage(SubPage.MARKET_ADD) }
     }
 
     private fun placeName(): String =

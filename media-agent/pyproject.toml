@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "vision-media-agent"
 version = "0.1.0"
-description = "Headless PC media controller daemon (Windows SMTC & Linux MPRIS2) for Vision Android Kiosk"
+description = "Headless PC media controller daemon (Windows SMTC & Linux MPRIS2) for E.K.S.E.N Android Kiosk"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

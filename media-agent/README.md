@@ -1,6 +1,6 @@
-# Vision Media Agent (`vision-media-agent`)
+# E.K.S.E.N Media Agent (`vision-media-agent`)
 
-Samsung Galaxy Tab 4 10.1 (`SM-T530`) üzerindeki **Vision Android Kiosk** uygulamasının
+Samsung Galaxy Tab 4 10.1 (`SM-T530`) üzerindeki **E.K.S.E.N Android Kiosk** uygulamasının
 **Medya** sekmesi için arayüzsüz (headless, tray ikonsuz) arka plan PC medya ajanıdır.
 
 - **Windows:** Windows Runtime SMTC (`GlobalSystemMediaTransportControlsSessionManager`)

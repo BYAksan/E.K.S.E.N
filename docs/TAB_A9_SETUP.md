@@ -1,6 +1,6 @@
 # Galaxy Tab A9 (8/128 · `SM-X110`) Kurulum ve Debloat Rehberi (`TAB_A9_SETUP.md`)
 
-> **Amaç:** Yeni **Samsung Galaxy Tab A9 8/128 (`SM-X110`)** elinize geçtiğinde yaklaşık **10 dakikada** güvenli, düşük güç tüketimli ve 7/24 masa başı kullanıma hazır **Vision v2.1** kurulumunu tamamlamak.
+> **Amaç:** Yeni **Samsung Galaxy Tab A9 8/128 (`SM-X110`)** elinize geçtiğinde yaklaşık **10 dakikada** güvenli, düşük güç tüketimli ve 7/24 masa başı kullanıma hazır **E.K.S.E.N v2.1** kurulumunu tamamlamak.
 >
 > **Hedef profil:** MediaTek Helio G99 · 8 GB RAM / 128 GB · 8.7" `1340×800` (5:3) · Debloat edilmiş **Stock Samsung One UI** (Android 13–15) · Varsayılan **`Dengeli / Düşük Güç`** profili.
 
@@ -39,7 +39,7 @@ Ne beklemelisiniz?
 - Model: `SM-X110` (Tab A9 Wi-Fi)
 - Ekran: `Physical size: 1340x800` (One UI'da genellikle `213` veya `240 dpi` → yaklaşık `1006×601 dp` veya `893×533 dp`).
 - One UI sürüm kodu: Örneğin `60000` (One UI 6.0), `60101` (One UI 6.1) veya `70000` (One UI 7).
-- Vision v2 kurulduktan sonra aynı ekran ve bellek özetini **Ayarlar → Sistem Tanısı** satırından da canlı görebilirsiniz.
+- E.K.S.E.N v2 kurulduktan sonra aynı ekran ve bellek özetini **Ayarlar → Sistem Tanısı** satırından da canlı görebilirsiniz.
 
 ---
 
@@ -51,8 +51,8 @@ Ne beklemelisiniz?
 2. **Maksimum (%80)** seçeneğini etkinleştirin.
 3. Tabletin şarjı %80'in üzerindeyse birkaç saat kullanımda %80 civarına inip orada sabitlendiğini gözlemleyin.
 
-### 2.2 Doze / Deep Sleep İstisnası (Vision'ın Kesintisiz Çalışması İçin)
-Samsung One UI arka planda uygulamaları agresif uyutabilir. Vision'ı istisnaya alın:
+### 2.2 Doze / Deep Sleep İstisnası (E.K.S.E.N'in Kesintisiz Çalışması İçin)
+Samsung One UI arka planda uygulamaları agresif uyutabilir. E.K.S.E.N'ı istisnaya alın:
 
 ```bash
 adb shell dumpsys deviceidle whitelist +com.vision.kiosk
@@ -64,10 +64,10 @@ Doğrulamak için:
 adb shell dumpsys deviceidle whitelist | grep com.vision.kiosk
 ```
 
-Ayrıca tablet arayüzünde: **Ayarlar → Uygulamalar → Vision → Pil → Kısıtlamasız** seçeneğini işaretleyin (varsa **Ayarlar → Pil → Arka plan kullanım sınırları → Asla uyutulmayan uygulamalar** listesine **Vision** ekleyin).
+Ayrıca tablet arayüzünde: **Ayarlar → Uygulamalar → E.K.S.E.N → Pil → Kısıtlamasız** seçeneğini işaretleyin (varsa **Ayarlar → Pil → Arka plan kullanım sınırları → Asla uyutulmayan uygulamalar** listesine **E.K.S.E.N** ekleyin).
 
 ### 2.3 PC USB Güç Doğrulaması (`dumpsys battery`)
-Vision v2 varsayılan olarak **`Dengeli / Düşük Güç`** profiliyle çalışır; ancak PC USB portunun sağladığı akım port tipine göre değişir:
+E.K.S.E.N v2 varsayılan olarak **`Dengeli / Düşük Güç`** profiliyle çalışır; ancak PC USB portunun sağladığı akım port tipine göre değişir:
 
 | Port Tipi | Tipik Çıkış Akımı | Masa Başı Kiosk Beklentisi |
 |---|---|---|
@@ -75,7 +75,7 @@ Vision v2 varsayılan olarak **`Dengeli / Düşük Güç`** profiliyle çalış�
 | **USB-A 3.0 / 3.1** | `~900 mA` (4.5 W) | `Dengeli` profille çoğunlukla şarjı sabit tutar veya yavaşça doldurur. |
 | **USB-C (Anakart / Hub / PD)** | `1.5 A – 3.0 A` (7.5–15 W) | `Dengeli` ve `Zengin Görsel` profillerde rahatça %80'de sabit kalır. |
 
-Vision açıkken (normal masa başı parlaklığında ~%30) şu komutu çalıştırın:
+E.K.S.E.N açıkken (normal masa başı parlaklığında ~%30) şu komutu çalıştırın:
 
 ```bash
 adb shell dumpsys battery | grep -E "AC powered|USB powered|status|level|current now|temperature|voltage"
@@ -83,7 +83,7 @@ adb shell dumpsys battery | grep -E "AC powered|USB powered|status|level|current
 
 İpuçları:
 - `current now` değerinin işareti ve birimi modele göre **µA** veya **mA** olabilir; birkaç dakika arayla `level` değerinin düşmediğini ve `temperature` değerinin serin kaldığını (`< 38°C`) doğrulayın.
-- `USB powered: true` iken `level` sürekli düşüyorsa: kısa/kalın bir veri kablosu deneyin, USB-A 2.0 yerine USB-A 3.0 veya USB-C portuna geçin, parlaklığı düşürün ve Vision'da **`Dengeli / Düşük Güç`** profilinin seçili olduğundan emin olun.
+- `USB powered: true` iken `level` sürekli düşüyorsa: kısa/kalın bir veri kablosu deneyin, USB-A 2.0 yerine USB-A 3.0 veya USB-C portuna geçin, parlaklığı düşürün ve E.K.S.E.N'de **`Dengeli / Düşük Güç`** profilinin seçili olduğundan emin olun.
 
 ---
 
@@ -150,9 +150,9 @@ adb shell pm enable <PAKET_ADI>
 
 ---
 
-## Adım 4 — Vision v2 APK ve Native Video Uygulamaları Kurulumu (2 dk)
+## Adım 4 — E.K.S.E.N v2 APK ve Native Video Uygulamaları Kurulumu (2 dk)
 
-### 4.1 Vision v2 APK Derleme ve Yükleme
+### 4.1 E.K.S.E.N v2 APK Derleme ve Yükleme
 Linux (`my-laptop`) üzerinde depo kökünde:
 
 ```bash
@@ -166,14 +166,14 @@ APK zaten hazırsa doğrudan yüklemek için:
 adb install -r android-kiosk/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-İlk açılışta Vision'ın **Doze istisnasını** (Adım 2.2) uygulamayı kurduktan hemen sonra tekrar çalıştırdığınızdan emin olun:
+İlk açılışta E.K.S.E.N'in **Doze istisnasını** (Adım 2.2) uygulamayı kurduktan hemen sonra tekrar çalıştırdığınızdan emin olun:
 
 ```bash
 adb shell dumpsys deviceidle whitelist +com.vision.kiosk
 ```
 
 ### 4.2 Düşük Güçlü Native Video Uygulamaları
-Vision v2'nin **`Uygulamalar`** sekmesi önce kurulu **native** uygulamaları arar; bulursa doğrudan düşük güçle ve donanım hızlandırmalı Direct Play ile başlatır. WebView yalnızca yedek olarak kullanılır.
+E.K.S.E.N v2'nin **`Uygulamalar`** sekmesi önce kurulu **native** uygulamaları arar; bulursa doğrudan düşük güçle ve donanım hızlandırmalı Direct Play ile başlatır. WebView yalnızca yedek olarak kullanılır.
 
 | Amaç | Önerilen Native Uygulamalar (Paket Adı) | Neden? |
 |---|---|---|
@@ -183,11 +183,11 @@ Vision v2'nin **`Uygulamalar`** sekmesi önce kurulu **native** uygulamaları ar
 Kurulum notları:
 - **Jellyfin / Findroid:** Google Play veya F-Droid / resmi GitHub APK'sından kurun; sunucu adresi olarak `http://192.168.1.20:8096` tanımlayın ve **Direct Play**'in açık olduğundan emin olun.
 - **NewPipe / PipePipe / SmartTube / LibreTube:** Resmi GitHub / F-Droid sürümlerini indirip `adb install -r <DOSYA>.apk` ile kurun.
-- Vision **`Uygulamalar`** sekmesini açtığınızda kurulu uygulamalarda yeşil **`Native Hazır`** rozeti görünmelidir.
+- E.K.S.E.N **`Uygulamalar`** sekmesini açtığınızda kurulu uygulamalarda yeşil **`Native Hazır`** rozeti görünmelidir.
 
 ---
 
-## Adım 5 — Vision PC Agent v2 Kurulumu ve AI Bağlantısı (3 dk)
+## Adım 5 — E.K.S.E.N PC Agent v2 Kurulumu ve AI Bağlantısı (3 dk)
 
 ### 5.1 İş PC (Windows) Kurulumu ve Güvenlik Duvarı
 PowerShell'de `media-agent` klasöründe:
@@ -200,11 +200,11 @@ powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
 Kurumsal veya kısıtlı Windows Güvenlik Duvarı profillerinde **Özel (Private)** ağ için `TCP :8765` ve mDNS (`UDP :5353`) kurallarını (Yönetici PowerShell) ekleyebilirsiniz:
 
 ```powershell
-New-NetFirewallRule -DisplayName "Vision PC Agent NDJSON (TCP 8765)" -Direction Inbound -Protocol TCP -LocalPort 8765 -Profile Private -Action Allow
-New-NetFirewallRule -DisplayName "Vision PC Agent mDNS (UDP 5353)" -Direction Inbound -Protocol UDP -LocalPort 5353 -Profile Private -Action Allow
+New-NetFirewallRule -DisplayName "E.K.S.E.N PC Agent NDJSON (TCP 8765)" -Direction Inbound -Protocol TCP -LocalPort 8765 -Profile Private -Action Allow
+New-NetFirewallRule -DisplayName "E.K.S.E.N PC Agent mDNS (UDP 5353)" -Direction Inbound -Protocol UDP -LocalPort 5353 -Profile Private -Action Allow
 ```
 
-*(Not: Vision medya tüneli varsayılan olarak PC'den tablete giden `TCP :8765` bağlantısı kurar; kısıtlayıcı kurumsal ortamlarda `Outbound TCP 8765` izninin de açık olduğundan emin olun.)*
+*(Not: E.K.S.E.N medya tüneli varsayılan olarak PC'den tablete giden `TCP :8765` bağlantısı kurar; kısıtlayıcı kurumsal ortamlarda `Outbound TCP 8765` izninin de açık olduğundan emin olun.)*
 
 **Modem / Router DHCP IP Sabitleme (Önerilir):** Tablet (`SM-X110`), `homelab` (`192.168.1.10`) ve `low-level-homelab` (`192.168.1.20`) için modem arayüzünden MAC adresine göre **statik DHCP IP rezervasyonu** tanımlayın. Böylece yeniden başlatma sonrası mDNS engellense bile bağlantılar kopmaz.
 
@@ -231,7 +231,7 @@ Windows ajanı `%LOCALAPPDATA%\Microsoft\Windows\Notifications\wpndatabase.db` d
 
 ### 5.4 `homelab:8080` (`llama-swap`) AI Bağlantı Kontrolü
 1. Tablet ve `homelab` aynı LAN'da olmalıdır (`http://192.168.1.10:8080`).
-2. Vision → **Ayarlar → AI Profilleri** bölümünde varsayılan profili kontrol edin:
+2. E.K.S.E.N → **Ayarlar → AI Profilleri** bölümünde varsayılan profili kontrol edin:
    - Taban URL: `http://192.168.1.10:8080`
    - API Anahtarı: gerekmiyorsa boş, gerekiyorsa `<API_KEY>`
 3. **Bağlantıyı Test Et** ile model listesinin (`/v1/models`) döndüğünü doğrulayın.
@@ -244,7 +244,7 @@ Windows ajanı `%LOCALAPPDATA%\Microsoft\Windows\Notifications\wpndatabase.db` d
 Tüm maddeleri tek tek işaretleyin:
 
 - [ ] **6 Sekme:** Üst bardan `MagicMirror`, `Bilgi`, `Homelab`, `AI`, `PC & Medya` ve `Uygulamalar` sekmelerine taşma/kesilme olmadan geçiliyor.
-- [ ] **Responsive Ölçek:** **Ayarlar → Sistem Tanısı** satırında `Vision v2.0.0`, gerçek `1340×800` piksel ve `dp`/`dpi` değerleri görünüyor; `MagicMirror` saati ekrandan taşmıyor.
+- [ ] **Responsive Ölçek:** **Ayarlar → Sistem Tanısı** satırında `E.K.S.E.N v2.0.0`, gerçek `1340×800` piksel ve `dp`/`dpi` değerleri görünüyor; `MagicMirror` saati ekrandan taşmıyor.
 - [ ] **4 Tema:** `Obsidyen Enstrüman`, `Sıcak Atölye`, `Klasik MagicMirror` ve `Siber Terminal` (monospace dahil) temiz uygulanıyor.
 - [ ] **Görsel Profil:** Varsayılan **`Dengeli / Düşük Güç`** açık; **`Zengin Görsel`** açıldığında `PC & Medya` arka planı yumuşak blur (`RenderEffect`) ve daha akıcı geçişlerle çalışıyor.
 - [ ] **Gece Modu:** Açıldığında kök zemin saf `#000000`, saat/tarih sıcak kehribar netliğinde ve diğer kartlar loş sönümlü (`0.18f` / `0.25f`).

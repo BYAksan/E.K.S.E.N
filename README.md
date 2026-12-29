@@ -138,7 +138,7 @@ Uygulama ilk açılışta beş adımda stil, konum (81 il, 973 ilçe), ağdaki s
 
 Sunucu ve bilgisayar olmadan da saat, hava, piyasa ve stiller çalışır.
 
-Uygulama tablette ve kodda henüz eski çalışma adıyla, **Vision** olarak geçiyor.
+Kodda ve paket adında eski çalışma adı **Vision** duruyor.
 
 ## Derleme ve kurma
 

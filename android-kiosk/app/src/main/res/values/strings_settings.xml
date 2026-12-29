@@ -3,6 +3,7 @@
     <string name="set_appearance">Görünüm</string>
     <string name="set_screen">Ekran ve gece</string>
     <string name="set_info">Hava ve piyasa</string>
+    <string name="set_notifications">Bildirimler</string>
     <string name="set_homelab">Homelab</string>
     <string name="set_ai">AI</string>
     <string name="set_pcs">Bilgisayarlar</string>

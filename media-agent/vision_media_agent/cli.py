@@ -1,4 +1,4 @@
-"""Headless CLI entrypoint for Vision Media Agent (``pair`` and ``run``)."""
+"""Headless CLI entrypoint for E.K.S.E.N Media Agent (``pair`` and ``run``)."""
 
 from __future__ import annotations
 
@@ -30,13 +30,13 @@ _PIN_RE = re.compile(r"^\d{6}$")
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vision-media-agent",
-        description="Headless PC media controller daemon for Vision Android Kiosk.",
+        description="Headless PC media controller daemon for E.K.S.E.N Android Kiosk.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     pair_parser = subparsers.add_parser(
         "pair",
-        help="Pair this PC with the Vision tablet using a 6-digit PIN.",
+        help="Pair this PC with the E.K.S.E.N tablet using a 6-digit PIN.",
     )
     pair_parser.add_argument(
         "--pin",

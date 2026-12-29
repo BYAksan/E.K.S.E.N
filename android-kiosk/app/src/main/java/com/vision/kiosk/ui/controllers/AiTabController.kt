@@ -1498,7 +1498,7 @@ class AiTabController(
     private fun copyToClipboard(text: String, toastRes: Int = R.string.ai_copied) {
         if (text.isBlank()) return
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        cm.setPrimaryClip(ClipData.newPlainText("Vision AI", text))
+        cm.setPrimaryClip(ClipData.newPlainText("E.K.S.E.N AI", text))
         Toast.makeText(context, context.getString(toastRes), Toast.LENGTH_SHORT).show()
     }
 

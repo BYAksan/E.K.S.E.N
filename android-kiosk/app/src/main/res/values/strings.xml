@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Vision</string>
+    <string name="app_name">E.K.S.E.N</string>
     <string name="mode_magic_mirror">MagicMirror</string>
     <string name="mode_info_short">Bilgi</string>
     <string name="mode_homelab_short">Monitör</string>
@@ -216,7 +216,7 @@
     <string name="setup_done">Bitir</string>
     <string name="set_work_notif">Teams ve Outlook</string>
     <string name="set_work_notif_access">Bildirim erişimi</string>
-    <string name="set_work_notif_access_desc">Android ayarında Vision\'a izin ver; yalnız Teams ve Outlook okunur.</string>
+    <string name="set_work_notif_access_desc">Android ayarında E.K.S.E.N\'e izin ver; yalnız Teams ve Outlook okunur.</string>
     <string name="set_work_notif_on">Açık</string>
     <string name="set_work_notif_hide">Metni gizle</string>
     <string name="set_work_notif_hide_desc">Listede yalnız gönderen ve konu başlığı görünür.</string>

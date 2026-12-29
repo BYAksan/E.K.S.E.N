@@ -1,6 +1,6 @@
 # Homelab API
 
-Tablet (Vision Kiosk) için FastAPI tabanlı homelab servisidir. JSON
+Tablet (E.K.S.E.N Kiosk) için FastAPI tabanlı homelab servisidir. JSON
 uçları: `GET /api/state`, allowlist aksiyonlar ve
 To-Do uçları.
 
@@ -60,10 +60,10 @@ Tarayıcıda OpenAPI dokümantasyonu: `http://localhost:8080/docs`
 | `ENABLE_DOCKER_ACTIONS` | `false` | `true` olmadan docker aksiyonları (örn. `restart_jellyfin`) çalışmaz |
 | `DOCKER_TIMEOUT_SECONDS` | `10` | Docker CLI çağrıları için zaman aşımı |
 
-## Tablet bağlantısı (Vision Ayarları)
+## Tablet bağlantısı (E.K.S.E.N Ayarları)
 
 1. Homelab PC'nin yerel IP'sini öğrenin (örn. `192.168.1.50`).
-2. Tablette **Vision → Ayarlar → Homelab API** bölümüne:
+2. Tablette **E.K.S.E.N → Ayarlar → Homelab API** bölümüne:
    - **API URL**: `http://192.168.1.50:8080`
    - **API Key**: `.env` içindeki `HOMELAB_API_KEY` değeriyle aynı
 3. Kaydedin; tablet bir sonraki polling'de `GET /api/state` ile bağlanır.

@@ -7,7 +7,7 @@ $PythonWExe = Join-Path $VenvDir "Scripts\pythonw.exe"
 $TaskName = "VisionMediaAgent"
 $ConfigFile = Join-Path $env:APPDATA "vision-media-agent\config.json"
 
-Write-Host "Installing Vision Media Agent in $AgentRoot..."
+Write-Host "Installing E.K.S.E.N Media Agent in $AgentRoot..."
 
 if (Get-Command uv -ErrorAction SilentlyContinue) {
     if (-not (Test-Path $PythonExe)) {
@@ -46,7 +46,7 @@ Register-ScheduledTask `
     -Action $Action `
     -Trigger $Trigger `
     -Settings $Settings `
-    -Description "Headless Vision PC Media Agent (SMTC -> Vision Kiosk)" `
+    -Description "Headless E.K.S.E.N PC Media Agent (SMTC -> E.K.S.E.N Kiosk)" `
     -Force | Out-Null
 
 Write-Host "Registered windowless Scheduled Task '$TaskName' ($PythonWExe -m vision_media_agent.cli run)."

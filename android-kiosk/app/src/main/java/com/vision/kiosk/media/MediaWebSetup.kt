@@ -46,9 +46,9 @@ class MediaWebSetup(
         require(SAFE.matches(deviceId) && SAFE.matches(token) && SAFE.matches(host))
         val payload = Base64.getMimeEncoder(76, "\n".toByteArray()).encodeToString(zip)
         return """#!/usr/bin/env bash
-# Vision tablet bağlantısı (Linux). Bir kez çalıştırmak yeterli.
+# E.K.S.E.N tablet bağlantısı (Linux). Bir kez çalıştırmak yeterli.
 set -e
-say() { echo "${'$'}1"; command -v notify-send >/dev/null && notify-send "Vision tablet" "${'$'}1" || true; }
+say() { echo "${'$'}1"; command -v notify-send >/dev/null && notify-send "E.K.S.E.N tablet" "${'$'}1" || true; }
 trap 'say "Kurulum tamamlanamadı."' ERR
 python3 -c 'import PIL' 2>/dev/null || { say "python3-pil paketi eksik."; exit 1; }
 DIR="${'$'}HOME/.local/share/vision-media-agent"
@@ -82,14 +82,14 @@ PYTHONPATH="${'$'}DIR/agent.zip" python3 -m vision_media_agent.app
             """<h1>PIN doğru</h1>
 <p><a id="d" download="tablete-baglan.sh" href="data:application/x-sh;base64,$data">Bağlantı dosyasını indir</a></p>
 <p>İndirilen dosyaya sağ tıklayın: <b>Özellikler</b> içinde <b>program olarak çalıştır</b> iznini açın,
-sonra yine sağ tıklayıp <b>Program olarak çalıştır</b> deyin. Bir kez yeterli; uygulamalarınıza ve masaüstüne <b>Vision tablet</b> simgesi eklenir.</p>
+sonra yine sağ tıklayıp <b>Program olarak çalıştır</b> deyin. Bir kez yeterli; uygulamalarınıza ve masaüstüne <b>E.K.S.E.N tablet</b> simgesi eklenir.</p>
 <p>Şimdilik yalnızca Linux.</p>
 <script>document.getElementById('d').click()</script>"""
         )
     }
 
     private fun page(content: String): String = """<!doctype html><html lang="tr"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Vision tablet</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>E.K.S.E.N tablet</title>
 <style>body{background:#050505;color:#F3EDE0;font:18px/1.5 system-ui,sans-serif;max-width:420px;margin:12vh auto;padding:0 24px}
 h1{font-weight:400}input{font-size:32px;letter-spacing:.3em;width:100%;box-sizing:border-box;background:none;color:inherit;border:0;border-bottom:2px solid #C9B37E;padding:8px 0}
 button{margin-top:20px;font:inherit;background:#C9B37E;color:#050505;border:0;padding:12px 28px;border-radius:8px}a{color:#C9B37E}.e{color:#E8705F}</style>

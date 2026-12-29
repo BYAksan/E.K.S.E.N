@@ -7,7 +7,7 @@ SYSTEMD_USER_DIR="${HOME}/.config/systemd/user"
 SERVICE_FILE="${SYSTEMD_USER_DIR}/vision-media-agent.service"
 CONFIG_FILE="${HOME}/.config/vision-media-agent/config.json"
 
-echo "Installing Vision Media Agent in ${AGENT_DIR}..."
+echo "Installing E.K.S.E.N Media Agent in ${AGENT_DIR}..."
 
 if command -v uv >/dev/null 2>&1; then
     if [[ ! -x "${VENV_DIR}/bin/python" ]]; then
@@ -26,7 +26,7 @@ mkdir -p "${SYSTEMD_USER_DIR}"
 
 cat > "${SERVICE_FILE}" <<EOF
 [Unit]
-Description=Vision PC Media Agent (MPRIS2 -> Vision Kiosk)
+Description=E.K.S.E.N PC Media Agent (MPRIS2 -> E.K.S.E.N Kiosk)
 After=graphical-session.target dbus.socket
 PartOf=graphical-session.target
 

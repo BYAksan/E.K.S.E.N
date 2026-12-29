@@ -23,7 +23,7 @@ from vision_media_agent.client import (
 from vision_media_agent.config import AgentConfig, load_config, save_config
 from vision_media_agent.discovery import discover_via_mdns
 
-TITLE = "Vision tablet"
+TITLE = "E.K.S.E.N tablet"
 SERVICE = "vision-media-agent.service"
 
 
@@ -148,7 +148,7 @@ def install(root: Path, home: Path) -> None:
     unit = home / ".config/systemd/user" / SERVICE
     unit.parent.mkdir(parents=True, exist_ok=True)
     unit.write_text(
-        "[Unit]\nDescription=Vision tablet medya ajani\n"
+        "[Unit]\nDescription=E.K.S.E.N tablet medya ajani\n"
         f"[Service]\nEnvironment={_quote(f'PYTHONPATH={root}')}\n"
         f"ExecStart={_quote(sys.executable)} -m vision_media_agent.cli run\n"
         "Restart=always\nRestartSec=5\nTimeoutStopSec=5\n"
