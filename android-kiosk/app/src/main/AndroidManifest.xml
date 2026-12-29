@@ -9,6 +9,8 @@
 
     <queries>
         <package android:name="com.anthropic.claude" />
+        <package android:name="com.microsoft.teams" />
+        <package android:name="com.microsoft.office.outlook" />
         <package android:name="com.google.android.apps.antigravity" />
         <package android:name="org.jellyfin.mobile" />
         <package android:name="dev.jdtech.jellyfin" />
@@ -111,6 +113,16 @@
             android:exported="false"
             android:screenOrientation="unspecified"
             android:windowSoftInputMode="adjustResize|stateHidden" />
+        <!-- Teams ve Outlook bildirimleri; erişimi kullanıcı Android ayarından verir. -->
+        <service
+            android:name="com.vision.kiosk.util.WorkNotificationListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

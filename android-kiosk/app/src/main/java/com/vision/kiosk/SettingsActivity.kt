@@ -1,5 +1,6 @@
 package com.vision.kiosk
 
+import com.vision.kiosk.util.TabletWorkNotifications
 import android.annotation.SuppressLint
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -544,6 +545,24 @@ class SettingsActivity : AppCompatActivity() {
         }
         addRow(getString(R.string.set_city), value = value(placeName(), chevron = true)) {
             openSubPage(SubPage.LOCATION)
+        }
+
+        addHeading(getString(R.string.set_work_notif))
+        val access = TabletWorkNotifications.hasAccess(this)
+        addRow(
+            getString(R.string.set_work_notif_access),
+            getString(R.string.set_work_notif_access_desc),
+            value = value(getString(if (access) R.string.set_work_notif_on else R.string.set_off), chevron = true)
+        ) {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        val hide = SwitchCompat(this).apply {
+            isChecked = prefs.hideWorkNotificationText
+            contentDescription = getString(R.string.set_work_notif_hide)
+            setOnCheckedChangeListener { _, checked -> prefs.hideWorkNotificationText = checked }
+        }
+        addRow(getString(R.string.set_work_notif_hide), getString(R.string.set_work_notif_hide_desc), hide) {
+            hide.toggle()
         }
 
         addHeading(getString(R.string.set_market_shown))

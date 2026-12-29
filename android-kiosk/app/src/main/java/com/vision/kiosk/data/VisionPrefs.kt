@@ -108,6 +108,11 @@ class VisionPrefs private constructor(context: Context) {
         prefs.edit().putString("theme_weather_${group.key}", theme?.key.orEmpty()).apply()
     }
 
+    /** Teams/Outlook satırlarında metni gösterme. */
+    var hideWorkNotificationText: Boolean
+        get() = prefs.getBoolean("hide_work_notification_text", false)
+        set(value) = prefs.edit().putBoolean("hide_work_notification_text", value).apply()
+
     var nightModeScheduleEnabled: Boolean
         get() = prefs.getBoolean(KEY_NIGHT_MODE_SCHEDULE_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_NIGHT_MODE_SCHEDULE_ENABLED, value).apply()

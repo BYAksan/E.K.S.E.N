@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.9.0 (2026-12-29)
+- Tablete kurulu Teams ve Outlook'un bildirimleri Bilgi sayfasındaki "Teams/Mail" listesinde görünür; satıra dokununca uygulama açılır. Ayarlar'da bildirim erişimi ve "Metni gizle" seçeneği. Bildirimler yalnız bellekte tutulur.
+
 ## 2.8.0 (2026-12-29)
 - AI sayfasında ikinci sekme: Ajanlar. Bilgisayardaki Claude ve Antigravity işlerinin konu başlığı ve durumu (çalışıyor, bekliyor, tamamladı, hata verdi) görünür; soru ve cevap içeriği gönderilmez.
 

@@ -95,8 +95,8 @@
     <!-- Bilgi Paneli Bildirim Filtreleri -->
     <string name="notif_filter_all">Tümü</string>
     <string name="notif_filter_homelab">Homelab</string>
-    <string name="notif_filter_work">İş: Teams/Mail</string>
-    <string name="notif_work_empty">Sessiz iş bildirimi yok.</string>
+    <string name="notif_filter_work">Teams/Mail</string>
+    <string name="notif_work_empty">Teams/Mail bildirimi yok.</string>
     <string name="notif_work_focus_sent">%1$s öne getiriliyor…</string>
     <string name="notif_work_focus_unavailable">Bu bildirim için PC kısayolu yok.</string>
     <string name="notif_work_badge">İŞ</string>
@@ -214,4 +214,10 @@
     <string name="setup_skip">Atla</string>
     <string name="setup_next">Devam</string>
     <string name="setup_done">Bitir</string>
+    <string name="set_work_notif">Teams ve Outlook</string>
+    <string name="set_work_notif_access">Bildirim erişimi</string>
+    <string name="set_work_notif_access_desc">Android ayarında Vision\'a izin ver; yalnız Teams ve Outlook okunur.</string>
+    <string name="set_work_notif_on">Açık</string>
+    <string name="set_work_notif_hide">Metni gizle</string>
+    <string name="set_work_notif_hide_desc">Listede yalnız gönderen ve konu başlığı görünür.</string>
 </resources>

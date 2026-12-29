@@ -52,6 +52,7 @@ import com.vision.kiosk.model.ServiceItem
 import com.vision.kiosk.model.VisualProfile
 import com.vision.kiosk.model.WeatherData
 import com.vision.kiosk.model.WorkNotificationItem
+import com.vision.kiosk.util.TabletWorkNotifications
 import com.vision.kiosk.ui.MetricGaugeMath
 import com.vision.kiosk.ui.ResponsiveMetrics
 import com.vision.kiosk.ui.SystemUi
@@ -208,7 +209,7 @@ class MainActivity : AppCompatActivity() {
         override fun onWorkNotificationsChanged(items: List<WorkNotificationItem>) {
             handler.post {
                 if (!isDestroyed && !isFinishing) {
-                    handleWorkNotificationsUpdate(items)
+                    handleWorkNotificationsUpdate(items + TabletWorkNotifications.items())
                 }
             }
         }
@@ -361,7 +362,12 @@ class MainActivity : AppCompatActivity() {
         MediaHostRuntime.attach(this, prefs, mediaHostListener)
         mediaSnapshot = MediaHostRuntime.getSnapshot()
         connectedPcs = MediaHostRuntime.getConnectedPcs()
-        workNotifications = MediaHostRuntime.getAllWorkNotifications()
+        TabletWorkNotifications.onChanged = {
+            handleWorkNotificationsUpdate(
+                MediaHostRuntime.getAllWorkNotifications() + TabletWorkNotifications.items()
+            )
+        }
+        workNotifications = MediaHostRuntime.getAllWorkNotifications() + TabletWorkNotifications.items()
         lastWorkNotifIds = workNotifications.map { it.id }.toSet()
         updateOnAirBadge()
         pushPcMediaState()
@@ -447,6 +453,7 @@ class MainActivity : AppCompatActivity() {
         pcMediaController.onTabHidden()
         batteryMonitor.stop()
         MediaHostRuntime.detach(mediaHostListener)
+        TabletWorkNotifications.onChanged = null
         poller?.stop()
         poller = null
         runtimeScope?.cancel()
@@ -1440,9 +1447,10 @@ class MainActivity : AppCompatActivity() {
             row.notifPriorityBadge.text = getString(R.string.notif_work_badge)
             row.notifPriorityBadge.setTextColor(accent)
             row.notifSource.text = "${item.app} · ${item.deviceName}"
+            val hideBody = prefs.hideWorkNotificationText
             row.notifTime.text = shortTime(item.timestamp)
             row.notifTitle.text = item.title
-            if (item.body.isBlank()) {
+            if (item.body.isBlank() || hideBody) {
                 row.notifBody.visibility = View.GONE
             } else {
                 row.notifBody.visibility = View.VISIBLE
@@ -1488,6 +1496,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun onWorkNotificationClicked(item: WorkNotificationItem) {
         val btnId = item.focusButtonId
+        if (item.deviceId == TabletWorkNotifications.DEVICE_ID) {
+            val launch = btnId?.let { packageManager.getLaunchIntentForPackage(it) }
+            if (launch != null) startActivity(launch)
+            return
+        }
         if (btnId.isNullOrBlank()) {
             showNotifFeedback(getString(R.string.notif_work_focus_unavailable))
             return
