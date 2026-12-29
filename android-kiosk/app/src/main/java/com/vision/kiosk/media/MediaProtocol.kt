@@ -4,6 +4,8 @@ import com.vision.kiosk.model.MediaCommand
 import com.vision.kiosk.model.MediaKind
 import com.vision.kiosk.model.MediaPlaybackStatus
 import com.vision.kiosk.model.MediaState
+import com.vision.kiosk.model.AgentState
+import com.vision.kiosk.model.PcAgent
 import com.vision.kiosk.model.PcHostStats
 import com.vision.kiosk.model.PcPresence
 import com.vision.kiosk.model.WorkNotificationItem
@@ -58,6 +60,8 @@ object MediaProtocol {
         data class HostStatsMessage(
             val stats: PcHostStats
         ) : MediaMessage()
+
+        data class AgentsMessage(val items: List<PcAgent>) : MediaMessage()
 
         data class PresenceMessage(
             val presence: PcPresence
@@ -129,6 +133,7 @@ object MediaProtocol {
                 "deck_config", "deck_state", "deck_result" -> ParseResult.Ok(MediaMessage.Ignored)
                 "presence" -> parsePresence(obj)
                 "host_stats" -> parseHostStats(obj)
+                "agents" -> parseAgents(obj)
                 "deck_exec" -> parseDeckExec(obj)
                 "work_notifications" -> parseWorkNotifications(obj)
                 "ping" -> ParseResult.Ok(MediaMessage.Ping)
@@ -260,6 +265,18 @@ object MediaProtocol {
                 )
             )
         )
+    }
+
+    private fun parseAgents(obj: JSONObject): ParseResult {
+        val arr = obj.optJSONArray("items")
+            ?: return ParseResult.Error(ERR_BAD_REQUEST, "agents requires items array")
+        val items = (0 until minOf(arr.length(), 20)).mapNotNull { i ->
+            val item = arr.optJSONObject(i) ?: return@mapNotNull null
+            val state = AgentState.entries.find { it.name.equals(item.optString("state"), ignoreCase = true) }
+                ?: return@mapNotNull null
+            PcAgent(item.optString("app").take(24), item.optString("title").take(80), state)
+        }
+        return ParseResult.Ok(MediaMessage.AgentsMessage(items))
     }
 
     private fun parsePresence(obj: JSONObject): ParseResult {
@@ -419,6 +436,16 @@ object MediaProtocol {
                     .put("uptime_hours", message.stats.uptimeHours)
                     .putOpt("battery_percent", message.stats.batteryPercent)
                     .put("charging", message.stats.charging)
+            }
+            is MediaMessage.AgentsMessage -> {
+                val arr = JSONArray()
+                for (agent in message.items) {
+                    arr.put(
+                        JSONObject().put("app", agent.app).put("title", agent.title)
+                            .put("state", agent.state.name.lowercase(java.util.Locale.ROOT))
+                    )
+                }
+                obj.put("type", "agents").put("items", arr)
             }
             is MediaMessage.PresenceMessage -> {
                 obj.put("type", "presence")

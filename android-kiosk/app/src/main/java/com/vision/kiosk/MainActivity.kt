@@ -177,6 +177,10 @@ class MainActivity : AppCompatActivity() {
     private val infoDateFormat = SimpleDateFormat("dd MMMM, EEEE", Locale("tr", "TR"))
 
     private val mediaHostListener = object : MediaHostRuntime.Listener {
+        override fun onAgentsChanged() {
+            if (::aiController.isInitialized) aiController.onAgentsChanged()
+        }
+
         override fun onHostStatsChanged() {
             if (currentMode == ScreenMode.DASHBOARD) renderDashboard()
         }

@@ -8,6 +8,7 @@ import com.vision.kiosk.model.ConnectedPcInfo
 import com.vision.kiosk.model.MediaCommand
 import com.vision.kiosk.model.MediaDisplaySnapshot
 import com.vision.kiosk.model.MonitoredPc
+import com.vision.kiosk.model.PcAgent
 import com.vision.kiosk.model.PcHostStats
 import com.vision.kiosk.model.PcPresence
 import com.vision.kiosk.model.WorkNotificationItem
@@ -36,6 +37,7 @@ object MediaHostRuntime {
         fun onServerError(message: String) {}
         fun onLocalIpChanged(ip: String?) {}
         fun onHostStatsChanged() {}
+        fun onAgentsChanged() {}
     }
 
     private val lock = Any()
@@ -66,6 +68,22 @@ object MediaHostRuntime {
 
     private val hostStats = ConcurrentHashMap<String, Pair<PcHostStats, Long>>()
 
+    /** Ajan boş olmayan listeyi 10 sn'de bir yineler; susan bilgisayarın satırları düşer. */
+    private const val AGENTS_FRESH_MS = 30_000L
+
+    private val agents = ConcurrentHashMap<String, Pair<List<PcAgent>, Long>>()
+
+    /** Tüm bilgisayarların etkin ajanları; beklenenler önde. Birden çok PC varsa adı da yazılır. */
+    fun getAgents(): List<PcAgent> {
+        val devices = synchronized(lock) { pairingManager }?.pairedDevices().orEmpty()
+        val now = System.currentTimeMillis()
+        return devices.flatMap { device ->
+            val last = agents[device.deviceId]?.takeIf { now - it.second <= AGENTS_FRESH_MS }
+            val name = if (devices.size > 1) device.deviceName else ""
+            last?.first.orEmpty().map { it.copy(pcName = name) }
+        }.sortedBy { it.state.ordinal }
+    }
+
     /** Eşleşmiş tüm bilgisayarlar; 20 sn'dir ölçüm gelmeyenin [MonitoredPc.stats] alanı null. */
     fun getMonitoredPcs(): List<MonitoredPc> {
         val devices = synchronized(lock) { pairingManager }?.pairedDevices().orEmpty()
@@ -80,6 +98,7 @@ object MediaHostRuntime {
         synchronized(lock) { pairingManager }?.removeDevice(deviceId)
         synchronized(lock) { server }?.dropDevice(deviceId)
         hostStats.remove(deviceId)
+        agents.remove(deviceId)
     }
 
     fun attach(context: Context, prefs: VisionPrefs, listener: Listener) {
@@ -286,6 +305,10 @@ object MediaHostRuntime {
             onHostStats = { deviceId, stats ->
                 hostStats[deviceId] = stats to System.currentTimeMillis()
                 mainHandler.post { for (l in listeners) l.onHostStatsChanged() }
+            },
+            onAgents = { deviceId, items ->
+                agents[deviceId] = items to System.currentTimeMillis()
+                mainHandler.post { for (l in listeners) l.onAgentsChanged() }
             },
             onPresenceChanged = { deviceId, presence ->
                 mainHandler.post {

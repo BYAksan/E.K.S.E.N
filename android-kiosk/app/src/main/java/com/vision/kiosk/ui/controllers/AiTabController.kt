@@ -95,7 +95,9 @@ class AiTabController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val aiRoot: View = rootView
-    private val hub: ViewGroup = rootView.findViewById(R.id.aiHub)
+    private val hub: View = rootView.findViewById(R.id.aiHubPage)
+    private val hubIcons: ViewGroup = rootView.findViewById(R.id.aiHub)
+    private val agentsPane = AiAgentsPane(context, rootView)
     private val content: View = rootView.findViewById(R.id.aiContent)
     private val btnHubBack: ImageButton = rootView.findViewById(R.id.btnAiHubBack)
     private val btnModeHermes: TextView = rootView.findViewById(R.id.btnAiModeHermes)
@@ -243,7 +245,11 @@ class AiTabController(
 
     fun onTabShown() {
         isTabVisible = true
-        if (!detailOpen) return
+        if (!detailOpen) {
+            agentsPane.start()
+            return
+        }
+        agentsPane.stop()
         if (hermesMode) {
             ensureHermesWebView()
             return
@@ -262,6 +268,7 @@ class AiTabController(
     fun onTabHidden() {
         isTabVisible = false
         showHub()
+        agentsPane.stop()
     }
 
     fun onStop() {
@@ -442,7 +449,10 @@ class AiTabController(
         chatAdapter.notifyDataSetChanged()
     }
 
+    fun onAgentsChanged() = agentsPane.render()
+
     fun release() {
+        agentsPane.stop()
         destroyHermesWebView()
         stopStream(showStoppedMessage = false)
         activeModelsJob?.cancel()
@@ -480,6 +490,7 @@ class AiTabController(
         destroyHermesWebView()
         content.visibility = View.GONE
         hub.visibility = View.VISIBLE
+        if (isTabVisible) agentsPane.start()
     }
 
     /** Uygulama kuruluysa açar, değilse Play Store sayfasına götürür. */
@@ -496,8 +507,9 @@ class AiTabController(
     /** Tema ve gece modunda giriş ekranının yazı, simge ve çizgi renkleri. */
     private fun tintHub(primary: Int, muted: Int) {
         btnHubBack.imageTintList = ColorStateList.valueOf(primary)
-        for (i in 0 until hub.childCount) {
-            val child = hub.getChildAt(i)
+        agentsPane.tint(primary, muted)
+        for (i in 0 until hubIcons.childCount) {
+            val child = hubIcons.getChildAt(i)
             if (child !is ViewGroup) {
                 child.setBackgroundColor(muted)
                 continue

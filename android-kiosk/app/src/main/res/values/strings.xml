@@ -144,6 +144,13 @@
     <string name="monitor_add_info">Eklenecek bilgisayarın tarayıcısında %1$s adresini açıp %2$s PIN\'ini yazın. Medya’nın hangi bilgisayarda çalışacağını bilgisayarın adının altından seçersiniz.</string>
     <string name="monitor_remove_title">%1$s listeden çıkarılsın mı?</string>
     <string name="monitor_remove">Çıkar</string>
+    <string name="ai_tab_apps">Uygulamalar</string>
+    <string name="ai_tab_agents">Ajanlar</string>
+    <string name="ai_agent_working">çalışıyor</string>
+    <string name="ai_agent_waiting">bekliyor</string>
+    <string name="ai_agent_maybe_waiting">onay bekliyor olabilir</string>
+    <string name="ai_agent_done">tamamladı</string>
+    <string name="ai_agent_error">hata verdi</string>
     <string name="ai_hub_homelab">Homelab</string>
     <string name="ai_hub_homelab_desc">Hermes</string>
     <string name="ai_hub_claude">Claude</string>

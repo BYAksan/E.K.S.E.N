@@ -5,6 +5,7 @@ import com.vision.kiosk.model.MediaCommand
 import com.vision.kiosk.model.MediaDisplaySnapshot
 import com.vision.kiosk.model.PairResult
 import com.vision.kiosk.model.PairedMediaDevice
+import com.vision.kiosk.model.PcAgent
 import com.vision.kiosk.model.PcHostStats
 import com.vision.kiosk.model.PcPresence
 import com.vision.kiosk.model.WorkNotificationItem
@@ -67,7 +68,8 @@ class MediaReceiverServer(
     private val onPresenceChanged: (deviceId: String, presence: PcPresence) -> Unit = { _, _ -> },
     private val onConnectedCountChanged: (Int) -> Unit = {},
     private val agentZip: (() -> ByteArray?)? = null,
-    private val onHostStats: (deviceId: String, stats: PcHostStats) -> Unit = { _, _ -> }
+    private val onHostStats: (deviceId: String, stats: PcHostStats) -> Unit = { _, _ -> },
+    private val onAgents: (deviceId: String, agents: List<PcAgent>) -> Unit = { _, _ -> }
 ) {
     private data class PairFailureState(
         val failures: Int,
@@ -850,6 +852,21 @@ class MediaReceiverServer(
                                             running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId
                                         }
                                         if (isCurrent) onHostStats(currentAuth.deviceId, msg.stats)
+                                    }
+
+                                    is MediaProtocol.MediaMessage.AgentsMessage -> {
+                                        if (currentAuth == null) {
+                                            sendAndCloseDirect(
+                                                socket,
+                                                null,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                            )
+                                            break
+                                        }
+                                        val isCurrent = synchronized(sessionsLock) {
+                                            running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId
+                                        }
+                                        if (isCurrent) onAgents(currentAuth.deviceId, msg.items)
                                     }
 
                                     is MediaProtocol.MediaMessage.PresenceMessage -> {

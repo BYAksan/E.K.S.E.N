@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.8.0 (2026-12-29)
+- AI sayfasında ikinci sekme: Ajanlar. Bilgisayardaki Claude ve Antigravity işlerinin konu başlığı ve durumu (çalışıyor, bekliyor, tamamladı, hata verdi) görünür; soru ve cevap içeriği gönderilmez.
+
 ## 2.7.6 (2026-12-29)
 - Gizli Deck ekranı ve ajandaki kodu, eski tasarım taslakları ve çalışma notları kaldırıldı. Ses düğmeleri ve iş bildirimine dokunma aynı çalışıyor.
 

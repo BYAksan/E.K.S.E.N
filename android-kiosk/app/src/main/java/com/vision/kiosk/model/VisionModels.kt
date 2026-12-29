@@ -190,6 +190,16 @@ data class TodoItem(
     val category: String? = null
 )
 
+enum class AgentState { WAITING, MAYBE_WAITING, ERROR, WORKING, DONE }
+
+/** Bilgisayardaki bir yapay zekâ ajanı: yalnız uygulama, konu başlığı ve durum. */
+data class PcAgent(
+    val app: String,
+    val title: String,
+    val state: AgentState,
+    val pcName: String = ""
+)
+
 /** Bağlı PC'nin gönderdiği kaynak kullanımı. */
 data class PcHostStats(
     val cpuPercent: Double,

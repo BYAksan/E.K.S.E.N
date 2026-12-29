@@ -18,6 +18,7 @@ from .pc_actions import async_focus_work_app, execute_system_action
 from .discovery import DiscoveryError, resolve_tablet_endpoint
 from .host_stats import HostStatsReader
 from .presence import PresenceReader
+from .agent_status import AgentStatusReader
 from .work_notifications import WorkNotificationReader
 
 logger = logging.getLogger(__name__)
@@ -432,6 +433,14 @@ async def run_session(
                     await send_json(payload)
                 await asyncio.sleep(HOST_STATS_INTERVAL_SEC)
 
+        async def agents_loop() -> None:
+            reader = AgentStatusReader()
+            while True:
+                payload = await asyncio.to_thread(reader.poll)
+                if payload is not None:
+                    await send_json(payload)
+                await asyncio.sleep(1.0)
+
         tasks = [
             asyncio.create_task(reader_loop(), name="vision-reader"),
             asyncio.create_task(keepalive_loop(), name="vision-keepalive"),
@@ -439,6 +448,7 @@ async def run_session(
             asyncio.create_task(notifications_loop(), name="vision-notifications"),
             asyncio.create_task(presence_loop(), name="vision-presence"),
             asyncio.create_task(host_stats_loop(), name="vision-host-stats"),
+            asyncio.create_task(agents_loop(), name="vision-agents"),
         ]
         try:
             done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
