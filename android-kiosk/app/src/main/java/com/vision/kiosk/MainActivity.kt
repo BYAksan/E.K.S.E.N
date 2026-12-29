@@ -367,8 +367,10 @@ class MainActivity : AppCompatActivity() {
                 MediaHostRuntime.getAllWorkNotifications() + TabletWorkNotifications.items()
             )
         }
-        workNotifications = MediaHostRuntime.getAllWorkNotifications() + TabletWorkNotifications.items()
-        lastWorkNotifIds = workNotifications.map { it.id }.toSet()
+        // Ekran başka uygulamadayken gelenler de okunmadı noktasını yaksın.
+        handleWorkNotificationsUpdate(
+            MediaHostRuntime.getAllWorkNotifications() + TabletWorkNotifications.items()
+        )
         updateOnAirBadge()
         pushPcMediaState()
 

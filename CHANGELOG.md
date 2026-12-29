@@ -2,6 +2,10 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.10.2 (2026-12-29)
+- Başka bir uygulamadayken gelen Teams/Outlook bildirimleri dönünce Bilgi sekmesinde okunmadı noktasını yakar.
+- "Metni gizle" açıklaması düzeltildi.
+
 ## 2.10.1 (2026-12-29)
 - Ajan karelerinde Claude (turuncu) ve Antigravity (mavi) için yeni dolgun simgeler.
 - Tamamlanan karede geri sayım var; 5 dakika sonra kendiliğinden kalkar.

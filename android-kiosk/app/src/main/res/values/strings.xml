@@ -219,5 +219,5 @@
     <string name="set_work_notif_access_desc">Android ayarında E.K.S.E.N\'e izin ver; yalnız Teams ve Outlook okunur.</string>
     <string name="set_work_notif_on">Açık</string>
     <string name="set_work_notif_hide">Metni gizle</string>
-    <string name="set_work_notif_hide_desc">Listede yalnız gönderen ve konu başlığı görünür.</string>
+    <string name="set_work_notif_hide_desc">Listede ileti metni gizlenir; yalnız başlık (çoğunlukla gönderen) görünür.</string>
 </resources>

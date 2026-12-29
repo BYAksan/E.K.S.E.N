@@ -21,6 +21,13 @@ object TabletWorkNotifications {
         "com.microsoft.office.outlook" to "Outlook"
     )
 
+    /** Gösterilecek uygulama adı; bildirim listeye alınmayacaksa null. */
+    fun appFor(packageName: String, flags: Int): String? {
+        // Grup özeti aynı iletiyi ikinci kez sayar; süren bildirimler arama ve eşitlemedir.
+        val skip = Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT
+        return if (flags and skip != 0) null else apps[packageName]
+    }
+
     /** Anahtar: bildirim anahtarı. Ana iş parçacığında kullanılır. */
     private val entries = LinkedHashMap<String, Pair<Long, WorkNotificationItem>>()
 
@@ -36,11 +43,8 @@ object TabletWorkNotifications {
     }
 
     internal fun put(sbn: StatusBarNotification) {
-        val app = apps[sbn.packageName] ?: return
         val notification = sbn.notification
-        // Grup özeti aynı iletiyi ikinci kez sayar; süren bildirimler arama ve eşitlemedir.
-        val skip = Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT
-        if (notification.flags and skip != 0) return
+        val app = appFor(sbn.packageName, notification.flags) ?: return
         val extras = notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         if (title.isEmpty()) return
