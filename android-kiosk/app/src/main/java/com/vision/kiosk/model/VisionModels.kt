@@ -197,7 +197,9 @@ data class PcAgent(
     val app: String,
     val title: String,
     val state: AgentState,
-    val pcName: String = ""
+    val pcName: String = "",
+    /** Tamamlanan karenin ekrandan kalkacağı an (tablet saati); diğer durumlarda null. */
+    val removeAtMs: Long? = null
 )
 
 /** Bağlı PC'nin gönderdiği kaynak kullanımı. */

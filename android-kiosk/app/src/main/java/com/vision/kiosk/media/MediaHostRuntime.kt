@@ -80,7 +80,9 @@ object MediaHostRuntime {
         return devices.flatMap { device ->
             val last = agents[device.deviceId]?.takeIf { now - it.second <= AGENTS_FRESH_MS }
             val name = if (devices.size > 1) device.deviceName else ""
-            last?.first.orEmpty().map { it.copy(pcName = name) }
+            last?.first.orEmpty()
+                .filter { (it.removeAtMs ?: Long.MAX_VALUE) > now }
+                .map { it.copy(pcName = name) }
         }.sortedBy { it.state.ordinal }
     }
 

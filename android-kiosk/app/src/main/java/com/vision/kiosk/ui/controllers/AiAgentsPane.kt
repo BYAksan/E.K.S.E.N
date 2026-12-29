@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import com.vision.kiosk.R
 import com.vision.kiosk.media.MediaHostRuntime
 import com.vision.kiosk.model.AgentState
@@ -35,7 +36,9 @@ class AiAgentsPane(private val context: Context, root: View) {
     private val ticker = object : Runnable {
         override fun run() {
             render()
-            handler.postDelayed(this, REFRESH_MS)
+            // Geri sayım varken saniyede bir, yoksa seyrek tazelenir.
+            val counting = showingAgents && MediaHostRuntime.getAgents().any { it.removeAtMs != null }
+            handler.postDelayed(this, if (counting) 1_000L else REFRESH_MS)
         }
     }
 
@@ -51,6 +54,7 @@ class AiAgentsPane(private val context: Context, root: View) {
         scroll.visibility = if (agents) View.VISIBLE else View.GONE
         styleTabs()
         render()
+        if (agents) start()
     }
 
     fun start() {
@@ -104,9 +108,14 @@ class AiAgentsPane(private val context: Context, root: View) {
             }
             contentDescription = listOf(agent.app, agent.title, context.getString(label(agent.state))).joinToString(", ")
         }
+        val antigravity = agent.app == "Antigravity"
         val icon = ImageView(context).apply {
-            setImageResource(if (agent.app == "Antigravity") R.drawable.ic_ai_antigravity else R.drawable.ic_ai_claude)
-            imageTintList = ColorStateList.valueOf(if (agent.state == AgentState.DONE) muted else primary)
+            setImageResource(if (antigravity) R.drawable.ic_agent_antigravity else R.drawable.ic_agent_claude)
+            // Uygulama rengiyle uzaktan ayırt edilir; tamamlanan soluklaşır.
+            imageTintList = ColorStateList.valueOf(
+                ContextCompat.getColor(context, if (antigravity) R.color.agent_antigravity else R.color.agent_claude)
+            )
+            alpha = if (agent.state == AgentState.DONE) 0.45f else 1f
         }
         tile.addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)))
         fun text(value: String, size: Float, color: Int, lines: Int) = TextView(context).apply {
@@ -120,7 +129,10 @@ class AiAgentsPane(private val context: Context, root: View) {
         val title = text(agent.title, 14f, primary, 2)
         tile.addView(title, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
         if (agent.pcName.isNotEmpty()) tile.addView(text(agent.pcName, 11f, muted, 1), LinearLayout.LayoutParams(MATCH, WRAP))
-        val state = text(context.getString(label(agent.state)), 13f, if (needsUser) primary else muted, 2)
+        val left = agent.removeAtMs?.let { ((it - System.currentTimeMillis()) / 1000).coerceAtLeast(0) }
+        val status = context.getString(label(agent.state)) +
+            if (left != null) " · %d:%02d".format(left / 60, left % 60) else ""
+        val state = text(status, 13f, if (needsUser) primary else muted, 2)
         if (needsUser) state.setTypeface(state.typeface, Typeface.BOLD)
         tile.addView(state, LinearLayout.LayoutParams(MATCH, WRAP))
         return tile

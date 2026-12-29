@@ -274,7 +274,13 @@ object MediaProtocol {
             val item = arr.optJSONObject(i) ?: return@mapNotNull null
             val state = AgentState.entries.find { it.name.equals(item.optString("state"), ignoreCase = true) }
                 ?: return@mapNotNull null
-            PcAgent(item.optString("app").take(24), item.optString("title").take(80), state)
+            val left = item.optLong("left", 0L)
+            PcAgent(
+                app = item.optString("app").take(24),
+                title = item.optString("title").take(80),
+                state = state,
+                removeAtMs = if (left > 0) System.currentTimeMillis() + left * 1000 else null
+            )
         }
         return ParseResult.Ok(MediaMessage.AgentsMessage(items))
     }
@@ -443,6 +449,7 @@ object MediaProtocol {
                     arr.put(
                         JSONObject().put("app", agent.app).put("title", agent.title)
                             .put("state", agent.state.name.lowercase(java.util.Locale.ROOT))
+                            .apply { agent.removeAtMs?.let { put("left", (it - System.currentTimeMillis()) / 1000) } }
                     )
                 }
                 obj.put("type", "agents").put("items", arr)

@@ -336,4 +336,6 @@
     <color name="words_success">#8DBB8A</color>
     <color name="words_warning">#E0A04A</color>
     <color name="words_danger">#E8705F</color>
+    <color name="agent_claude">#D97757</color>
+    <color name="agent_antigravity">#5B8DEF</color>
 </resources>

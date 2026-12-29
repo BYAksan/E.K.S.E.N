@@ -2,6 +2,10 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.10.1 (2026-12-29)
+- Ajan karelerinde Claude (turuncu) ve Antigravity (mavi) için yeni dolgun simgeler.
+- Tamamlanan karede geri sayım var; 5 dakika sonra kendiliğinden kalkar.
+
 ## 2.10.0 (2026-12-29)
 - Uygulamanın görünen adı her yerde E.K.S.E.N oldu (paket adı aynı, ayarlar ve izinler korunur).
 - Ayarlar'a "Bildirimler" sekmesi: bildirim erişimi ve "Metni gizle" buraya taşındı.

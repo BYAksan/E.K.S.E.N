@@ -11,7 +11,7 @@ from .agent_hook import state_dir
 
 RESEND_SEC = 10.0
 MAX_ITEMS = 12
-_KEEP_SEC = {"working": 30 * 60, "waiting": 12 * 3600, "done": 30 * 60, "error": 30 * 60}
+_KEEP_SEC = {"working": 30 * 60, "waiting": 12 * 3600, "done": 5 * 60, "error": 30 * 60}
 # Antigravity has no hook for "waiting for approval": a tool that does not finish is a hint.
 _MAYBE_WAITING_AFTER_SEC = 60.0
 _ORDER = {"waiting": 0, "maybe_waiting": 1, "error": 2, "working": 3, "done": 4}
@@ -21,16 +21,16 @@ _APP_NAMES = {"claude": "Claude", "antigravity": "Antigravity"}
 class AgentStatusReader:
     def __init__(self, directory: Path | None = None) -> None:
         self._directory = directory or state_dir()
-        self._last: list[dict[str, str]] = []
+        self._last: list[dict[str, Any]] = []
         self._sent_at = 0.0
 
     def reset(self) -> None:
         self._last = []
         self._sent_at = 0.0
 
-    def read_items(self, now: float | None = None) -> list[dict[str, str]]:
+    def read_items(self, now: float | None = None) -> list[dict[str, Any]]:
         now = time.time() if now is None else now
-        found: list[tuple[int, float, dict[str, str]]] = []
+        found: list[tuple[int, float, dict[str, Any]]] = []
         for path in self._directory.glob("*.json"):
             try:
                 record = json.loads(path.read_text(encoding="utf-8"))
@@ -51,6 +51,8 @@ class AgentStatusReader:
                 "title": str(record.get("title") or record.get("folder") or ""),
                 "state": state,
             }
+            if state == "done":
+                item["left"] = max(1, int(_KEEP_SEC["done"] - (now - updated)))  # tablet counts down
             found.append((_ORDER.get(state, 9), -updated, item))
         return [item for _, _, item in sorted(found, key=lambda entry: entry[:2])][:MAX_ITEMS]
 
@@ -58,7 +60,8 @@ class AgentStatusReader:
         """A frame when the list changes, repeated while non-empty so the tablet can expire it."""
         now = time.time() if now is None else now
         items = self.read_items(now)
-        if items == self._last and (not items or now - self._sent_at < RESEND_SEC):
+        unchanged = [{**i, "left": 0} for i in items] == [{**i, "left": 0} for i in self._last]
+        if unchanged and (not items or now - self._sent_at < RESEND_SEC):
             return None
         self._last, self._sent_at = items, now
         return {"type": "agents", "items": items}

@@ -54,3 +54,11 @@ def test_title_from_project_thread_wrapper():
     wake = '<wake><message trigger="true" from="human">Teams&#39;i bağla</message></wake>'
     assert make_title(wake) == "Teams'i bağla"
     assert make_title("<task-notification>x</task-notification>") == ""
+
+
+def test_done_counts_down_and_leaves_after_five_minutes(tmp_path):
+    claude(tmp_path, "Stop", 100)
+    reader = AgentStatusReader(tmp_path)
+    assert reader.poll(160)["items"][0]["left"] == 240
+    assert reader.poll(161) is None
+    assert reader.read_items(401) == []
