@@ -108,6 +108,19 @@ class VisionPrefs private constructor(context: Context) {
         prefs.edit().putString("theme_weather_${group.key}", theme?.key.orEmpty()).apply()
     }
 
+    /** Teams ve Outlook yalnız hafta içi bu saatlerde açık. */
+    var workHoursEnabled: Boolean
+        get() = prefs.getBoolean("work_hours_enabled", true)
+        set(value) = prefs.edit().putBoolean("work_hours_enabled", value).apply()
+
+    var workStartMinutes: Int
+        get() = prefs.getInt("work_start_minutes", 9 * 60)
+        set(value) = prefs.edit().putInt("work_start_minutes", value).apply()
+
+    var workEndMinutes: Int
+        get() = prefs.getInt("work_end_minutes", 18 * 60)
+        set(value) = prefs.edit().putInt("work_end_minutes", value).apply()
+
     /** Teams/Outlook satırlarında metni gösterme. */
     var hideWorkNotificationText: Boolean
         get() = prefs.getBoolean("hide_work_notification_text", false)

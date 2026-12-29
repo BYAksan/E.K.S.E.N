@@ -1,6 +1,7 @@
 package com.vision.kiosk
 
 import com.vision.kiosk.util.TabletWorkNotifications
+import com.vision.kiosk.util.WorkHoursController
 import android.annotation.SuppressLint
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -583,6 +584,59 @@ class SettingsActivity : AppCompatActivity() {
         }
         addRow(getString(R.string.set_work_notif_hide), getString(R.string.set_work_notif_hide_desc), hide) {
             hide.toggle()
+        }
+        renderWorkHours()
+    }
+
+    private fun renderWorkHours() {
+        addHeading(getString(R.string.set_work_hours))
+        if (!WorkHoursController.isOwner(this)) {
+            addRow(
+                getString(R.string.set_work_hours_close),
+                getString(R.string.set_work_hours_no_owner),
+                value = value(getString(R.string.set_off), muted = true)
+            )
+            return
+        }
+        val toggle = SwitchCompat(this).apply {
+            isChecked = prefs.workHoursEnabled
+            contentDescription = getString(R.string.set_work_hours_close)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.workHoursEnabled = checked
+                WorkHoursController.apply(this@SettingsActivity)
+            }
+        }
+        addRow(getString(R.string.set_work_hours_close), getString(R.string.set_work_hours_desc), toggle) {
+            toggle.toggle()
+        }
+        addRow(
+            getString(R.string.set_work_start),
+            value = value(NightModeHelper.formatMinutes(prefs.workStartMinutes), chevron = true)
+        ) {
+            pickTime(prefs.workStartMinutes) {
+                prefs.workStartMinutes = it
+                WorkHoursController.apply(this)
+            }
+        }
+        addRow(
+            getString(R.string.set_work_end),
+            value = value(NightModeHelper.formatMinutes(prefs.workEndMinutes), chevron = true)
+        ) {
+            pickTime(prefs.workEndMinutes) {
+                prefs.workEndMinutes = it
+                WorkHoursController.apply(this)
+            }
+        }
+        addAction(getString(R.string.set_work_release), R.attr.visionDanger) {
+            dialog()
+                .setTitle(R.string.set_work_release)
+                .setMessage(R.string.set_work_release_message)
+                .setPositiveButton(R.string.set_work_release_confirm) { _, _ ->
+                    WorkHoursController.release(this)
+                    render()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
         }
     }
 

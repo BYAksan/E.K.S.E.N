@@ -53,6 +53,7 @@ import com.vision.kiosk.model.VisualProfile
 import com.vision.kiosk.model.WeatherData
 import com.vision.kiosk.model.WorkNotificationItem
 import com.vision.kiosk.util.TabletWorkNotifications
+import com.vision.kiosk.util.WorkHoursController
 import com.vision.kiosk.ui.MetricGaugeMath
 import com.vision.kiosk.ui.ResponsiveMetrics
 import com.vision.kiosk.ui.SystemUi
@@ -362,6 +363,7 @@ class MainActivity : AppCompatActivity() {
         MediaHostRuntime.attach(this, prefs, mediaHostListener)
         mediaSnapshot = MediaHostRuntime.getSnapshot()
         connectedPcs = MediaHostRuntime.getConnectedPcs()
+        WorkHoursController.apply(this)
         TabletWorkNotifications.onChanged = {
             handleWorkNotificationsUpdate(
                 MediaHostRuntime.getAllWorkNotifications() + TabletWorkNotifications.items()

@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.12.0 (2026-12-29)
+- Teams ve Outlook yalnız hafta içi mesai saatlerinde (varsayılan 09.00–18.00) açık; dışında tamamen kapatılır. Saatler ve anahtar Ayarlar > Bildirimler'de. E.K.S.E.N'in cihaz sahibi yapılmasını gerektirir; yetki aynı ekrandan bırakılabilir.
+
 ## 2.11.1 (2026-12-29)
 - Ajan karakterleri artık sabit duruyor; Claude karakteri piksel tarzında yeniden çizildi.
 
