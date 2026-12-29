@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.11.0 (2026-12-29)
+- Ajanlar sekmesinde durum yazısı yerine hareketli ve ifadeli karakterler: Claude için turuncu yıldız, Antigravity için süzülen mavi kubbe. Tamamlanan karakterin çevresindeki halka boşalınca kare kalkar.
+
 ## 2.10.2 (2026-12-29)
 - Başka bir uygulamadayken gelen Teams/Outlook bildirimleri dönünce Bilgi sekmesinde okunmadı noktasını yakar.
 - "Metni gizle" açıklaması düzeltildi.

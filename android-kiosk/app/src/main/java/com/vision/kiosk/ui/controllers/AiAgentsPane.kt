@@ -1,7 +1,6 @@
 package com.vision.kiosk.ui.controllers
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import android.os.Handler
@@ -9,7 +8,6 @@ import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -17,6 +15,7 @@ import com.vision.kiosk.R
 import com.vision.kiosk.media.MediaHostRuntime
 import com.vision.kiosk.model.AgentState
 import com.vision.kiosk.model.PcAgent
+import com.vision.kiosk.ui.AgentMascotView
 
 /** AI giriş ekranının iki sekmesi: uygulama simgeleri ve bilgisayardaki etkin ajanlar. */
 class AiAgentsPane(private val context: Context, root: View) {
@@ -31,6 +30,8 @@ class AiAgentsPane(private val context: Context, root: View) {
     private var showingAgents = false
     private var primary = 0
     private var muted = 0
+    private var shown: List<PcAgent>? = null
+    private val mascots = mutableListOf<AgentMascotView>()
 
     /** Bilgisayar susarsa satırların süresi dolsun diye ekran açıkken tazelenir. */
     private val ticker = object : Runnable {
@@ -67,6 +68,7 @@ class AiAgentsPane(private val context: Context, root: View) {
     fun tint(primaryColor: Int, mutedColor: Int) {
         primary = primaryColor
         muted = mutedColor
+        shown = null
         styleTabs()
         render()
     }
@@ -81,60 +83,60 @@ class AiAgentsPane(private val context: Context, root: View) {
     /** Stream Deck gibi: her ajan bir kare. Etkin ajan yoksa ekran boş kalır. */
     fun render() {
         if (!showingAgents) return
+        val agents = MediaHostRuntime.getAgents()
+        val key = agents.map { it.copy(removeAtMs = null) }
+        // Liste aynıysa kareler yeniden kurulmaz; yalnız geri sayım halkası güncellenir.
+        if (key == shown && mascots.size == agents.size) {
+            agents.forEachIndexed { i, agent -> mascots[i].removeAtMs = agent.removeAtMs }
+            return
+        }
+        shown = key
+        mascots.clear()
         list.removeAllViews()
-        for (chunk in MediaHostRuntime.getAgents().chunked(COLUMNS)) {
+        for (chunk in agents.chunked(COLUMNS)) {
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             for (agent in chunk) {
                 row.addView(
                     tile(agent),
-                    LinearLayout.LayoutParams(dp(TILE_DP), dp(TILE_DP)).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
+                    LinearLayout.LayoutParams(dp(TILE_DP), dp(TILE_HEIGHT_DP)).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
                 )
             }
             list.addView(row, LinearLayout.LayoutParams(WRAP, WRAP))
         }
     }
 
-    /** Simge uygulamayı, altındaki yazılar konuyu ve durumu söyler; seni bekleyen kare belirgin çizilir. */
+    /** Karakter uygulamayı ve durumu anlatır, altında yalnız konu yazar; seni bekleyen kare belirgin çizilir. */
     private fun tile(agent: PcAgent): View {
         val needsUser = agent.state == AgentState.WAITING || agent.state == AgentState.ERROR ||
             agent.state == AgentState.MAYBE_WAITING
+        val antigravity = agent.app == "Antigravity"
+        val night = primary == ContextCompat.getColor(context, R.color.night_amber_primary)
+        val color = if (night) primary else
+            ContextCompat.getColor(context, if (antigravity) R.color.agent_antigravity else R.color.agent_claude)
         val tile = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(10), dp(14), dp(10), dp(10))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
             background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(if (needsUser) 3 else 1), if (needsUser) primary else muted)
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(if (needsUser) 3 else 1), if (needsUser) color else muted)
             }
             contentDescription = listOf(agent.app, agent.title, context.getString(label(agent.state))).joinToString(", ")
         }
-        val antigravity = agent.app == "Antigravity"
-        val icon = ImageView(context).apply {
-            setImageResource(if (antigravity) R.drawable.ic_agent_antigravity else R.drawable.ic_agent_claude)
-            // Uygulama rengiyle uzaktan ayırt edilir; tamamlanan soluklaşır.
-            imageTintList = ColorStateList.valueOf(
-                ContextCompat.getColor(context, if (antigravity) R.color.agent_antigravity else R.color.agent_claude)
-            )
-            alpha = if (agent.state == AgentState.DONE) 0.45f else 1f
-        }
-        tile.addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)))
-        fun text(value: String, size: Float, color: Int, lines: Int) = TextView(context).apply {
+        val mascot = AgentMascotView(context, antigravity, agent.state, color, (agent.app + agent.title).hashCode())
+        mascot.removeAtMs = agent.removeAtMs
+        mascots.add(mascot)
+        tile.addView(mascot, LinearLayout.LayoutParams(dp(112), dp(112)))
+        fun text(value: String, size: Float, textColor: Int, lines: Int) = TextView(context).apply {
             text = value
             textSize = size
-            setTextColor(color)
+            setTextColor(textColor)
             gravity = Gravity.CENTER
             maxLines = lines
             ellipsize = TextUtils.TruncateAt.END
         }
-        val title = text(agent.title, 14f, primary, 2)
-        tile.addView(title, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
+        tile.addView(text(agent.title, 14f, primary, 2), LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
         if (agent.pcName.isNotEmpty()) tile.addView(text(agent.pcName, 11f, muted, 1), LinearLayout.LayoutParams(MATCH, WRAP))
-        val left = agent.removeAtMs?.let { ((it - System.currentTimeMillis()) / 1000).coerceAtLeast(0) }
-        val status = context.getString(label(agent.state)) +
-            if (left != null) " · %d:%02d".format(left / 60, left % 60) else ""
-        val state = text(status, 13f, if (needsUser) primary else muted, 2)
-        if (needsUser) state.setTypeface(state.typeface, Typeface.BOLD)
-        tile.addView(state, LinearLayout.LayoutParams(MATCH, WRAP))
         return tile
     }
 
@@ -151,7 +153,8 @@ class AiAgentsPane(private val context: Context, root: View) {
     private companion object {
         const val REFRESH_MS = 10_000L
         const val COLUMNS = 5
-        const val TILE_DP = 150
+        const val TILE_DP = 156
+        const val TILE_HEIGHT_DP = 180
         const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
         const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
     }
