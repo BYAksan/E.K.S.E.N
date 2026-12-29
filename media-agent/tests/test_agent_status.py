@@ -62,3 +62,9 @@ def test_done_counts_down_and_leaves_after_five_minutes(tmp_path):
     assert reader.poll(160)["items"][0]["left"] == 240
     assert reader.poll(161) is None
     assert reader.read_items(401) == []
+
+
+def test_slash_commands_are_not_titles():
+    assert make_title("/compact") == ""
+    assert make_title("/review şu dosya") == ""
+    assert make_title("/home/x klasörünü tara") == "/home/x klasörünü tara"

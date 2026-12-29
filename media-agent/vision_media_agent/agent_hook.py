@@ -39,7 +39,7 @@ def make_title(prompt: str) -> str:
     text = html.unescape(re.sub(r"<[^>]*>", " ", text))
     for line in text.splitlines():
         line = " ".join(line.split()).lstrip("#>-* ")
-        if line:
+        if line and not re.match(r"/[\w:-]+$|/[\w:-]+ ", line):  # slash commands are not a topic
             return line if len(line) <= TITLE_CHARS else line[: TITLE_CHARS - 1].rstrip() + "…"
     return ""
 
