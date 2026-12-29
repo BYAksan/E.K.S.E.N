@@ -123,7 +123,7 @@ class AiAgentsPane(private val context: Context, root: View) {
             }
             contentDescription = listOf(agent.app, agent.title, context.getString(label(agent.state))).joinToString(", ")
         }
-        val mascot = AgentMascotView(context, antigravity, agent.state, color, (agent.app + agent.title).hashCode())
+        val mascot = AgentMascotView(context, antigravity, agent.state, color)
         mascot.removeAtMs = agent.removeAtMs
         mascots.add(mascot)
         tile.addView(mascot, LinearLayout.LayoutParams(dp(112), dp(112)))
