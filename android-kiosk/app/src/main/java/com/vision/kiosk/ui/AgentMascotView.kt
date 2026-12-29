@@ -13,7 +13,7 @@ import com.vision.kiosk.model.AgentState
 import kotlin.math.min
 
 /**
- * Bir ajanın karakteri: Claude için turuncu piksel "Kıvılcım", Antigravity için havada duran
+ * Bir ajanın karakteri: Claude için turuncu "Alev", Antigravity için havada duran
  * mavi "Kubbe". İkisi de bu projeye özgü çizimlerdir. Durum yazıyla değil yüz ifadesiyle
  * anlatılır. Karakterler sabittir; yalnız geri sayım halkası değiştikçe yeniden çizilir.
  */
@@ -53,15 +53,16 @@ class AgentMascotView(
         canvas.scale(scale, scale)
         drawTimerRing(canvas)
         drawShadow(canvas)
+        canvas.save()
         if (antigravity) {
-            canvas.save()
             canvas.translate(0f, -3f) // yerçekimsiz: hep havada
             drawDome(canvas)
-            drawFace(canvas)
-            canvas.restore()
+            drawFace(canvas, -8f)
         } else {
-            drawPixelSpark(canvas)
+            drawFlame(canvas)
+            drawFace(canvas, 0f)
         }
+        canvas.restore()
         drawExtras(canvas)
         canvas.restore()
     }
@@ -74,73 +75,35 @@ class AgentMascotView(
         canvas.drawOval(box, fill)
     }
 
-    /** 14x14 ızgarada piksel karakter: tepesinde kıvılcım, altında iki ayak. */
-    private fun drawPixelSpark(canvas: Canvas) {
+    /** Ucu kıvrık bir alev; altında sıcak renkli iç ışık. Kubbeyle ateş ve su gibi eş durur. */
+    private fun drawFlame(canvas: Canvas) {
+        path.reset()
+        path.moveTo(5f, -42f)
+        path.cubicTo(3f, -30f, 30f, -18f, 30f, 6f)
+        path.cubicTo(30f, 25f, 17f, 33f, 0f, 33f)
+        path.cubicTo(-17f, 33f, -30f, 25f, -30f, 6f)
+        path.cubicTo(-30f, -8f, -22f, -15f, -18f, -22f)
+        path.cubicTo(-15f, -14f, -12f, -12f, -8f, -12f)
+        path.cubicTo(-12f, -26f, -4f, -36f, 5f, -42f)
+        path.close()
+        fill.color = Color.BLACK // gölgenin saydamlığı gövdeye geçmesin
+        fill.shader = bodyShader
+        canvas.drawPath(path, fill)
         fill.shader = null
-        val light = blend(color, Color.WHITE, 0.3f)
-        val dark = blend(color, Color.BLACK, 0.25f)
-        SPARK.forEachIndexed { row, cells ->
-            cells.forEachIndexed { column, cell ->
-                if (cell != '.') {
-                    fill.color = when (cell) { '+' -> light; '-' -> dark; else -> color }
-                    pixel(canvas, column, row)
-                }
-            }
-        }
-        drawPixelFace(canvas)
-        fill.isAntiAlias = true
-    }
 
-    private fun pixel(canvas: Canvas, column: Int, row: Int) {
-        fill.isAntiAlias = false // pikseller arasında ek yeri görünmesin
-        val x = -35f + column * CELL
-        val y = -36f + row * CELL
-        // Kareler arasında ince çizgi kalmasın diye hafif taşırılır.
-        canvas.drawRect(x, y, x + CELL + 0.15f, y + CELL + 0.15f, fill)
-    }
+        path.reset()
+        path.moveTo(0f, 32f)
+        path.cubicTo(-11f, 32f, -18f, 27f, -18f, 19f)
+        path.cubicTo(-12f, 24f, -6f, 20f, 0f, 20f)
+        path.cubicTo(6f, 20f, 12f, 24f, 18f, 19f)
+        path.cubicTo(18f, 27f, 11f, 32f, 0f, 32f)
+        path.close()
+        fill.color = withAlpha(blend(color, 0xFFFFD27A.toInt(), 0.65f), 217)
+        canvas.drawPath(path, fill)
 
-    private fun pixels(canvas: Canvas, vararg cells: Pair<Int, Int>) =
-        cells.forEach { (column, row) -> pixel(canvas, column, row) }
-
-    private fun drawPixelFace(canvas: Canvas) {
-        fill.color = INK
-        for (x in intArrayOf(4, 8)) { // iki gözün sol sütunu
-            when (state) {
-                AgentState.DONE, AgentState.ERROR -> strokeEye(canvas, if (x < 7) -10f else 10f)
-                AgentState.WAITING -> pixels(canvas, x to 5, x + 1 to 5, x to 6, x + 1 to 6, x to 7, x + 1 to 7)
-                AgentState.MAYBE_WAITING -> pixels(canvas, x to 6, x + 1 to 6)
-                AgentState.WORKING -> pixels(canvas, x to 6, x + 1 to 6, x to 7, x + 1 to 7)
-            }
-        }
-        when (state) {
-            AgentState.DONE -> pixels(canvas, 5 to 9, 6 to 9, 7 to 9, 8 to 9, 6 to 10, 7 to 10)
-            AgentState.WAITING -> pixels(canvas, 6 to 9, 7 to 9, 6 to 10, 7 to 10)
-            AgentState.ERROR -> pixels(canvas, 5 to 10, 6 to 9, 7 to 9, 8 to 10)
-            AgentState.MAYBE_WAITING, AgentState.WORKING -> pixels(canvas, 6 to 9, 7 to 9)
-        }
-        if (state == AgentState.DONE || state == AgentState.WAITING) { // yanak
-            fill.color = 0x99FF6B6B.toInt()
-            pixels(canvas, 3 to 8, 10 to 8)
-        }
-    }
-
-    /** Gülen ^ ve hata X gözleri küçük piksellerle okunmuyor; düz çizgiyle çizilir. */
-    private fun strokeEye(canvas: Canvas, cx: Float) {
-        line.shader = null
-        line.color = INK
-        line.strokeWidth = 3.5f
-        line.strokeCap = Paint.Cap.SQUARE
-        if (state == AgentState.DONE) {
-            path.reset()
-            path.moveTo(cx - 5f, -1f)
-            path.lineTo(cx, -6f)
-            path.lineTo(cx + 5f, -1f)
-            canvas.drawPath(path, line)
-        } else {
-            canvas.drawLine(cx - 4f, -8f, cx + 4f, 0f, line)
-            canvas.drawLine(cx - 4f, 0f, cx + 4f, -8f, line)
-        }
-        line.strokeCap = Paint.Cap.ROUND
+        fill.color = 0x55FFFFFF
+        box.set(-23f, -6f, -13f, 2f)
+        canvas.drawOval(box, fill)
     }
 
     /** Kemer biçimli, altı dalgalı bir kubbe; çevresinde bir uydu dolanır. */
@@ -162,9 +125,8 @@ class AgentMascotView(
         canvas.drawOval(box, fill)
     }
 
-    /** Antigravity'nin yüzü. */
-    private fun drawFace(canvas: Canvas) {
-        val eyeY = -8f
+    /** İki karakterin ortak yüzü; [eyeY] gözlerin yüksekliği. */
+    private fun drawFace(canvas: Canvas, eyeY: Float) {
         val mouthY = eyeY + 13f
         line.shader = null
         line.color = INK
@@ -284,23 +246,6 @@ class AgentMascotView(
     }
 
     private companion object {
-        const val CELL = 5f
-        val SPARK = listOf(
-            "......++......",
-            ".......+......",
-            "...++++++++...",
-            "..++++++++++..",
-            ".oooooooooooo.",
-            ".oooooooooooo.",
-            ".oooooooooooo.",
-            ".oooooooooooo.",
-            ".oooooooooooo.",
-            ".oooooooooooo.",
-            "..oooooooooo..",
-            "...--------...",
-            "...--....--...",
-            "...--....--...",
-        )
         const val DONE_TOTAL_MS = 300_000f
         const val INK = 0xFF1C1512.toInt()
         val SPARKLES = listOf(-38f to -26f, 39f to -14f, -34f to 18f)
