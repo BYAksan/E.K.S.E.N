@@ -64,7 +64,25 @@ class AgentMascotView(
         }
         canvas.restore()
         drawExtras(canvas)
+        drawLed(canvas)
         canvas.restore()
+    }
+
+    /** Sol üstteki durum ışığı: yeşil çalışıyor, sarı seni bekliyor, kırmızı hata, gri bitti. */
+    private fun drawLed(canvas: Canvas) {
+        val led = when (state) {
+            AgentState.WORKING -> 0xFF3DDC84.toInt()
+            AgentState.WAITING, AgentState.MAYBE_WAITING -> 0xFFFFC940.toInt()
+            AgentState.ERROR -> 0xFFFF5252.toInt()
+            AgentState.DONE -> 0xFF8A94A6.toInt()
+        }
+        fill.shader = null
+        if (state != AgentState.DONE) { // sönmüş ışığın halesi olmaz
+            fill.color = withAlpha(led, 60)
+            canvas.drawCircle(-43f, -42f, 7f, fill)
+        }
+        fill.color = led
+        canvas.drawCircle(-43f, -42f, 4.5f, fill)
     }
 
     private fun drawShadow(canvas: Canvas) {

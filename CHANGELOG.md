@@ -2,6 +2,10 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.13.0 (2026-12-29)
+- Ajan karakterlerinin sol üstünde durum ışığı: yeşil çalışıyor, sarı seni bekliyor, kırmızı hata, gri bitti.
+- Kare başlığı: ajan bir projeye aitse proje adı, düz sohbetse Claude'un verdiği başlık. Aynı projeden iki kare varsa altlarına sohbet başlığı eklenir. Proje adı `~/.config/vision-agent/projects.json` ile değiştirilebilir.
+
 ## 2.12.1 (2026-12-29)
 - Claude ajan karakteri artık turuncu alev; Antigravity'nin mavi kubbesiyle ateş ve su gibi eş.
 

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .agent_hook import state_dir
+from .agent_hook import TITLE_CHARS, state_dir
 
 RESEND_SEC = 10.0
 MAX_ITEMS = 12
@@ -18,9 +18,27 @@ _ORDER = {"waiting": 0, "maybe_waiting": 1, "error": 2, "working": 3, "done": 4}
 _APP_NAMES = {"claude": "Claude", "antigravity": "Antigravity"}
 
 
+def _load(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _short(text: str) -> str:
+    return text if len(text) <= TITLE_CHARS else text[: TITLE_CHARS - 1].rstrip() + "…"
+
+
 class AgentStatusReader:
-    def __init__(self, directory: Path | None = None) -> None:
+    def __init__(
+        self, directory: Path | None = None, sessions: Path | None = None, projects: Path | None = None
+    ) -> None:
         self._directory = directory or state_dir()
+        # Claude Code's own list of running sessions; it holds the name shown in its sidebar.
+        self._sessions = sessions or Path.home() / ".claude" / "sessions"
+        # Optional, user-written: {"<folder or project id>": "<project name to show>"}.
+        self._projects = projects or Path.home() / ".config" / "vision-agent" / "projects.json"
         self._last: list[dict[str, Any]] = []
         self._sent_at = 0.0
 
@@ -31,6 +49,9 @@ class AgentStatusReader:
     def read_items(self, now: float | None = None) -> list[dict[str, Any]]:
         now = time.time() if now is None else now
         found: list[tuple[int, float, dict[str, Any]]] = []
+        names = self._chat_names()
+        aliases = _load(self._projects)
+        chats: dict[str, str] = {}
         for path in self._directory.glob("*.json"):
             try:
                 record = json.loads(path.read_text(encoding="utf-8"))
@@ -48,13 +69,43 @@ class AgentStatusReader:
             item = {
                 "id": path.stem,
                 "app": app,
-                "title": str(record.get("title") or record.get("folder") or ""),
                 "state": state,
             }
+            chat = names.get(path.stem.removeprefix("claude-")) or str(record.get("title") or "")
+            project_id = str(record.get("project_id") or "")
+            folder = str(record.get("folder") or "")
+            if project_id:  # a project thread is named after its project
+                item["title"] = str(aliases.get(project_id) or aliases.get(folder) or folder or chat)
+                chats[item["id"]] = chat
+            elif app == "Antigravity" and folder and Path(str(record.get("cwd") or "")) != Path.home():
+                item["title"] = str(aliases.get(folder) or folder)
+                chats[item["id"]] = chat
+            elif names.get(path.stem.removeprefix("claude-")) == "" and folder:
+                # Claude gave this session no title: its folder names it better than a raw prompt.
+                item["title"] = str(aliases.get(folder) or folder)
+                chats[item["id"]] = str(record.get("title") or "")
+            else:  # a plain chat is named as Claude named it
+                item["title"] = _short(chat or folder)
             if state == "done":
                 item["left"] = max(1, int(_KEEP_SEC["done"] - (now - updated)))  # tablet counts down
             found.append((_ORDER.get(state, 9), -updated, item))
-        return [item for _, _, item in sorted(found, key=lambda entry: entry[:2])][:MAX_ITEMS]
+        items = [item for _, _, item in sorted(found, key=lambda entry: entry[:2])][:MAX_ITEMS]
+        # Two tiles of one project would look the same: add each one's chat name below.
+        titles = [item["title"] for item in items]
+        for item in items:
+            chat = chats.get(item["id"])
+            if chat and titles.count(item["title"]) > 1:
+                item["title"] = f"{item['title']}\n{_short(chat)}"[:80]
+        return items
+
+    def _chat_names(self) -> dict[str, str]:
+        names = {}
+        for path in self._sessions.glob("*.json"):
+            entry = _load(path)
+            # "derived" names are made from the folder ("repo-71"), not a title Claude wrote.
+            derived = entry.get("nameSource") == "derived"
+            names[str(entry.get("sessionId"))] = "" if derived else str(entry.get("name") or "")
+        return names
 
     def poll(self, now: float | None = None) -> dict[str, Any] | None:
         """A frame when the list changes, repeated while non-empty so the tablet can expire it."""

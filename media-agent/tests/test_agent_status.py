@@ -1,5 +1,14 @@
 from vision_media_agent.agent_hook import handle, make_title
+import json
+
+import pytest
+
 from vision_media_agent.agent_status import AgentStatusReader
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
 
 
 def claude(tmp_path, event, now, **data):
@@ -68,3 +77,19 @@ def test_slash_commands_are_not_titles():
     assert make_title("/compact") == ""
     assert make_title("/review şu dosya") == ""
     assert make_title("/home/x klasörünü tara") == "/home/x klasörünü tara"
+
+
+def test_plain_chat_uses_claudes_name_and_project_thread_uses_project(tmp_path):
+    sessions, aliases = tmp_path / "sessions", tmp_path / "projects.json"
+    sessions.mkdir()
+    (sessions / "1.json").write_text(json.dumps({"sessionId": "a", "name": "Claude'un verdiği ad"}))
+    (sessions / "2.json").write_text(json.dumps({"sessionId": "b", "name": "repo-71", "nameSource": "derived"}))
+    (sessions / "3.json").write_text(json.dumps({"sessionId": "c", "name": "İkinci iş"}))
+    aliases.write_text(json.dumps({"chan_X1": "E.K.S.E.N"}))
+    wake = '<project id="chan_X1"><message trigger="true">ilk istek</message></project>'
+    for sid, prompt in (("a", "ham istek"), ("b", "**Kalın** istek"), ("c", wake)):
+        handle("claude", "UserPromptSubmit", {"session_id": sid, "prompt": prompt, "cwd": "/x/repo"}, tmp_path, 100)
+    read = lambda: sorted(i["title"] for i in AgentStatusReader(tmp_path, sessions, aliases).read_items(101))
+    assert read() == ["Claude'un verdiği ad", "E.K.S.E.N", "repo"]
+    handle("claude", "UserPromptSubmit", {"session_id": "d", "prompt": wake, "cwd": "/x/repo"}, tmp_path, 100)
+    assert "E.K.S.E.N\nİkinci iş" in read() and "E.K.S.E.N\nilk istek" in read()
