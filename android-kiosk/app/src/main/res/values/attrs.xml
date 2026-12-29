@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <attr name="visionBackground" format="color" />
+    <attr name="visionSurface" format="color" />
+    <attr name="visionSurfaceAlt" format="color" />
+    <attr name="visionTopBarBg" format="color" />
+    <attr name="visionBorderColor" format="color" />
+    <attr name="visionDividerColor" format="color" />
+    <attr name="visionTextPrimary" format="color" />
+    <attr name="visionTextBody" format="color" />
+    <attr name="visionTextSecondary" format="color" />
+    <attr name="visionTextMuted" format="color" />
+    <attr name="visionAccent" format="color" />
+    <attr name="visionAccentSecondary" format="color" />
+    <attr name="visionSuccess" format="color" />
+    <attr name="visionWarning" format="color" />
+    <attr name="visionDanger" format="color" />
+    <attr name="visionCardDrawable" format="reference" />
+    <attr name="visionCardAltDrawable" format="reference" />
+    <attr name="visionPillActiveDrawable" format="reference" />
+    <attr name="visionPillInactiveDrawable" format="reference" />
+    <attr name="visionPillActiveTextColor" format="color" />
+    <attr name="visionButtonDrawable" format="reference" />
+    <attr name="visionPrimaryButtonDrawable" format="reference" />
+    <attr name="visionPrimaryButtonTextColor" format="color" />
+    <attr name="visionDangerButtonDrawable" format="reference" />
+    <attr name="visionBadgeDrawable" format="reference" />
+    <attr name="visionBadgeNeutralDrawable" format="reference" />
+    <attr name="visionInputDrawable" format="reference" />
+    <attr name="visionDialogTheme" format="reference" />
+    <attr name="visionIsMonospace" format="boolean" />
+    <declare-styleable name="DayStripView">
+        <attr name="labelAllTasks" format="boolean" />
+    </declare-styleable>
+    <!-- Büyük saatin yazı tipi -->
+    <attr name="visionClockFont" format="string|reference" />
+    <!-- Canvas çizimleri (gün şeridi) için; tanımsızsa sistem yazısı -->
+    <attr name="visionCanvasFont" format="reference" />
+    <!-- Kutusuz (editöryel) temalar -->
+    <attr name="visionFlat" format="boolean" />
+    <attr name="visionRailActiveDrawable" format="reference" />
+    <attr name="visionHeroDrawable" format="reference" />
+    <attr name="visionHeroTint" format="reference|color" />
+    <attr name="visionMicDrawable" format="reference" />
+</resources>

@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vision</string>
+    <string name="mode_magic_mirror">MagicMirror</string>
+    <string name="mode_info_short">Bilgi</string>
+    <string name="mode_homelab_short">Monitör</string>
+    <string name="mode_ai">AI</string>
+    <string name="mode_pc_media">Medya</string>
+    <string name="mode_apps">Uygulamalar</string>
+    <string name="night_mode_active">Gece modu aktif</string>
+    <string name="weather_loading">Hava durumu yükleniyor...</string>
+    <string name="todos_title">Yapılacaklar</string>
+    <string name="homelab_health_offline">Homelab çevrimdışı</string>
+
+    <!-- Üst bar -->
+    <string name="badge_connected">Bağlı</string>
+    <string name="badge_waiting">Bekleniyor</string>
+    <string name="badge_no_url">URL Yok</string>
+    <string name="night_label">Gece</string>
+    <string name="night_label_on">Gece: Açık</string>
+    <string name="rotate_180_cd">Ekranı 180 derece döndür</string>
+    <string name="settings_cd">Ayarlar ekranını aç</string>
+
+    <!-- MagicMirror -->
+    <string name="cancel">İptal</string>
+
+    <!-- Bilgi Paneli -->
+    <string name="notifications_title">Bildirimler</string>
+    <string name="notifications_empty_waiting">Homelab bağlantısı bekleniyor...</string>
+    <string name="notifications_empty_none">Önemli bildirim yok.</string>
+    <string name="notif_badge_critical">KRİTİK</string>
+    <string name="notif_badge_high">ÖNEMLİ</string>
+    <string name="notif_critical_count_fmt">%1$d Kritik</string>
+    <string name="todo_empty_waiting">Homelab ajandası bekleniyor...</string>
+    <string name="todo_empty_none">Planlanmış görev yok.</string>
+
+    <!-- Kontrol Paneli -->
+    <string name="dash_offline_title">Homelab bağlantısı bekleniyor...</string>
+    <string name="dash_offline_no_url">Henüz Homelab sunucu adresi girilmedi.</string>
+    <string name="dash_offline_set_url_hint">Ayarlar\'dan sunucu adresini tanımlayın.</string>
+    <string name="dash_retry">Şimdi Dene</string>
+    <string name="dash_open_settings">Ayarları Aç</string>
+    <string name="metric_temp">Sıcaklık</string>
+    <string name="temp_normal">Normal</string>
+    <string name="temp_high">Yüksek</string>
+    <string name="temp_critical">Kritik</string>
+    <string name="services_title">Servis Durumları</string>
+    <string name="service_running">Çalışıyor</string>
+    <string name="service_warning">Uyarı</string>
+    <string name="service_down">Durdu</string>
+    <string name="action_running">Çalıştırılıyor...</string>
+    <string name="action_confirm_title">Emin misin?</string>
+    <string name="action_confirm_run">Çalıştır</string>
+
+    <!-- Ayarlar -->
+    <string name="settings_title">Ayarlar</string>
+    <string name="test_running">Test ediliyor...</string>
+    <string name="test_connected_fmt">Bağlı (%1$d servis)</string>
+    <string name="test_http_401">HTTP 401 — API anahtarını kontrol edin</string>
+    <string name="test_error_fmt">HTTP %1$d: %2$s</string>
+    <string name="custom_location">Özel Konum</string>
+    <string name="label_latitude">Enlem</string>
+    <string name="label_longitude">Boylam</string>
+    <string name="theme_obsidian">Obsidyen Enstrüman</string>
+    <string name="theme_warm_studio">Sıcak Atölye</string>
+    <string name="theme_classic">Klasik MagicMirror</string>
+    <string name="theme_cyber">Siber Terminal</string>
+    <string name="night_start">Başlangıç</string>
+    <string name="night_end">Bitiş</string>
+    <string name="launcher_fallback">Launcher ayarı bu cihazda bulunamadı, sistem ayarları açıldı.</string>
+
+    <!-- Medya Sekmesi -->
+    <string name="media_pairing_title">PC Medya Bağlantısı</string>
+    <string name="media_idle_title">Şu An Çalan Medya Yok</string>
+    <string name="media_pairing_subtitle">PC medya ajanını aşağıdaki adres ve PIN ile eşleştirin.</string>
+    <string name="media_idle_subtitle">Eşleşmiş bilgisayarda müzik veya video başlattığınızda burada görünür.</string>
+    <string name="media_endpoint_label">Bağlantı Adresi</string>
+    <string name="media_pin_label">Eşleştirme PIN (5 dk geçerli)</string>
+    <string name="media_new_pin">Yeni PIN</string>
+    <string name="media_connected_count_fmt">Bağlı PC: %1$d</string>
+    <string name="media_ip_unavailable">Yerel ağ IP bekleniyor:%1$d</string>
+    <string name="media_server_error_fmt">Medya alıcısı başlatılamadı: %1$s</string>
+    <string name="media_art_cd">Medya kapak görseli</string>
+    <string name="media_prev_cd">Önceki parça</string>
+    <string name="media_play_cd">Oynat</string>
+    <string name="media_pause_cd">Duraklat</string>
+    <string name="media_next_cd">Sonraki parça</string>
+
+    <!-- Medya Ayarlar Sıfırlama -->
+    <string name="reset_paired_media_title">Eşleşmiş Medya PC\'lerini Sıfırla</string>
+    <string name="reset_paired_media_message_fmt">Kayıtlı %1$d bilgisayar eşleştirmesi silinecek. Tekrar bağlanmak için yeni PIN ile eşleştirme gerekecek.</string>
+    <string name="reset_paired_media_confirm">Sıfırla</string>
+    <string name="reset_paired_media_done">Eşleşmiş medya PC kayıtları sıfırlandı.</string>
+
+    <!-- Bilgi Paneli Bildirim Filtreleri -->
+    <string name="notif_filter_all">Tümü</string>
+    <string name="notif_filter_homelab">Homelab</string>
+    <string name="notif_filter_work">İş: Teams/Mail</string>
+    <string name="notif_work_empty">Sessiz iş bildirimi yok.</string>
+    <string name="notif_work_focus_sent">%1$s öne getiriliyor…</string>
+    <string name="notif_work_focus_unavailable">Bu bildirim için PC kısayolu yok.</string>
+    <string name="notif_work_badge">İŞ</string>
+
+    <!-- Ayarlar v2 -->
+    <string name="ai_profile_add">Yeni Profil</string>
+    <string name="ai_profile_delete">Sil</string>
+    <string name="ai_profile_test_ok_fmt">Bağlı (%1$d model bulundu)</string>
+    <string name="ai_profile_deleted">Profil silindi.</string>
+
+    <!-- Vision v2.1 -->
+    <string name="on_air_badge">Toplantıda</string>
+    <string name="on_air_badge_fmt">Toplantıda · %1$s</string>
+    <string name="battery_detail_title">USB Güç ve Pil Durumu</string>
+    <string name="battery_detail_close">Kapat</string>
+    <string name="battery_badge_cd">Canlı pil ve güç detaylarını aç</string>
+    <string name="theme_paper">Açık Kâğıt</string>
+    <string name="theme_ivory">Siyah ve Fildişi</string>
+    <string name="rain_note_fmt">%1$02d:00 civarı yağmur bekleniyor</string>
+    <string name="headline_ok">Her şey yolunda</string>
+    <string name="headline_disk_full">Disk dolmak üzere</string>
+    <string name="headline_hot">Sunucu çok ısındı</string>
+    <string name="headline_ram_full">Bellek dolmak üzere</string>
+    <string name="headline_service_down_fmt">%1$s durdu</string>
+    <string name="headline_services_down_fmt">%1$d servis durdu</string>
+    <string name="uptime_fmt">%1$s boyunca açık</string>
+    <string name="metric_disk">Disk</string>
+    <string name="metric_cpu_short">İşlemci</string>
+    <string name="metric_ram_short">Bellek</string>
+    <string name="cpu_calm">sakin</string>
+    <string name="cpu_busy">yoğun</string>
+    <string name="cpu_very_busy">çok yoğun</string>
+    <string name="disk_ok">rahat</string>
+    <string name="disk_filling">dolmaya yakın</string>
+    <string name="disk_critical">Kritik: dolmak üzere</string>
+    <string name="services_summary_fmt">%1$d / %2$d servis</string>
+    <string name="media_join_hint_fmt">Başka PC: tarayıcıda %1$s · PIN %2$s</string>
+    <string name="metric_battery">Pil</string>
+    <string name="monitor_server">Homelab</string>
+    <string name="monitor_no_data">veri gelmiyor</string>
+    <string name="monitor_empty">Henüz bilgisayar eklenmedi.</string>
+    <string name="monitor_use_media">Medya</string>
+    <string name="pc_media_off">Medya kapalı. Monitör ekranından bir bilgisayarda açın.</string>
+    <string name="monitor_add">+ Bilgisayar ekle</string>
+    <string name="monitor_add_info">Eklenecek bilgisayarın tarayıcısında %1$s adresini açıp %2$s PIN\'ini yazın. Medya’nın hangi bilgisayarda çalışacağını bilgisayarın adının altından seçersiniz.</string>
+    <string name="monitor_remove_title">%1$s listeden çıkarılsın mı?</string>
+    <string name="monitor_remove">Çıkar</string>
+    <string name="ai_hub_homelab">Homelab</string>
+    <string name="ai_hub_homelab_desc">Hermes</string>
+    <string name="ai_hub_claude">Claude</string>
+    <string name="ai_hub_antigravity">Antigravity</string>
+    <string name="ai_hub_app_desc">tablet uygulaması</string>
+    <string name="ai_hub_back_cd">AI seçimine dön</string>
+    <string name="ai_hub_app_missing">Uygulama açılamadı</string>
+    <string name="set_auto_themes">Otomatik geçiş</string>
+    <string name="set_auto_day">Gündüz ve akşam</string>
+    <string name="set_auto_day_desc_fmt">Gün doğumunda (%1$s) ve batımında (%2$s) stil değişir</string>
+    <string name="set_auto_day_theme">Gündüz stili</string>
+    <string name="set_auto_evening_theme">Akşam stili</string>
+    <string name="set_auto_weather">Hava durumuna göre</string>
+    <string name="set_auto_weather_desc">Atadığın stil, gündüz ve akşam stilinden önce gelir</string>
+    <string name="set_auto_clear">Açık havada</string>
+    <string name="set_auto_cloudy">Bulutlu ya da sisli havada</string>
+    <string name="set_auto_rain">Yağmurda</string>
+    <string name="set_auto_snow">Karda</string>
+    <string name="set_auto_keep">Değiştirme</string>
+    <string name="set_auto_note">Aşağıdan seçtiğin stil, yeni bir yağmur ya da kar başlayana veya gündüz/akşam dönene kadar kalır.</string>
+    <string name="set_auto_summary_fmt">Otomatik · %1$s</string>
+
+    <!-- İlk kurulum ve konum seçimi -->
+    <string name="location_search_hint">İlçe veya il ara…</string>
+    <string name="location_none">Eşleşen yer yok</string>
+    <string name="location_all_fmt">İller · %1$s</string>
+    <string name="set_run_setup">İlk kurulumu yeniden aç</string>
+    <string name="set_location_data">Konum verisi</string>
+    <string name="setup_brand">E.K.S.E.N</string>
+    <string name="setup_ai">Yapay zekâ</string>
+    <string name="setup_title">İlk kurulum</string>
+    <string name="setup_step_look">Görünüm</string>
+    <string name="setup_step_place">Konum</string>
+    <string name="setup_step_lan">Ağdakiler</string>
+    <string name="setup_step_pc">Bilgisayar</string>
+    <string name="setup_step_screen">Ekran</string>
+    <string name="setup_look_title">Hoş geldin</string>
+    <string name="setup_look_sub">Birkaç seçimle başlayalım. Hepsini sonra Ayarlar\'dan değiştirebilirsin.</string>
+    <string name="setup_look_note">Diğer stiller ve gündüz/akşam değişimi Ayarlar\'da.</string>
+    <string name="setup_place_title">Neredesin?</string>
+    <string name="setup_place_sub">Hava durumu ve gün doğumu bu konuma göre gösterilir.</string>
+    <string name="setup_place_chosen_fmt">Seçili: %1$s</string>
+    <string name="setup_lan_title">Ağda bulunanlar</string>
+    <string name="setup_lan_sub">Aynı Wi-Fi\'deki sunucular.</string>
+    <string name="setup_homelab_manual">Homelab adresini yaz</string>
+    <string name="setup_ai_manual">Yapay zekâ adresini yaz</string>
+    <string name="setup_pc_title">Bilgisayarını bağla</string>
+    <string name="setup_pc_sub">Çalan müziği görmek ve yönetmek için. İstersen sonra.</string>
+    <string name="setup_pc_start">1. Bilgisayarda medya aracısını başlat</string>
+    <string name="setup_pc_code">2. Sorulduğunda bu kodu yaz</string>
+    <string name="setup_pc_address_fmt">Tablet adresi %1$s : %2$d</string>
+    <string name="setup_pc_waiting">Bağlantı bekleniyor…</string>
+    <string name="setup_pc_connected_fmt">Bağlandı: %1$s</string>
+    <string name="setup_screen_title">Ekran</string>
+    <string name="setup_screen_sub">Son adım.</string>
+    <string name="setup_flip">Ters çevir</string>
+    <string name="setup_flip_desc">Kablo diğer tarafta kalsın diye</string>
+    <string name="setup_flip_normal">Düz</string>
+    <string name="setup_flip_reverse">Ters</string>
+    <string name="setup_back">Geri</string>
+    <string name="setup_skip">Atla</string>
+    <string name="setup_next">Devam</string>
+    <string name="setup_done">Bitir</string>
+</resources>

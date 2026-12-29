@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- E.K.S.E.N simgesi: eğik eksen (18°) üzerinde E, gece (mürekkep) ve gün (kiremit) yarıları. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:rotation="18">
+        <group android:scaleX="0.0754" android:scaleY="0.0754" android:translateX="16.3" android:translateY="16.3">
+            <path android:fillColor="#171513" android:pathData="M371,150 h18 v700 h-18 z" />
+            <path android:fillColor="#171513" android:pathData="M500,195 A305,305 0 0,0 500,805 Z" />
+            <path android:fillColor="#D8432B" android:pathData="M500,195 A305,305 0 0,1 500,805 Z" />
+            <path android:fillColor="#ECE3D0" android:pathData="M335,250 L425,285 L425,715 L335,750 Z" />
+            <path android:fillColor="#ECE3D0" android:pathData="M448,285 L700,320 L700,392 L448,377 Z" />
+            <path android:fillColor="#ECE3D0" android:pathData="M448,458 L700,464 L700,536 L448,542 Z" />
+            <path android:fillColor="#ECE3D0" android:pathData="M448,623 L700,608 L700,680 L448,715 Z" />
+        </group>
+    </group>
+</vector>

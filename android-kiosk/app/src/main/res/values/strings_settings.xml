@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="set_appearance">Görünüm</string>
+    <string name="set_screen">Ekran ve gece</string>
+    <string name="set_info">Hava ve piyasa</string>
+    <string name="set_homelab">Homelab</string>
+    <string name="set_ai">AI</string>
+    <string name="set_pcs">Bilgisayarlar</string>
+    <string name="set_system">Sistem</string>
+
+    <string name="set_legacy_themes">Eski stiller</string>
+
+    <string name="set_app_icon">Uygulama simgesi</string>
+    <string name="set_app_icon_note">Ana ekrandaki simge değişir. Android bu sırada uygulamayı kapatabilir ya da ana ekrandaki kısayolu kaldırabilir.</string>
+    <string name="set_icon_tilted">Eğik eksen</string>
+    <string name="set_icon_night">Gece</string>
+    <string name="set_icon_shadow">Uzun gölge</string>
+    <string name="set_icon_bands">Şeritler</string>
+
+    <string name="set_night">Gece karartma</string>
+    <string name="set_night_desc">Belirlenen saatlerde ekran kısılır</string>
+    <string name="set_idle">Boşta kehribar saat</string>
+    <string name="set_idle_desc">Dokunulmadığında yalnız saat kalır</string>
+    <string name="set_off">Kapalı</string>
+    <string name="set_minutes">dk</string>
+    <string name="set_seconds">sn</string>
+
+    <string name="set_city">Şehir</string>
+    <string name="set_bad_coord">Geçerli bir koordinat girin.</string>
+
+    <string name="set_api_key">API anahtarı</string>
+    <string name="set_refresh">Yenileme aralığı</string>
+    <string name="set_app_host">Uygulama sunucusu</string>
+    <string name="set_app_host_desc">low-level-homelab</string>
+    <string name="set_test">Bağlantıyı dene</string>
+
+    <string name="set_hermes">Hermes adresi</string>
+    <string name="set_profile">Etkin profil</string>
+    <string name="set_profile_name">Profil adı</string>
+    <string name="set_profile_url">Sunucu adresi</string>
+    <string name="set_profile_url_desc">OpenAI uyumlu</string>
+    <string name="set_profile_model">Varsayılan model</string>
+    <string name="set_profile_prompt">Sistem istemi</string>
+    <string name="set_profile_delete">Profili sil</string>
+    <string name="set_profile_delete_fmt">\"%1$s\" profili silinsin mi?</string>
+
+    <string name="set_no_pcs">Eşleşmiş bilgisayar yok</string>
+    <string name="set_pc_count_fmt">%1$d eşleşme</string>
+    <string name="set_pc_reset">Eşleşmeleri sıfırla</string>
+
+    <string name="set_android">Android ayarları</string>
+    <string name="set_launcher">Varsayılan ana ekran uygulaması</string>
+    <string name="set_version">Sürüm</string>
+    <string name="set_display">Ekran</string>
+    <string name="set_memory">Bellek</string>
+    <string name="set_battery">Pil</string>
+
+    <string name="set_empty">Girilmedi</string>
+    <string name="set_entered">Girildi</string>
+    <string name="set_url_missing">Adres girilmedi</string>
+    <string name="set_ok">Tamam</string>
+    <string name="set_dismiss">Vazgeç</string>
+    <string name="set_show">Göster</string>
+    <string name="set_market_shown">Piyasada gösterilenler · tutup sürükle</string>
+    <string name="set_market_add">+ Ekle</string>
+    <string name="set_market_add_short">Ekle</string>
+    <string name="set_market_added">Eklendi</string>
+    <string name="set_market_add_title">Piyasaya ekle</string>
+    <string name="set_market_search_hint">Türk hissesi ya da kripto adı, kodu</string>
+    <string name="set_market_common">Sık kullanılanlar</string>
+    <string name="set_market_none">Sonuç yok.</string>
+    <string name="set_market_last">Listede en az bir satır kalmalı.</string>
+    <string name="set_market_drag_fmt">%1$s satırını sürükle</string>
+    <string name="set_market_remove_fmt">%1$s satırını çıkar</string>
+
+    <string name="set_found">Ağda bulunanlar</string>
+    <string name="set_scanning">Taranıyor…</string>
+    <string name="set_rescan">Yeniden tara</string>
+    <string name="set_found_none">Ağda bir sunucu bulunamadı.</string>
+    <string name="set_selected">✓ Seçili</string>
+    <string name="set_select">Seç</string>
+    <string name="set_needs_key">API anahtarı istiyor</string>
+    <string name="set_found_on_lan">Ağda bulundu</string>
+    <string name="set_address_manual">Adresi elle gir</string>
+
+    <string name="set_models_here">Bu sunucudaki modeller</string>
+    <string name="set_models_loading">Modeller okunuyor…</string>
+    <string name="set_model_count_fmt">%1$d model</string>
+    <string name="set_model">Model</string>
+    <string name="set_style">Nasıl cevap versin</string>
+    <string name="set_style_default">Varsayılan</string>
+    <string name="set_style_short">Kısa ve öz</string>
+    <string name="set_style_homelab">Homelab yardımcısı</string>
+    <string name="set_style_code">Kod yardımcısı</string>
+    <string name="set_prompt_short">Türkçe, kısa ve net cevap ver. Gereksiz giriş ve tekrar yapma.</string>
+    <string name="set_prompt_homelab">Sen bir homelab yardımcısısın. Linux, Docker, ağ ve sunucu yönetimi sorularını Türkçe, uygulanabilir adımlarla yanıtla. Riskli komutları önce uyar.</string>
+    <string name="set_prompt_code">Sen bir kod yardımcısısın. Türkçe açıkla, çalışan ve sade kod örnekleri ver.</string>
+    <string name="set_hermes_panel">Hermes paneli</string>
+    <string name="set_ai_more">Bulut sağlayıcı ya da elle adres</string>
+    <string name="set_cloud">Bulut sağlayıcılar · API anahtarını bir kez girmen gerekir</string>
+    <string name="set_profile_current">Etkin profil</string>
+    <string name="theme_moon">Ay Işığı</string>
+    <string name="theme_ember">Kor</string>
+    <string name="theme_dune">Kumul</string>
+    <string name="theme_poster">Afiş</string>
+    <string name="set_modern_themes">Modern stiller</string>
+    <string name="theme_orbit">Yörünge</string>
+    <string name="theme_aurora">Kuzey Işıkları</string>
+    <string name="theme_rain">Yağmurlu Cam</string>
+    <string name="theme_snow">Kar Yağışı</string>
+    <string name="set_rich_themes">Zengin stiller</string>
+    <string name="theme_dial">Kadran</string>
+    <string name="theme_board">Pano</string>
+    <string name="theme_words">Kelime Saati</string>
+</resources>

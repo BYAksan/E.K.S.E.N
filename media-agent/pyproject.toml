@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vision-media-agent"
+version = "0.1.0"
+description = "Headless PC media controller daemon (Windows SMTC & Linux MPRIS2) for Vision Android Kiosk"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pillow>=10.0",
+    "zeroconf>=0.131.0",
+    "dbus-next>=0.2.3; sys_platform == 'linux'",
+    "winrt-runtime>=4.0; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=4.0; sys_platform == 'win32'",
+    "winrt-Windows.Media>=4.0; sys_platform == 'win32'",
+    "winrt-Windows.Media.Control>=4.0; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=4.0; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+vision-media-agent = "vision_media_agent.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["vision_media_agent*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,526 @@
+"""Asyncio TCP NDJSON v2 client."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+import time
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from .artwork import MAX_ART_B64_BYTES, ArtworkProcessor
+from .backends.base import MediaBackend, MediaSnapshot
+from .config import DEFAULT_PORT, AgentConfig, save_config
+from .pc_actions import async_focus_work_app, execute_system_action
+from .discovery import DiscoveryError, resolve_tablet_endpoint
+from .host_stats import HostStatsReader
+from .presence import PresenceReader
+from .work_notifications import WorkNotificationReader
+
+logger = logging.getLogger(__name__)
+
+MAX_LINE_BYTES = 393_216  # 384 KB (NDJSON v2 cap)
+MAX_APP_BYTES = 512
+MAX_TEXT_FIELD_BYTES = 4_096
+PING_INTERVAL_SEC = 15.0
+READ_TIMEOUT_SEC = 30.0
+DEFAULT_POLL_INTERVAL_SEC = 0.5
+DEFAULT_NOTIFICATION_POLL_INTERVAL_SEC = 2.0
+DEFAULT_PRESENCE_POLL_INTERVAL_SEC = 2.5
+POSITION_DRIFT_THRESHOLD_MS = 2_500
+EXTENDED_VOLUME_ACTIONS = frozenset({"volume_up", "volume_down", "volume_mute"})
+_PIN_RE = re.compile(r"^\d{6}$")
+
+HOST_STATS_INTERVAL_SEC = 5.0
+
+class ProtocolError(RuntimeError):
+    """Raised on malformed or oversized NDJSON protocol frames."""
+
+class PairingError(RuntimeError):
+    """Raised when pairing with the tablet fails or is rejected."""
+
+class AuthNotConfiguredError(RuntimeError):
+    """Raised when ``run`` is attempted before pairing has persisted a token."""
+
+class UnauthorizedError(RuntimeError):
+    """Raised when the tablet rejects device authentication."""
+
+def encode_ndjson_line(payload: Mapping[str, Any]) -> bytes:
+    """Serialize a protocol object into a single UTF-8 NDJSON line within wire caps."""
+    if payload.get("type") == "state" and "art_b64" in payload:
+        art_b64 = payload.get("art_b64")
+        if isinstance(art_b64, str) and len(art_b64.encode("ascii")) > MAX_ART_B64_BYTES:
+            raise ProtocolError(f"art_b64 exceeds {MAX_ART_B64_BYTES} bytes")
+
+    encoded = (json.dumps(payload, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
+    if len(encoded) > MAX_LINE_BYTES:
+        raise ProtocolError(f"NDJSON line exceeds {MAX_LINE_BYTES} bytes ({len(encoded)} bytes)")
+    return encoded
+
+def decode_ndjson_line(line: bytes) -> dict[str, Any]:
+    """Parse a single UTF-8 NDJSON line enforcing the 384 KB line limit."""
+    if len(line) > MAX_LINE_BYTES:
+        raise ProtocolError(f"Incoming NDJSON line exceeds {MAX_LINE_BYTES} bytes")
+    try:
+        text = line.rstrip(b"\r\n").decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ProtocolError("Invalid UTF-8 in incoming NDJSON line") from exc
+    if not text:
+        raise ProtocolError("Empty NDJSON line")
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ProtocolError(f"Malformed JSON in incoming NDJSON line: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ProtocolError("NDJSON frame must be a JSON object")
+    return parsed
+
+def _truncate_utf8(text: str, max_bytes: int) -> str:
+    """Clamp ``text`` to at most ``max_bytes`` UTF-8 bytes on a valid code-point boundary."""
+    if not text:
+        return text
+    if max_bytes <= 0:
+        return ""
+    raw = text.encode("utf-8")
+    if len(raw) <= max_bytes:
+        return text
+    if max_bytes <= 3:
+        return raw[:max_bytes].decode("utf-8", errors="ignore")
+    return raw[: max_bytes - 3].decode("utf-8", errors="ignore") + "..."
+
+def build_state_payload(
+    snapshot: MediaSnapshot,
+    art_hash: str,
+    art_b64: str | None,
+    last_art_hash: str | None,
+) -> tuple[dict[str, Any], str]:
+    """Construct a delta-compressed ``state`` message and updated ``last_art_hash``."""
+    effective_hash = art_hash or ""
+    include_b64 = False
+
+    if effective_hash:
+        if effective_hash == last_art_hash:
+            include_b64 = False
+        elif art_b64 and len(art_b64.encode("ascii")) <= MAX_ART_B64_BYTES:
+            include_b64 = True
+        else:
+            effective_hash = ""
+            include_b64 = False
+
+    payload: dict[str, Any] = {
+        "type": "state",
+        "status": snapshot.status,
+        "media_kind": snapshot.media_kind,
+        "aspect": snapshot.aspect,
+        "app": _truncate_utf8(snapshot.app, MAX_APP_BYTES),
+        "title": _truncate_utf8(snapshot.title, MAX_TEXT_FIELD_BYTES),
+        "artist": _truncate_utf8(snapshot.artist, MAX_TEXT_FIELD_BYTES),
+        "art_hash": effective_hash,
+        "position_ms": max(0, int(getattr(snapshot, "position_ms", 0) or 0)),
+        "duration_ms": max(0, int(getattr(snapshot, "duration_ms", 0) or 0)),
+    }
+    if len(snapshot.sources) > 1:
+        payload["sources"] = [_truncate_utf8(name, MAX_APP_BYTES) for name in snapshot.sources[:6]]
+    if include_b64 and art_b64 is not None:
+        payload["art_b64"] = art_b64
+        encoded_len = len((json.dumps(payload, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8"))
+        if encoded_len > MAX_LINE_BYTES:
+            payload.pop("art_b64", None)
+            payload["art_hash"] = ""
+            effective_hash = ""
+
+    while len((json.dumps(payload, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")) > MAX_LINE_BYTES:
+        payload["title"] = _truncate_utf8(payload["title"], len(payload["title"].encode("utf-8")) // 2)
+        payload["artist"] = _truncate_utf8(payload["artist"], len(payload["artist"].encode("utf-8")) // 2)
+        payload["app"] = _truncate_utf8(payload["app"], len(payload["app"].encode("utf-8")) // 2)
+        if not payload["title"] and not payload["artist"] and not payload["app"]:
+            break
+
+    return payload, effective_hash
+
+def _update_last_host_if_changed(
+    config: AgentConfig,
+    host: str,
+    port: int,
+    config_path: Path | None,
+) -> None:
+    if config.last_host != host or config.port != port:
+        config.last_host = host
+        config.port = port
+        save_config(config, config_path)
+
+async def _close_writer(writer: asyncio.StreamWriter | None) -> None:
+    if writer is None:
+        return
+    try:
+        writer.close()
+        await asyncio.wait_for(writer.wait_closed(), timeout=1.0)
+    except Exception:
+        pass
+
+async def pair_once(
+    host: str,
+    port: int,
+    config: AgentConfig,
+    pin: str,
+    timeout: float = 10.0,
+    config_path: Path | None = None,
+) -> str:
+    """Connect to tablet, perform one-time PIN pairing, and persist token + last_host."""
+    clean_pin = pin.strip()
+    if not _PIN_RE.fullmatch(clean_pin):
+        raise PairingError("PIN must be exactly 6 digits.")
+
+    writer: asyncio.StreamWriter | None = None
+    try:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port, limit=MAX_LINE_BYTES),
+            timeout=timeout,
+        )
+        pair_msg = encode_ndjson_line({
+            "type": "pair",
+            "pin": clean_pin,
+            "device_id": config.device_id,
+            "device_name": config.device_name,
+        })
+        writer.write(pair_msg)
+        await writer.drain()
+
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise PairingError("Timed out waiting for pairing response from tablet.")
+            try:
+                raw_line = await asyncio.wait_for(reader.readline(), timeout=remaining)
+            except (asyncio.LimitOverrunError, ValueError) as exc:
+                raise PairingError("Tablet sent oversized NDJSON line") from exc
+            except asyncio.TimeoutError as exc:
+                raise PairingError("Timed out waiting for pairing response from tablet.") from exc
+
+            if not raw_line:
+                raise PairingError("Tablet closed connection before completing pairing.")
+
+            try:
+                msg = decode_ndjson_line(raw_line)
+            except ProtocolError as exc:
+                raise PairingError(f"Invalid pairing response from tablet: {exc}") from exc
+            msg_type = msg.get("type")
+            if msg_type == "ping":
+                writer.write(encode_ndjson_line({"type": "pong"}))
+                await writer.drain()
+                continue
+            if msg_type == "paired":
+                token = msg.get("token")
+                if not isinstance(token, str) or not token.strip():
+                    raise PairingError("Tablet returned an empty pairing token.")
+                config.token = token.strip()
+                config.last_host = host
+                config.port = port
+                save_config(config, config_path)
+                return config.token
+            if msg_type == "error":
+                reason = str(msg.get("reason") or "unknown")
+                raise PairingError(f"Pairing rejected by tablet: {reason}")
+    finally:
+        await _close_writer(writer)
+
+async def _dispatch_command(
+    backend: MediaBackend,
+    action: str,
+    payload: Mapping[str, Any] | None = None,
+) -> None:
+    try:
+        if action == "play_pause":
+            await backend.play_pause()
+        elif action == "next":
+            await backend.next()
+        elif action == "previous":
+            await backend.previous()
+        elif action == "seek":
+            raw_pos = payload.get("position_ms") if payload is not None else None
+            if isinstance(raw_pos, bool) or not isinstance(raw_pos, (int, float)):
+                logger.debug("Ignoring seek command with invalid position_ms: %r", raw_pos)
+                return
+            pos_ms = max(0, int(raw_pos))
+            await backend.seek(pos_ms)
+        elif action == "select_source":
+            source = payload.get("source") if payload is not None else None
+            if isinstance(source, str):
+                backend.select_source(source)
+        elif action in EXTENDED_VOLUME_ACTIONS:
+            ok, msg = await asyncio.to_thread(execute_system_action, action)
+            if not ok:
+                logger.debug("Extended volume command %r returned False: %s", action, msg)
+        else:
+            logger.debug("Ignoring unknown command action: %r", action)
+    except Exception as exc:
+        logger.warning("Command %r execution failed: %s", action, exc)
+
+async def run_session(
+    host: str,
+    port: int,
+    config: AgentConfig,
+    backend: MediaBackend,
+    artwork_processor: ArtworkProcessor | None = None,
+    config_path: Path | None = None,
+    ping_interval: float = PING_INTERVAL_SEC,
+    read_timeout: float = READ_TIMEOUT_SEC,
+    poll_interval: float = DEFAULT_POLL_INTERVAL_SEC,
+    connect_timeout: float = 5.0,
+    notification_reader: WorkNotificationReader | None = None,
+    notification_poll_interval: float = DEFAULT_NOTIFICATION_POLL_INTERVAL_SEC,
+    presence_reader: PresenceReader | None = None,
+    presence_poll_interval: float = DEFAULT_PRESENCE_POLL_INTERVAL_SEC,
+) -> None:
+    """Run one authenticated TCP NDJSON v2.1 session until disconnect, error, or cancellation."""
+    if not config.token or not config.token.strip():
+        raise AuthNotConfiguredError("No pairing token configured; run 'pair' first.")
+
+    processor = artwork_processor or ArtworkProcessor()
+    active_notifier = notification_reader if notification_reader is not None else WorkNotificationReader()
+    active_notifier.reset()
+    active_presence = presence_reader if presence_reader is not None else PresenceReader()
+    active_presence.reset()
+    writer: asyncio.StreamWriter | None = None
+
+    try:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port, limit=MAX_LINE_BYTES),
+            timeout=connect_timeout,
+        )
+        _update_last_host_if_changed(config, host, port, config_path)
+
+        write_lock = asyncio.Lock()
+        last_write_ts = time.monotonic()
+        wake_poller = asyncio.Event()
+
+        # Reset per-connection delta state so newly connected/restarted tablet receives artwork.
+        last_art_hash: str | None = None
+        last_sent_key: tuple[Any, ...] | None = None
+        last_sent_pos_ms: int = 0
+        last_sent_pos_ts: float = 0.0
+
+        async def send_json(payload: Mapping[str, Any]) -> None:
+            nonlocal last_write_ts
+            raw = encode_ndjson_line(payload)
+            async with write_lock:
+                writer.write(raw)
+                await writer.drain()
+                last_write_ts = time.monotonic()
+
+        await send_json({
+            "type": "auth",
+            "device_id": config.device_id,
+            "device_name": config.device_name,
+            "token": config.token,
+        })
+
+        async def reader_loop() -> None:
+            while True:
+                try:
+                    raw_line = await asyncio.wait_for(reader.readline(), timeout=read_timeout)
+                except (asyncio.LimitOverrunError, ValueError) as exc:
+                    raise ProtocolError("Tablet sent oversized NDJSON line") from exc
+                if not raw_line:
+                    return
+                msg = decode_ndjson_line(raw_line)
+                msg_type = msg.get("type")
+                if msg_type == "ping":
+                    await send_json({"type": "pong"})
+                elif msg_type == "pong":
+                    continue
+                elif msg_type == "cmd":
+                    action = msg.get("action")
+                    action_str = action if isinstance(action, str) else ""
+                    await _dispatch_command(backend, action_str, payload=msg)
+                    wake_poller.set()
+                elif msg_type == "deck_exec":
+                    raw_button_id = msg.get("button_id")
+                    button_id = raw_button_id if isinstance(raw_button_id, str) else ""
+                    ok, message = await async_focus_work_app(button_id)
+                    if not ok:
+                        logger.warning("Focus request %r failed: %s", button_id, message)
+                elif msg_type == "error":
+                    reason = str(msg.get("reason") or "unknown")
+                    logger.warning("Tablet returned error frame: %s", reason)
+                    if reason == "unauthorized":
+                        raise UnauthorizedError(reason)
+                    return
+
+        async def keepalive_loop() -> None:
+            while True:
+                elapsed = time.monotonic() - last_write_ts
+                wait_sec = max(0.05, ping_interval - elapsed)
+                await asyncio.sleep(wait_sec)
+                if time.monotonic() - last_write_ts >= ping_interval:
+                    await send_json({"type": "ping"})
+
+        async def publisher_loop() -> None:
+            nonlocal last_art_hash, last_sent_key, last_sent_pos_ms, last_sent_pos_ts
+            while True:
+                snap = await backend.snapshot()
+                art_hash, art_b64 = await processor.resolve_artwork(snap)
+                cur_pos = max(0, int(getattr(snap, "position_ms", 0) or 0))
+                cur_dur = max(0, int(getattr(snap, "duration_ms", 0) or 0))
+                state_key = (
+                    snap.status,
+                    snap.media_kind,
+                    snap.aspect,
+                    snap.app,
+                    snap.title,
+                    snap.artist,
+                    art_hash,
+                    cur_dur,
+                    snap.sources,
+                )
+                now_mono = time.monotonic()
+                pos_jumped = False
+                if state_key == last_sent_key and cur_dur > 0:
+                    expected = last_sent_pos_ms + (
+                        int((now_mono - last_sent_pos_ts) * 1000) if snap.status == "playing" else 0
+                    )
+                    pos_jumped = abs(cur_pos - expected) >= POSITION_DRIFT_THRESHOLD_MS
+
+                if state_key != last_sent_key or pos_jumped:
+                    payload, new_art_hash = build_state_payload(
+                        snap,
+                        art_hash=art_hash,
+                        art_b64=art_b64,
+                        last_art_hash=last_art_hash,
+                    )
+                    await send_json(payload)
+                    last_art_hash = new_art_hash
+                    last_sent_key = state_key
+                    last_sent_pos_ms = cur_pos
+                    last_sent_pos_ts = now_mono
+
+                wake_poller.clear()
+                try:
+                    await asyncio.wait_for(wake_poller.wait(), timeout=poll_interval)
+                except asyncio.TimeoutError:
+                    pass
+
+        async def notifications_loop() -> None:
+            first_poll = True
+            interval = max(0.1, notification_poll_interval)
+            while True:
+                payload = await asyncio.to_thread(active_notifier.poll_if_changed, first_poll)
+                first_poll = False
+                if payload is not None:
+                    await send_json(payload)
+                await asyncio.sleep(interval)
+
+        async def presence_loop() -> None:
+            first_poll = True
+            interval = max(0.2, presence_poll_interval)
+            while True:
+                payload = await asyncio.to_thread(active_presence.poll_if_changed, first_poll)
+                first_poll = False
+                if payload is not None:
+                    await send_json(payload)
+                await asyncio.sleep(interval)
+
+        async def host_stats_loop() -> None:
+            reader = HostStatsReader()
+            while True:
+                payload = await asyncio.to_thread(reader.poll)
+                if payload is not None:
+                    await send_json(payload)
+                await asyncio.sleep(HOST_STATS_INTERVAL_SEC)
+
+        tasks = [
+            asyncio.create_task(reader_loop(), name="vision-reader"),
+            asyncio.create_task(keepalive_loop(), name="vision-keepalive"),
+            asyncio.create_task(publisher_loop(), name="vision-publisher"),
+            asyncio.create_task(notifications_loop(), name="vision-notifications"),
+            asyncio.create_task(presence_loop(), name="vision-presence"),
+            asyncio.create_task(host_stats_loop(), name="vision-host-stats"),
+        ]
+        try:
+            done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            for task in done:
+                exc = task.exception()
+                if exc is not None:
+                    raise exc
+        except BaseException:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+    finally:
+        await _close_writer(writer)
+
+async def run_forever(
+    config: AgentConfig,
+    backend: MediaBackend,
+    host_override: str | None = None,
+    config_path: Path | None = None,
+    artwork_processor: ArtworkProcessor | None = None,
+    ping_interval: float = PING_INTERVAL_SEC,
+    read_timeout: float = READ_TIMEOUT_SEC,
+    poll_interval: float = DEFAULT_POLL_INTERVAL_SEC,
+    stop_event: asyncio.Event | None = None,
+    notification_reader: WorkNotificationReader | None = None,
+    notification_poll_interval: float = DEFAULT_NOTIFICATION_POLL_INTERVAL_SEC,
+    presence_reader: PresenceReader | None = None,
+    presence_poll_interval: float = DEFAULT_PRESENCE_POLL_INTERVAL_SEC,
+) -> None:
+    """Continuously discover and maintain the tablet TCP session with backoff."""
+    if not config.token or not config.token.strip():
+        raise AuthNotConfiguredError("No pairing token configured; run 'pair' first.")
+
+    processor = artwork_processor or ArtworkProcessor()
+    backoff = 1.0
+    max_backoff = 15.0
+
+    while stop_event is None or not stop_event.is_set():
+        session_start = time.monotonic()
+        try:
+            host, port = await resolve_tablet_endpoint(config, host_override=host_override)
+            await run_session(
+                host=host,
+                port=port,
+                config=config,
+                backend=backend,
+                artwork_processor=processor,
+                config_path=config_path,
+                ping_interval=ping_interval,
+                read_timeout=read_timeout,
+                poll_interval=poll_interval,
+                notification_reader=notification_reader,
+                notification_poll_interval=notification_poll_interval,
+                presence_reader=presence_reader,
+                presence_poll_interval=presence_poll_interval,
+            )
+            if time.monotonic() - session_start >= 5.0:
+                backoff = 1.0
+        except asyncio.CancelledError:
+            raise
+        except UnauthorizedError:
+            logger.error("Authentication rejected by tablet (unauthorized); retrying in %.0fs", max_backoff)
+            backoff = max_backoff
+        except (DiscoveryError, OSError, TimeoutError, asyncio.TimeoutError, ProtocolError) as exc:
+            logger.warning("Connection cycle ended (%s); reconnecting in %.1fs", exc, backoff)
+            if time.monotonic() - session_start >= 5.0:
+                backoff = 1.0
+
+        if stop_event is not None and stop_event.is_set():
+            break
+
+        sleep_for = backoff
+        backoff = min(max_backoff, backoff * 2.0)
+        if stop_event is None:
+            await asyncio.sleep(sleep_for)
+        else:
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=sleep_for)
+            except asyncio.TimeoutError:
+                pass

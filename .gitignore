@@ -1,0 +1,58 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+*.egg
+dist/
+
+# Local secrets and runtime configuration
+.env
+.env.*
+!.env.example
+config.json
+/homelab-api/data/
+*.key
+*.pem
+*.p12
+*.jks
+*.keystore
+
+# Logs, local agent state and OS/editor files
+*.log
+.vibe/
+.vibe-logs/
+.agent/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Kişisel değerler (asıl yeri repo dışındaki ../ozel/.env)
+ozel/
+
+# Logo dışa aktarımları diskte kalır, git'e girmez
+/design/**/*.png
+/design/**/*.gif

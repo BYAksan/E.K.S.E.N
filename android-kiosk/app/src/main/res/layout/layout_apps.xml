@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/appsRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- Üstte sabit iki video uygulaması, altında kaydırılabilir simge ızgarası -->
+    <LinearLayout
+        android:id="@+id/appsContentColumn"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingHorizontal="32dp"
+        android:paddingTop="24dp"
+        android:paddingBottom="8dp">
+
+        <LinearLayout
+            android:id="@+id/appsVideoContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <View
+            android:id="@+id/appsPinnedDivider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="12dp"
+            android:background="?attr/visionDividerColor" />
+
+        <ScrollView
+            android:id="@+id/appsScrollView"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="20dp">
+
+                <LinearLayout
+                    android:id="@+id/appsHomelabContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/appsHomelabEmptyText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:padding="24dp"
+                    android:text="@string/apps_homelab_disconnected"
+                    android:textColor="?attr/visionTextMuted"
+                    android:textSize="14sp" />
+            </LinearLayout>
+        </ScrollView>
+
+        <TextView
+            android:id="@+id/appsStatusBanner"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="4dp"
+            android:textColor="?attr/visionWarning"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnAddAppShortcut"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="?attr/visionButtonDrawable"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="16dp"
+                android:text="@string/apps_add_shortcut"
+                android:textColor="?attr/visionAccent"
+                android:textSize="14sp" />
+            <TextView
+                android:id="@+id/btnScanHomelabApps"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="12dp"
+                android:background="?attr/visionButtonDrawable"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="16dp"
+                android:text="@string/apps_homelab_scan"
+                android:textColor="?attr/visionTextSecondary"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!--
+        On-Demand WebView Katmanı:
+        XML'de KESİNLİKLE <WebView> bulunmaz! WebView yalnızca kullanıcı bir kartı
+        açtığında programatik olarak `appsWebContainer` içine eklenir ve kapanışta yok edilir.
+    -->
+    <LinearLayout
+        android:id="@+id/appsWebViewOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="?attr/visionBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <!-- WebView Üst Kontrol Çubuğu (48dp dokunma hedefleri) -->
+        <LinearLayout
+            android:id="@+id/appsWebTopBar"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:background="?attr/visionTopBarBg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp">
+
+            <ImageButton
+                android:id="@+id/btnWebBack"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/visionButtonDrawable"
+                android:contentDescription="@string/apps_web_back_cd"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_arrow_back"
+                app:tint="?attr/visionTextPrimary" />
+
+            <ImageButton
+                android:id="@+id/btnWebReload"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:background="?attr/visionButtonDrawable"
+                android:contentDescription="@string/apps_web_reload_cd"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_refresh"
+                app:tint="?attr/visionTextPrimary" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/appsWebTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="?attr/visionTextPrimary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/appsWebUrl"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="middle"
+                    android:fontFamily="monospace"
+                    android:maxLines="1"
+                    android:textColor="?attr/visionTextMuted"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/btnWebNightBypass"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
+                android:background="?attr/visionPillInactiveDrawable"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="14dp"
+                android:text="@string/apps_web_night_bypass"
+                android:textColor="?attr/visionTextSecondary"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/btnWebClose"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/visionDangerButtonDrawable"
+                android:contentDescription="@string/apps_web_close_cd"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_close"
+                app:tint="?attr/visionDanger" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/appsWebTopDivider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?attr/visionDividerColor" />
+
+        <ProgressBar
+            android:id="@+id/appsWebProgressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:indeterminate="false"
+            android:max="100"
+            android:visibility="gone" />
+
+        <!-- WebView çalışma zamanında buraya eklenir ve kapanışta yok edilir -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <FrameLayout
+                android:id="@+id/appsWebContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <!-- Uyuyan/yeniden başlayan homelab servisi kurtarma kartı -->
+            <LinearLayout
+                android:id="@+id/appsWebErrorOverlay"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="?attr/visionBackground"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="28dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/appsWebErrorIcon"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:contentDescription="@string/apps_web_error_title"
+                    android:src="@drawable/ic_wifi_off"
+                    app:tint="?attr/visionWarning" />
+
+                <TextView
+                    android:id="@+id/appsWebErrorTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:text="@string/apps_web_error_title"
+                    android:textColor="?attr/visionTextPrimary"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/appsWebErrorSubtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:maxWidth="440dp"
+                    android:text="@string/apps_web_error_subtitle"
+                    android:textColor="?attr/visionTextSecondary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/appsWebErrorDetail"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:textColor="?attr/visionTextMuted"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/btnWebRetry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="18dp"
+                    android:background="?attr/visionPrimaryButtonDrawable"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="24dp"
+                    android:text="@string/apps_web_retry"
+                    android:textColor="?attr/visionPrimaryButtonTextColor"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- HTML5 Tam Ekran Video Katmanı -->
+    <FrameLayout
+        android:id="@+id/appsWebFullscreenContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone" />
+</FrameLayout>

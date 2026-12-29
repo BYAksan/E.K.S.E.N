@@ -1,0 +1,118 @@
+# Sürüm notları
+
+Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
+
+## 2.7.6 (2026-12-29)
+- Gizli Deck ekranı ve ajandaki kodu, eski tasarım taslakları ve çalışma notları kaldırıldı. Ses düğmeleri ve iş bildirimine dokunma aynı çalışıyor.
+
+## 2.7.5 (2026-12-29)
+- Kullanılmayan eski medya ekranı, yerel görev deposu, kaynaklar ve kod kaldırıldı. Görünümde değişiklik yok.
+
+## 2.7.4 (2026-12-29)
+- İlk kurulumun Görünüm adımındaki simge açıklaması kaydırmadan görünüyor.
+
+## 2.7.3 (2026-12-28)
+- Elle stil seçmek "Hava durumuna göre" ve "Gündüz ve akşam" anahtarlarını kapatmıyor. Seçtiğin stil yeni bir yağmur/kar ya da gündüz-akşam dönüşüne kadar kalıyor; yağarken başka stil seçersen o yağışın stili geri gelmiyor.
+
+## 2.7.2 (2026-12-28)
+- Ayarlar > Görünüm bölümleri uzun çizgi ve büyük başlıkla ayrıldı.
+
+## 2.7.1 (2026-12-28)
+- Uygulama simgesi ilk kurulumun Görünüm adımında da seçilebiliyor.
+
+## 2.7.0 (2026-12-28)
+- Yeni uygulama simgesi: eğik eksen üzerinde E, gece ve gün yarıları.
+- Ayarlar > Görünüm'den simge seçilebiliyor: Eğik eksen (varsayılan), Gece, Uzun gölge, Şeritler.
+
+## 2.6.4 (2026-12-28)
+- Afiş stilinde alttaki çizgi sıradaki iş yazısının üstünden geçmiyor.
+- Uygulamalar ekranı, sunucu bağlıyken "Homelab bağlı değil" demiyor.
+
+## 2.6.3 (2026-12-28)
+- YouTube'da başka videoya geçince Medya ekranı boşalmıyor; yeni video tanınana kadar önceki görünüyor.
+
+## 2.6.2 (2026-12-28)
+- Medya yalnız Spotify'ı ve Chrome'da açık YouTube'u gösterip kontrol ediyor. Bağlı bilgisayarda bağlantı programı yenilenmeli.
+
+## 2.6.1 (2026-12-28)
+- Kurulum ekranında stil değiştirip Ayarlar'a dönünce yeni stil hemen uygulanıyor (önceden bir şeye dokunana kadar eskisi kalıyordu).
+
+## 2.6.0 (2026-12-28)
+- İlk kurulum ekranı: stil, konum, ağdaki sunucular, bilgisayar bağlantısı ve gece saatleri. Yalnız yeni kurulumda kendiliğinden açılır; Ayarlar > Sistem'den yeniden açılabilir.
+- Konum seçimi 81 il ve 973 ilçeyle, aramalı (kurulumda ve Ayarlar'da). Veri: GeoNames, CC BY 4.0.
+
+## 2.5.4 (2026-12-28)
+- Sol menü açılınca Afiş'teki turuncu daire artık ezilmiyor; aynı sorun Ay Işığı'ndaki ay ve Kumul'daki güneş için de giderildi.
+
+## 2.5.3 (2026-12-28)
+- Açık Kâğıt ilk krem rengine döndü; sıcaklık tabletin göz rahatlığı filtresinden geliyor.
+
+## 2.5.2 (2026-12-28)
+- Açık Kâğıt daha koyu kum tonunda: tabletin paneli 2.5.1 rengini de beyaza yakın gösteriyordu.
+
+## 2.5.1 (2026-12-28)
+- Açık Kâğıt stili kum rengine çekildi (tablette beyaz görünüyordu).
+
+## 2.5.0 (2026-12-28)
+- Stil kendiliğinden değişebiliyor: gün doğumu/batımında gündüz ve akşam stili, istenirse havaya göre (açık, bulutlu, yağmur, kar) ayrı stil. Ayarlar > Görünüm'den açılır, varsayılan kapalı.
+
+## 2.4.0 (2026-12-28)
+- Zengin stillerde hareket artık ekran yenilemesiyle eşzamanlı, takılma yok.
+- "Otomatik" stil kaldırıldı.
+- Eski stiller Ayarlar'da tabletten alınmış görüntüleriyle listeleniyor.
+- Piyasaya yalnız kripto ve Borsa İstanbul eklenebiliyor. Bütün Türk hisseleri cihazdaki listeden aranıyor (kod ya da ad, İ/I farkı olmadan); liste haftada bir yenileniyor.
+- "PC & Medya" sekmesinin adı "Medya" oldu. Deck uygulamadan şimdilik kaldırıldı.
+
+## 2.3.16 (2026-12-28)
+- Bildirim sekmeleri (Tümü/Homelab/İş) geri geldi, başlığın yanında.
+
+## 2.3.15 (2026-12-28)
+- Bilgi ekranı: Bildirimler, Yapılacaklar ve Piyasalar aynı hizada başlık ve altında tek uzun sütun. Bildirim sekmeleri (Tümü/Homelab/İş) kaldırıldı.
+
+## 2.3.14 (2026-12-28)
+- Dokunulmayınca karartma süresi artık 90 dakika. Ayarlar'da Kapalı, 5, 15, 30, 60, 90, 120 dakika seçilebiliyor.
+
+## 2.3.13 (2026-12-28)
+- Kadran, Pano, Kelime Saati ve Yörünge ekranın ortasına alındı (sol taraftaki boşluk giderildi). Yağmur, kar ve yıldızlar sol kenara kadar uzanıyor.
+
+## 2.3.12 (2026-12-28)
+- Üç yeni Modern stil: Kadran (24 saatlik halka), Pano (tabela haneleri), Kelime Saati (saati yazıyla söyler). Gece karartmasında sade saat döner.
+
+## 2.3.11 (2026-12-28)
+- Zengin (hareketli) stiller: Yörünge, Kuzey Işıkları, Yağmurlu Cam, Kar Yağışı. Hareket yalnız MagicMirror ekranında oynar, gece karartmasında durur.
+
+## 2.3.10 (2026-12-28)
+- Gece modu açılıp kapatılınca Monitör anahtarlarının içinin boş görünmesi düzeltildi.
+
+## 2.3.9 (2026-12-28)
+- Monitör'de Medya ve Deck artık açma kapama anahtarı; aynı anda tek bilgisayarda açık olur, istenirse ikisi de kapatılabilir.
+
+## 2.3.8 (2026-12-28)
+- "Görsel efektler" (Sade / Zengin) ayarı kaldırıldı; stiller Modern ve Eski diye ayrıldı.
+- Dört yeni stil: Ay Işığı, Kor, Kumul, Afiş (Ayna ekranında kendi sahneleriyle).
+
+## 2.3.7 (2026-12-28)
+- Ayarlar yeniden tasarlandı: bölüm listesi, anında kayıt, yeni tema önizlemeleri.
+- Ayarlar'da hazır seçenekler: ağda Homelab, AI ve Hermes taraması; modellerin sunucudan okunması; bulut sağlayıcı ve cevap tarzı seçimi.
+- Piyasa listesi: hisse arayıp ekleme, sürükleyip sıralama.
+- Medya ve Deck için ayrı bilgisayar seçimi; bütün eşleşmiş bilgisayarlar bağlı kalır.
+- Medya ve Deck bilgisayarı Monitör ekranından, adın altındaki seçeneklerle seçilir; "medya bunda" yazısı kalktı.
+- Monitör listesi gece modunda kehribar renkle okunur.
+
+## 2.3 (2026-12-27 / 28)
+- AI sekmesi üç simge: Homelab (Hermes), Claude, Antigravity.
+- Medya ekranı yeni tasarım (kapak rengi zemin), YouTube net kapak.
+- Homelab sekmesi "Monitör" oldu; birden çok bilgisayar izlenebiliyor.
+- Tarayıcıdan PIN ile bilgisayar bağlama ve çift tıkla açılan bağlantı programı.
+- Web görev sayfası, gün şeridinde sürükleyerek zamanlayıcı, bağlı bilgisayar durumu.
+
+## 2.2 (2026-12-27)
+- Yeni tasarım dili: Jost, "Açık Kâğıt" ve "Siyah ve Fildişi" temaları, gün şeridi, sol ray.
+- Ayna, Bilgi, Homelab, PC & Medya, AI ve Uygulamalar ekranları yenilendi.
+
+## 2.1
+- Canlı pil gücü göstergesi, boşta kehribar saat, borsa kapalı saat koruması.
+- PC bağlantısında kararlılık ve PIN deneme koruması.
+
+## 2.0.0
+- İlk Tab A9 sürümü.

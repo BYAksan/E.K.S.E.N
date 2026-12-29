@@ -1,0 +1,384 @@
+"""Kapsamlı pytest + TestClient testleri.
+
+Çalıştırma: homelab-api/ dizininde `python -m pytest -v`.
+Her test `tmp_path` içinde izole TODOS_FILE ve NOTIFICATIONS_FILE kullanır.
+"""
+
+import os
+
+# Uygulama import edilmeden önce test anahtarı tanımlanır
+os.environ["HOMELAB_API_KEY"] = "test-secret-key"
+os.environ["ENABLE_DOCKER_ACTIONS"] = "false"
+os.environ["DOCKER_TIMEOUT_SECONDS"] = "2"
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+API_KEY = "test-secret-key"
+AUTH = {"X-API-Key": API_KEY}
+
+
+@pytest.fixture(autouse=True)
+def isolated_data_files(tmp_path, monkeypatch):
+    """Her test için izole TODOS_FILE ve NOTIFICATIONS_FILE (tmp_path)."""
+    monkeypatch.setenv("TODOS_FILE", str(tmp_path / "todos.json"))
+    monkeypatch.setenv("NOTIFICATIONS_FILE", str(tmp_path / "notifications.json"))
+    yield
+
+
+@pytest.fixture()
+def client():
+    return TestClient(app)
+
+
+# --- GET /health ---
+
+
+def test_health_requires_no_auth(client):
+    r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok"}
+
+
+# --- Kimlik doğrulama ---
+
+
+def test_state_without_api_key_returns_401(client):
+    r = client.get("/api/state")
+    assert r.status_code == 401
+    assert r.json() == {"detail": "Invalid or missing API key"}
+
+
+def test_state_with_wrong_api_key_returns_401(client):
+    r = client.get("/api/state", headers={"X-API-Key": "wrong-key"})
+    assert r.status_code == 401
+    assert r.json() == {"detail": "Invalid or missing API key"}
+
+
+def test_all_api_endpoints_require_auth(client):
+    assert client.get("/api/state").status_code == 401
+    assert client.post("/api/actions/disk_summary").status_code == 401
+    assert client.post("/api/todos", json={"title": "x"}).status_code == 401
+    assert client.post("/api/todos/abc/toggle").status_code == 401
+    assert client.delete("/api/todos/abc").status_code == 401
+    assert client.post("/api/notifications", json={"source": "s", "title": "t"}).status_code == 401
+    assert client.delete("/api/notifications").status_code == 401
+    assert client.delete("/api/notifications/abc").status_code == 401
+
+
+# --- GET /api/state sözleşmesi ---
+
+
+def test_state_ok_and_contract_types(client):
+    r = client.get("/api/state", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+
+    for key in ("timestamp", "host", "services", "actions", "todos", "notifications", "tickers", "news"):
+        assert key in body, f"eksik alan: {key}"
+
+    assert isinstance(body["timestamp"], str) and body["timestamp"].endswith("Z")
+
+    host = body["host"]
+    assert isinstance(host["cpu_percent"], (int, float))
+    assert isinstance(host["ram_used_mb"], int)
+    assert isinstance(host["ram_total_mb"], int)
+    assert isinstance(host["temp_c"], (int, float))
+    assert isinstance(host["disk_used_percent"], (int, float))
+    assert isinstance(host["uptime_hours"], int)
+    assert host["ram_total_mb"] > 0
+    assert 0.0 <= host["disk_used_percent"] <= 100.0
+
+    assert isinstance(body["services"], list)
+    for s in body["services"]:
+        assert isinstance(s["name"], str) and s["name"]
+        assert isinstance(s["status"], str) and s["status"]
+
+    assert isinstance(body["actions"], list)
+    action_ids = {a["id"] for a in body["actions"]}
+    assert {"disk_summary", "memory_summary", "docker_status", "restart_jellyfin"} <= action_ids
+    for a in body["actions"]:
+        assert isinstance(a["id"], str)
+        assert isinstance(a["label"], str)
+        assert isinstance(a["category"], str)
+        assert isinstance(a["confirm_required"], bool)
+
+    assert isinstance(body["todos"], list)
+    for t in body["todos"]:
+        assert isinstance(t["id"], str)
+        assert isinstance(t["title"], str)
+        assert isinstance(t["done"], bool)
+
+    assert body["notifications"] == []
+    assert body["tickers"] == []
+    assert body["news"] == []
+
+
+# --- To-Do uçları ---
+
+
+def test_create_todo_201_and_title_trimmed(client):
+    r = client.post("/api/todos", headers=AUTH, json={"title": "  Sunucu disk temizliği  "})
+    assert r.status_code == 201
+    body = r.json()
+    assert body["title"] == "Sunucu disk temizliği"
+    assert body["done"] is False
+    assert isinstance(body["id"], str) and body["id"]
+
+
+def test_create_todo_blank_title_422(client):
+    assert client.post("/api/todos", headers=AUTH, json={"title": ""}).status_code == 422
+    assert client.post("/api/todos", headers=AUTH, json={"title": "   "}).status_code == 422
+
+
+def test_toggle_and_delete_flow(client):
+    created = client.post("/api/todos", headers=AUTH, json={"title": "Görev"}).json()
+    tid = created["id"]
+
+    r = client.post(f"/api/todos/{tid}/toggle", headers=AUTH)
+    assert r.status_code == 200
+    assert r.json()["id"] == tid
+    assert r.json()["done"] is True
+
+    r = client.post(f"/api/todos/{tid}/toggle", headers=AUTH)
+    assert r.status_code == 200
+    assert r.json()["done"] is False
+
+    r = client.delete(f"/api/todos/{tid}", headers=AUTH)
+    assert r.status_code == 200
+    assert r.json() == {"ok": True}
+
+    assert client.post(f"/api/todos/{tid}/toggle", headers=AUTH).status_code == 404
+    assert client.delete(f"/api/todos/{tid}", headers=AUTH).status_code == 404
+
+
+def test_toggle_unknown_404(client):
+    assert client.post("/api/todos/nope/toggle", headers=AUTH).status_code == 404
+
+
+def test_delete_unknown_404(client):
+    assert client.delete("/api/todos/nope", headers=AUTH).status_code == 404
+
+
+def test_state_reflects_created_todos(client):
+    client.post("/api/todos", headers=AUTH, json={"title": "Listede görünmeli"})
+    body = client.get("/api/state", headers=AUTH).json()
+    titles = [t["title"] for t in body["todos"]]
+    assert "Listede görünmeli" in titles
+
+
+# --- Aksiyon uçları ---
+
+
+def test_disk_summary_action_ok(client):
+    r = client.post("/api/actions/disk_summary", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert isinstance(body["message"], str) and body["message"]
+
+
+def test_memory_summary_action_ok(client):
+    r = client.post("/api/actions/memory_summary", headers=AUTH)
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+
+
+def test_docker_status_action_returns_200_with_message(client):
+    r = client.post("/api/actions/docker_status", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert isinstance(body["ok"], bool)
+    assert isinstance(body["message"], str) and body["message"]
+
+
+def test_restart_jellyfin_disabled_by_default(client):
+    r = client.post("/api/actions/restart_jellyfin", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is False
+    assert "ENABLE_DOCKER_ACTIONS=true" in body["message"]
+
+
+@pytest.mark.parametrize(
+    "evil",
+    [
+        "rm-rf",
+        "disk_summary; rm -rf /",
+        "disk_summary && reboot",
+        "../../etc/passwd",
+        "restart_jellyfin%20||%20id",
+        "unknown_action",
+    ],
+)
+def test_unknown_or_injection_action_ids_return_404(client, evil):
+    """Allowlist dışı her action_id 404 olur; asla shell'e ulaşmaz."""
+    r = client.post(f"/api/actions/{evil}", headers=AUTH)
+    assert r.status_code == 404
+
+
+# --- Bildirim uçları (AI ajanı) ---
+
+
+def test_create_notification_201_with_defaults(client):
+    r = client.post("/api/notifications", headers=AUTH, json={"source": "whatsapp", "title": "Yeni mesaj"})
+    assert r.status_code == 201
+    body = r.json()
+    assert isinstance(body["id"], str) and body["id"]
+    assert body["source"] == "whatsapp"
+    assert body["title"] == "Yeni mesaj"
+    assert body["body"] == ""
+    assert body["priority"] == "normal"
+    assert isinstance(body["timestamp"], str) and body["timestamp"].endswith("Z")
+
+
+def test_notifications_sorted_critical_high_normal_in_state(client):
+    client.post(
+        "/api/notifications",
+        headers=AUTH,
+        json={"source": "mail", "title": "normal bildirim", "priority": "normal"},
+    )
+    client.post(
+        "/api/notifications",
+        headers=AUTH,
+        json={"source": "teams", "title": "high bildirim", "priority": "high"},
+    )
+    client.post(
+        "/api/notifications",
+        headers=AUTH,
+        json={"source": "pagerduty", "title": "critical bildirim", "priority": "critical"},
+    )
+    body = client.get("/api/state", headers=AUTH).json()
+    assert [n["priority"] for n in body["notifications"]] == ["critical", "high", "normal"]
+    assert [n["title"] for n in body["notifications"]] == [
+        "critical bildirim",
+        "high bildirim",
+        "normal bildirim",
+    ]
+    for n in body["notifications"]:
+        for key in ("id", "source", "title", "body", "timestamp", "priority"):
+            assert key in n, f"eksik alan: {key}"
+
+
+def test_notifications_same_priority_newest_first(client):
+    client.post(
+        "/api/notifications",
+        headers=AUTH,
+        json={"source": "s", "title": "eski", "timestamp": "2024-01-01T10:00:00Z"},
+    )
+    client.post(
+        "/api/notifications",
+        headers=AUTH,
+        json={"source": "s", "title": "yeni", "timestamp": "2024-01-02T10:00:00Z"},
+    )
+    body = client.get("/api/state", headers=AUTH).json()
+    assert [n["title"] for n in body["notifications"]] == ["yeni", "eski"]
+
+
+def test_delete_single_notification_and_unknown_404(client):
+    created = client.post(
+        "/api/notifications", headers=AUTH, json={"source": "s", "title": "silinecek"}
+    ).json()
+    nid = created["id"]
+
+    r = client.delete(f"/api/notifications/{nid}", headers=AUTH)
+    assert r.status_code == 200
+    assert r.json() == {"ok": True}
+
+    body = client.get("/api/state", headers=AUTH).json()
+    assert all(n["id"] != nid for n in body["notifications"])
+
+    r = client.delete(f"/api/notifications/{nid}", headers=AUTH)
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Notification not found"}
+
+
+def test_delete_unknown_notification_404(client):
+    r = client.delete("/api/notifications/olmayan-id", headers=AUTH)
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Notification not found"}
+
+
+def test_clear_notifications_returns_cleared_count(client):
+    for i in range(3):
+        r = client.post("/api/notifications", headers=AUTH, json={"source": "s", "title": f"bildirim {i}"})
+        assert r.status_code == 201
+
+    r = client.delete("/api/notifications", headers=AUTH)
+    assert r.status_code == 200
+    assert r.json() == {"ok": True, "cleared": 3}
+
+    assert client.get("/api/state", headers=AUTH).json()["notifications"] == []
+    assert client.delete("/api/notifications", headers=AUTH).json() == {"ok": True, "cleared": 0}
+
+
+def test_notification_blank_source_or_title_422(client):
+    assert client.post("/api/notifications", headers=AUTH, json={"source": "", "title": "x"}).status_code == 422
+    assert client.post("/api/notifications", headers=AUTH, json={"source": "   ", "title": "x"}).status_code == 422
+    assert client.post("/api/notifications", headers=AUTH, json={"source": "x", "title": ""}).status_code == 422
+    assert client.post("/api/notifications", headers=AUTH, json={"source": "x", "title": "  "}).status_code == 422
+    assert client.post("/api/notifications", headers=AUTH, json={"title": "x"}).status_code == 422
+    assert client.post("/api/notifications", headers=AUTH, json={"source": "x"}).status_code == 422
+
+
+def test_notification_invalid_priority_422(client):
+    r = client.post(
+        "/api/notifications", headers=AUTH, json={"source": "x", "title": "y", "priority": "urgent"}
+    )
+    assert r.status_code == 422
+
+
+def test_notifications_max_items_prunes_oldest_low_priority(client):
+    for i in range(50):
+        client.post("/api/notifications", headers=AUTH, json={"source": "s", "title": f"normal {i}"})
+    client.post(
+        "/api/notifications",
+        headers=AUTH,
+        json={"source": "pagerduty", "title": "critical kalmalı", "priority": "critical"},
+    )
+    # 51 kayıt -> 50 sınırına budanır: en eski normal kayıt gider, critical korunur
+    r = client.post("/api/notifications", headers=AUTH, json={"source": "s", "title": "son normal"})
+    assert r.status_code == 201
+
+    body = client.get("/api/state", headers=AUTH).json()
+    assert len(body["notifications"]) == 50
+    titles = [n["title"] for n in body["notifications"]]
+    assert "critical kalmalı" in titles
+    assert "normal 0" not in titles
+    assert "son normal" in titles
+    assert body["notifications"][0]["priority"] == "critical"
+
+
+# --- Ajanda: opsiyonel due_time / category alanları ---
+
+
+def test_create_todo_with_due_time_and_category_persisted(client):
+    r = client.post(
+        "/api/todos",
+        headers=AUTH,
+        json={"title": "Toplantı", "due_time": "14:30", "category": "İş"},
+    )
+    assert r.status_code == 201
+    body = r.json()
+    assert body["due_time"] == "14:30"
+    assert body["category"] == "İş"
+
+    state = client.get("/api/state", headers=AUTH).json()
+    todo = next(t for t in state["todos"] if t["id"] == body["id"])
+    assert todo["due_time"] == "14:30"
+    assert todo["category"] == "İş"
+
+
+def test_create_todo_without_optional_fields_still_works(client):
+    r = client.post("/api/todos", headers=AUTH, json={"title": "Sadece başlık"})
+    assert r.status_code == 201
+    body = r.json()
+    assert body["due_time"] is None
+    assert body["category"] is None
+
+    state = client.get("/api/state", headers=AUTH).json()
+    todo = next(t for t in state["todos"] if t["id"] == body["id"])
+    assert todo["due_time"] is None
+    assert todo["category"] is None

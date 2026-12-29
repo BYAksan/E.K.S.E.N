@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:bottom="7dp"
+        android:gravity="bottom"
+        android:height="2dp"
+        android:left="12dp"
+        android:right="12dp">
+        <shape><solid android:color="@color/board_accent" /></shape>
+    </item>
+</layer-list>

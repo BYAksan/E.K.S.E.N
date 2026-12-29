@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:paddingHorizontal="48dp"
+    android:paddingTop="32dp"
+    android:paddingBottom="20dp"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <!-- Temanın sahnesi (yalnız sahneli temalarda); kenar boşluklarını geri alır -->
+    <com.vision.kiosk.ui.SceneView
+        android:id="@+id/mmScene"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginStart="-48dp"
+        android:layout_marginEnd="-48dp"
+        android:layout_marginTop="-32dp"
+        android:layout_marginBottom="-20dp"
+        android:visibility="gone" />
+
+    <!-- Saat, tarih ve havayı kendi çizen stiller (Kadran, Pano, Kelime Saati) -->
+    <com.vision.kiosk.ui.FaceView
+        android:id="@+id/mmFace"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginStart="-48dp"
+        android:layout_marginEnd="-48dp"
+        android:layout_marginTop="-32dp"
+        android:layout_marginBottom="-20dp"
+        android:visibility="gone" />
+
+    <!-- Tarih (sol üst) -->
+    <TextView
+        android:id="@+id/mmDate"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:textColor="?attr/visionTextSecondary"
+        android:textSize="20sp" />
+
+    <!-- Konum + hava (sağ üst) -->
+    <LinearLayout
+        android:id="@+id/mmLocationWeatherRow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/mmWeatherIcon"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:contentDescription="@string/weather_loading"
+            android:src="@drawable/ic_weather_cloudy"
+            app:tint="?attr/visionAccent" />
+
+        <TextView
+            android:id="@+id/mmLocationWeather"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:textColor="?attr/visionTextPrimary"
+            android:textSize="20sp" />
+    </LinearLayout>
+
+    <!-- Büyük saat -->
+    <LinearLayout
+        android:id="@+id/mmClockRow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginBottom="32dp"
+        android:baselineAligned="true"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/mmClockHour"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="?attr/visionClockFont"
+            android:includeFontPadding="false"
+            android:text="--"
+            android:textColor="?attr/visionTextPrimary"
+            android:textSize="200dp" />
+
+        <TextView
+            android:id="@+id/mmClockColon"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="?attr/visionClockFont"
+            android:includeFontPadding="false"
+            android:text=":"
+            android:textColor="?attr/visionTextPrimary"
+            android:textSize="200dp" />
+
+        <TextView
+            android:id="@+id/mmClockMinute"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="?attr/visionClockFont"
+            android:includeFontPadding="false"
+            android:text="--"
+            android:textColor="?attr/visionTextPrimary"
+            android:textSize="200dp" />
+
+        <TextView
+            android:id="@+id/mmSeconds"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <com.vision.kiosk.ui.DayStripView
+        android:id="@+id/mmDayStrip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom" />
+</FrameLayout>

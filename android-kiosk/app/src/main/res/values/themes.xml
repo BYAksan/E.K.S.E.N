@@ -1,0 +1,948 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.Vision.Obsidian" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/obsidian_background</item>
+        <item name="android:statusBarColor">@color/obsidian_background</item>
+        <item name="android:navigationBarColor">@color/obsidian_background</item>
+        <item name="colorPrimary">@color/obsidian_accent</item>
+        <item name="colorAccent">@color/obsidian_accent</item>
+        <item name="android:textColorPrimary">@color/obsidian_text_primary</item>
+        <item name="android:textColorSecondary">@color/obsidian_text_secondary</item>
+
+        <item name="visionBackground">@color/obsidian_background</item>
+        <item name="visionSurface">@color/obsidian_surface</item>
+        <item name="visionSurfaceAlt">@color/obsidian_surface_alt</item>
+        <item name="visionTopBarBg">@color/obsidian_top_bar_bg</item>
+        <item name="visionBorderColor">@color/obsidian_border</item>
+        <item name="visionDividerColor">@color/obsidian_divider</item>
+        <item name="visionTextPrimary">@color/obsidian_text_primary</item>
+        <item name="visionTextBody">@color/obsidian_text_body</item>
+        <item name="visionTextSecondary">@color/obsidian_text_secondary</item>
+        <item name="visionTextMuted">@color/obsidian_text_muted</item>
+        <item name="visionAccent">@color/obsidian_accent</item>
+        <item name="visionAccentSecondary">@color/obsidian_accent_secondary</item>
+        <item name="visionSuccess">@color/obsidian_success</item>
+        <item name="visionWarning">@color/obsidian_warning</item>
+        <item name="visionDanger">@color/obsidian_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_obsidian</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_obsidian</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_obsidian</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_obsidian</item>
+        <item name="visionPillActiveTextColor">@color/obsidian_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_obsidian</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_obsidian</item>
+        <item name="visionPrimaryButtonTextColor">@color/obsidian_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_obsidian</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_obsidian</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_obsidian</item>
+        <item name="visionInputDrawable">@drawable/bg_input_obsidian</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Obsidian</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="visionClockFont">sans-serif-medium</item>
+        <item name="visionFlat">false</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_pill_active_obsidian</item>
+        <item name="visionHeroDrawable">@drawable/bg_button_primary_obsidian</item>
+        <item name="visionHeroTint">@color/obsidian_button_primary_text</item>
+        <item name="visionMicDrawable">@drawable/bg_button_obsidian</item>
+    </style>
+
+    <style name="Theme.Vision.WarmStudio" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/warm_background</item>
+        <item name="android:statusBarColor">@color/warm_background</item>
+        <item name="android:navigationBarColor">@color/warm_background</item>
+        <item name="colorPrimary">@color/warm_accent</item>
+        <item name="colorAccent">@color/warm_accent</item>
+        <item name="android:textColorPrimary">@color/warm_text_primary</item>
+        <item name="android:textColorSecondary">@color/warm_text_secondary</item>
+
+        <item name="visionBackground">@color/warm_background</item>
+        <item name="visionSurface">@color/warm_surface</item>
+        <item name="visionSurfaceAlt">@color/warm_surface_alt</item>
+        <item name="visionTopBarBg">@color/warm_top_bar_bg</item>
+        <item name="visionBorderColor">@color/warm_border</item>
+        <item name="visionDividerColor">@color/warm_divider</item>
+        <item name="visionTextPrimary">@color/warm_text_primary</item>
+        <item name="visionTextBody">@color/warm_text_body</item>
+        <item name="visionTextSecondary">@color/warm_text_secondary</item>
+        <item name="visionTextMuted">@color/warm_text_muted</item>
+        <item name="visionAccent">@color/warm_accent</item>
+        <item name="visionAccentSecondary">@color/warm_accent_secondary</item>
+        <item name="visionSuccess">@color/warm_success</item>
+        <item name="visionWarning">@color/warm_warning</item>
+        <item name="visionDanger">@color/warm_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_warm_studio</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_warm_studio</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_warm_studio</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_warm_studio</item>
+        <item name="visionPillActiveTextColor">@color/warm_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_warm_studio</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_warm_studio</item>
+        <item name="visionPrimaryButtonTextColor">@color/warm_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_warm_studio</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_warm_studio</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_warm_studio</item>
+        <item name="visionInputDrawable">@drawable/bg_input_warm_studio</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.WarmStudio</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="visionClockFont">sans-serif-medium</item>
+        <item name="visionFlat">false</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_pill_active_warm_studio</item>
+        <item name="visionHeroDrawable">@drawable/bg_button_primary_warm_studio</item>
+        <item name="visionHeroTint">@color/warm_button_primary_text</item>
+        <item name="visionMicDrawable">@drawable/bg_button_warm_studio</item>
+    </style>
+
+    <style name="Theme.Vision.ClassicMirror" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/classic_background</item>
+        <item name="android:statusBarColor">@color/classic_background</item>
+        <item name="android:navigationBarColor">@color/classic_background</item>
+        <item name="colorPrimary">@color/classic_accent</item>
+        <item name="colorAccent">@color/classic_accent</item>
+        <item name="android:textColorPrimary">@color/classic_text_primary</item>
+        <item name="android:textColorSecondary">@color/classic_text_secondary</item>
+
+        <item name="visionBackground">@color/classic_background</item>
+        <item name="visionSurface">@color/classic_surface</item>
+        <item name="visionSurfaceAlt">@color/classic_surface_alt</item>
+        <item name="visionTopBarBg">@color/classic_top_bar_bg</item>
+        <item name="visionBorderColor">@color/classic_border</item>
+        <item name="visionDividerColor">@color/classic_divider</item>
+        <item name="visionTextPrimary">@color/classic_text_primary</item>
+        <item name="visionTextBody">@color/classic_text_body</item>
+        <item name="visionTextSecondary">@color/classic_text_secondary</item>
+        <item name="visionTextMuted">@color/classic_text_muted</item>
+        <item name="visionAccent">@color/classic_accent</item>
+        <item name="visionAccentSecondary">@color/classic_accent_secondary</item>
+        <item name="visionSuccess">@color/classic_success</item>
+        <item name="visionWarning">@color/classic_warning</item>
+        <item name="visionDanger">@color/classic_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_classic</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_classic</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_classic</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_classic</item>
+        <item name="visionPillActiveTextColor">@color/classic_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_classic</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_classic</item>
+        <item name="visionPrimaryButtonTextColor">@color/classic_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_classic</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_classic</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_classic</item>
+        <item name="visionInputDrawable">@drawable/bg_input_classic</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.ClassicMirror</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="visionClockFont">sans-serif-medium</item>
+        <item name="visionFlat">false</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_pill_active_classic</item>
+        <item name="visionHeroDrawable">@drawable/bg_button_primary_classic</item>
+        <item name="visionHeroTint">@color/classic_button_primary_text</item>
+        <item name="visionMicDrawable">@drawable/bg_button_classic</item>
+    </style>
+
+    <style name="Theme.Vision.CyberTerminal" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/cyber_background</item>
+        <item name="android:statusBarColor">@color/cyber_background</item>
+        <item name="android:navigationBarColor">@color/cyber_background</item>
+        <item name="colorPrimary">@color/cyber_accent</item>
+        <item name="colorAccent">@color/cyber_accent</item>
+        <item name="android:textColorPrimary">@color/cyber_text_primary</item>
+        <item name="android:textColorSecondary">@color/cyber_text_secondary</item>
+
+        <item name="visionBackground">@color/cyber_background</item>
+        <item name="visionSurface">@color/cyber_surface</item>
+        <item name="visionSurfaceAlt">@color/cyber_surface_alt</item>
+        <item name="visionTopBarBg">@color/cyber_top_bar_bg</item>
+        <item name="visionBorderColor">@color/cyber_border</item>
+        <item name="visionDividerColor">@color/cyber_divider</item>
+        <item name="visionTextPrimary">@color/cyber_text_primary</item>
+        <item name="visionTextBody">@color/cyber_text_body</item>
+        <item name="visionTextSecondary">@color/cyber_text_secondary</item>
+        <item name="visionTextMuted">@color/cyber_text_muted</item>
+        <item name="visionAccent">@color/cyber_accent</item>
+        <item name="visionAccentSecondary">@color/cyber_accent_secondary</item>
+        <item name="visionSuccess">@color/cyber_success</item>
+        <item name="visionWarning">@color/cyber_warning</item>
+        <item name="visionDanger">@color/cyber_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_cyber</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_cyber</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_cyber</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_cyber</item>
+        <item name="visionPillActiveTextColor">@color/cyber_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_cyber</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_cyber</item>
+        <item name="visionPrimaryButtonTextColor">@color/cyber_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_cyber</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_cyber</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_cyber</item>
+        <item name="visionInputDrawable">@drawable/bg_input_cyber</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.CyberTerminal</item>
+        <item name="visionIsMonospace">true</item>
+        <item name="visionClockFont">sans-serif-medium</item>
+        <item name="visionFlat">false</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_pill_active_cyber</item>
+        <item name="visionHeroDrawable">@drawable/bg_button_primary_cyber</item>
+        <item name="visionHeroTint">@color/cyber_button_primary_text</item>
+        <item name="visionMicDrawable">@drawable/bg_button_cyber</item>
+    </style>
+
+    <!-- Koyu diyalog overlay'leri: kart zemininde, okunaklı başlık/metin/buton -->
+    <style name="ThemeOverlay.Vision.Dialog.Obsidian" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/obsidian_surface</item>
+        <item name="android:background">@color/obsidian_surface</item>
+        <item name="android:textColorPrimary">@color/obsidian_text_primary</item>
+        <item name="android:textColorSecondary">@color/obsidian_text_secondary</item>
+        <item name="colorAccent">@color/obsidian_accent</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.WarmStudio" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/warm_surface</item>
+        <item name="android:background">@color/warm_surface</item>
+        <item name="android:textColorPrimary">@color/warm_text_primary</item>
+        <item name="android:textColorSecondary">@color/warm_text_secondary</item>
+        <item name="colorAccent">@color/warm_accent</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.ClassicMirror" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/classic_surface_alt</item>
+        <item name="android:background">@color/classic_surface_alt</item>
+        <item name="android:textColorPrimary">@color/classic_text_primary</item>
+        <item name="android:textColorSecondary">@color/classic_text_secondary</item>
+        <item name="colorAccent">@color/classic_accent</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.CyberTerminal" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/cyber_surface</item>
+        <item name="android:background">@color/cyber_surface</item>
+        <item name="android:textColorPrimary">@color/cyber_text_primary</item>
+        <item name="android:textColorSecondary">@color/cyber_text_secondary</item>
+        <item name="colorAccent">@color/cyber_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Paper" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper_background</item>
+        <item name="android:statusBarColor">@color/paper_background</item>
+        <item name="android:navigationBarColor">@color/paper_background</item>
+        <item name="colorPrimary">@color/paper_accent</item>
+        <item name="colorAccent">@color/paper_accent</item>
+        <item name="android:textColorPrimary">@color/paper_text_primary</item>
+        <item name="android:textColorSecondary">@color/paper_text_secondary</item>
+
+        <item name="visionBackground">@color/paper_background</item>
+        <item name="visionSurface">@color/paper_surface</item>
+        <item name="visionSurfaceAlt">@color/paper_surface_alt</item>
+        <item name="visionTopBarBg">@color/paper_top_bar_bg</item>
+        <item name="visionBorderColor">@color/paper_border</item>
+        <item name="visionDividerColor">@color/paper_divider</item>
+        <item name="visionTextPrimary">@color/paper_text_primary</item>
+        <item name="visionTextBody">@color/paper_text_body</item>
+        <item name="visionTextSecondary">@color/paper_text_secondary</item>
+        <item name="visionTextMuted">@color/paper_text_muted</item>
+        <item name="visionAccent">@color/paper_accent</item>
+        <item name="visionAccentSecondary">@color/paper_accent_secondary</item>
+        <item name="visionSuccess">@color/paper_success</item>
+        <item name="visionWarning">@color/paper_warning</item>
+        <item name="visionDanger">@color/paper_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_paper</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_paper</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_paper</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_paper</item>
+        <item name="visionPillActiveTextColor">@color/paper_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_paper</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_paper</item>
+        <item name="visionPrimaryButtonTextColor">@color/paper_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_paper</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_paper</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_paper</item>
+        <item name="visionInputDrawable">@drawable/bg_input_paper</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Paper</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_paper</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_paper</item>
+        <item name="visionHeroTint">@color/paper_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_paper</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Paper" parent="Theme.AppCompat.Light.Dialog.Alert">
+        <item name="android:windowBackground">@color/paper_surface</item>
+        <item name="android:background">@color/paper_surface</item>
+        <item name="android:textColorPrimary">@color/paper_text_primary</item>
+        <item name="android:textColorSecondary">@color/paper_text_secondary</item>
+        <item name="colorAccent">@color/paper_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Ivory" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/ivory_background</item>
+        <item name="android:statusBarColor">@color/ivory_background</item>
+        <item name="android:navigationBarColor">@color/ivory_background</item>
+        <item name="colorPrimary">@color/ivory_accent</item>
+        <item name="colorAccent">@color/ivory_accent</item>
+        <item name="android:textColorPrimary">@color/ivory_text_primary</item>
+        <item name="android:textColorSecondary">@color/ivory_text_secondary</item>
+
+        <item name="visionBackground">@color/ivory_background</item>
+        <item name="visionSurface">@color/ivory_surface</item>
+        <item name="visionSurfaceAlt">@color/ivory_surface_alt</item>
+        <item name="visionTopBarBg">@color/ivory_top_bar_bg</item>
+        <item name="visionBorderColor">@color/ivory_border</item>
+        <item name="visionDividerColor">@color/ivory_divider</item>
+        <item name="visionTextPrimary">@color/ivory_text_primary</item>
+        <item name="visionTextBody">@color/ivory_text_body</item>
+        <item name="visionTextSecondary">@color/ivory_text_secondary</item>
+        <item name="visionTextMuted">@color/ivory_text_muted</item>
+        <item name="visionAccent">@color/ivory_accent</item>
+        <item name="visionAccentSecondary">@color/ivory_accent_secondary</item>
+        <item name="visionSuccess">@color/ivory_success</item>
+        <item name="visionWarning">@color/ivory_warning</item>
+        <item name="visionDanger">@color/ivory_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_ivory</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_ivory</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_ivory</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_ivory</item>
+        <item name="visionPillActiveTextColor">@color/ivory_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_ivory</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_ivory</item>
+        <item name="visionPrimaryButtonTextColor">@color/ivory_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_ivory</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_ivory</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_ivory</item>
+        <item name="visionInputDrawable">@drawable/bg_input_ivory</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Ivory</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_ivory</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_ivory</item>
+        <item name="visionHeroTint">@color/ivory_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_ivory</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Ivory" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/ivory_surface</item>
+        <item name="android:background">@color/ivory_surface</item>
+        <item name="android:textColorPrimary">@color/ivory_text_primary</item>
+        <item name="android:textColorSecondary">@color/ivory_text_secondary</item>
+        <item name="colorAccent">@color/ivory_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Moon" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/moon_background</item>
+        <item name="android:statusBarColor">@color/moon_background</item>
+        <item name="android:navigationBarColor">@color/moon_background</item>
+        <item name="colorPrimary">@color/moon_accent</item>
+        <item name="colorAccent">@color/moon_accent</item>
+        <item name="android:textColorPrimary">@color/moon_text_primary</item>
+        <item name="android:textColorSecondary">@color/moon_text_secondary</item>
+
+        <item name="visionBackground">@color/moon_background</item>
+        <item name="visionSurface">@color/moon_surface</item>
+        <item name="visionSurfaceAlt">@color/moon_surface_alt</item>
+        <item name="visionTopBarBg">@color/moon_top_bar_bg</item>
+        <item name="visionBorderColor">@color/moon_border</item>
+        <item name="visionDividerColor">@color/moon_divider</item>
+        <item name="visionTextPrimary">@color/moon_text_primary</item>
+        <item name="visionTextBody">@color/moon_text_body</item>
+        <item name="visionTextSecondary">@color/moon_text_secondary</item>
+        <item name="visionTextMuted">@color/moon_text_muted</item>
+        <item name="visionAccent">@color/moon_accent</item>
+        <item name="visionAccentSecondary">@color/moon_accent_secondary</item>
+        <item name="visionSuccess">@color/moon_success</item>
+        <item name="visionWarning">@color/moon_warning</item>
+        <item name="visionDanger">@color/moon_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_moon</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_moon</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_moon</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_moon</item>
+        <item name="visionPillActiveTextColor">@color/moon_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_moon</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_moon</item>
+        <item name="visionPrimaryButtonTextColor">@color/moon_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_moon</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_moon</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_moon</item>
+        <item name="visionInputDrawable">@drawable/bg_input_moon</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Moon</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_moon</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_moon</item>
+        <item name="visionHeroTint">@color/moon_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_moon</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Moon" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/moon_surface</item>
+        <item name="android:background">@color/moon_surface</item>
+        <item name="android:textColorPrimary">@color/moon_text_primary</item>
+        <item name="android:textColorSecondary">@color/moon_text_secondary</item>
+        <item name="colorAccent">@color/moon_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Ember" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/ember_background</item>
+        <item name="android:statusBarColor">@color/ember_background</item>
+        <item name="android:navigationBarColor">@color/ember_background</item>
+        <item name="colorPrimary">@color/ember_accent</item>
+        <item name="colorAccent">@color/ember_accent</item>
+        <item name="android:textColorPrimary">@color/ember_text_primary</item>
+        <item name="android:textColorSecondary">@color/ember_text_secondary</item>
+
+        <item name="visionBackground">@color/ember_background</item>
+        <item name="visionSurface">@color/ember_surface</item>
+        <item name="visionSurfaceAlt">@color/ember_surface_alt</item>
+        <item name="visionTopBarBg">@color/ember_top_bar_bg</item>
+        <item name="visionBorderColor">@color/ember_border</item>
+        <item name="visionDividerColor">@color/ember_divider</item>
+        <item name="visionTextPrimary">@color/ember_text_primary</item>
+        <item name="visionTextBody">@color/ember_text_body</item>
+        <item name="visionTextSecondary">@color/ember_text_secondary</item>
+        <item name="visionTextMuted">@color/ember_text_muted</item>
+        <item name="visionAccent">@color/ember_accent</item>
+        <item name="visionAccentSecondary">@color/ember_accent_secondary</item>
+        <item name="visionSuccess">@color/ember_success</item>
+        <item name="visionWarning">@color/ember_warning</item>
+        <item name="visionDanger">@color/ember_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_ember</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_ember</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_ember</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_ember</item>
+        <item name="visionPillActiveTextColor">@color/ember_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_ember</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_ember</item>
+        <item name="visionPrimaryButtonTextColor">@color/ember_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_ember</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_ember</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_ember</item>
+        <item name="visionInputDrawable">@drawable/bg_input_ember</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Ember</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_ember</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_ember</item>
+        <item name="visionHeroTint">@color/ember_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_ember</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Ember" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/ember_surface</item>
+        <item name="android:background">@color/ember_surface</item>
+        <item name="android:textColorPrimary">@color/ember_text_primary</item>
+        <item name="android:textColorSecondary">@color/ember_text_secondary</item>
+        <item name="colorAccent">@color/ember_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Dune" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@color/dune_background</item>
+        <item name="android:statusBarColor">@color/dune_background</item>
+        <item name="android:navigationBarColor">@color/dune_background</item>
+        <item name="colorPrimary">@color/dune_accent</item>
+        <item name="colorAccent">@color/dune_accent</item>
+        <item name="android:textColorPrimary">@color/dune_text_primary</item>
+        <item name="android:textColorSecondary">@color/dune_text_secondary</item>
+
+        <item name="visionBackground">@color/dune_background</item>
+        <item name="visionSurface">@color/dune_surface</item>
+        <item name="visionSurfaceAlt">@color/dune_surface_alt</item>
+        <item name="visionTopBarBg">@color/dune_top_bar_bg</item>
+        <item name="visionBorderColor">@color/dune_border</item>
+        <item name="visionDividerColor">@color/dune_divider</item>
+        <item name="visionTextPrimary">@color/dune_text_primary</item>
+        <item name="visionTextBody">@color/dune_text_body</item>
+        <item name="visionTextSecondary">@color/dune_text_secondary</item>
+        <item name="visionTextMuted">@color/dune_text_muted</item>
+        <item name="visionAccent">@color/dune_accent</item>
+        <item name="visionAccentSecondary">@color/dune_accent_secondary</item>
+        <item name="visionSuccess">@color/dune_success</item>
+        <item name="visionWarning">@color/dune_warning</item>
+        <item name="visionDanger">@color/dune_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_dune</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_dune</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_dune</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_dune</item>
+        <item name="visionPillActiveTextColor">@color/dune_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_dune</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_dune</item>
+        <item name="visionPrimaryButtonTextColor">@color/dune_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_dune</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_dune</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_dune</item>
+        <item name="visionInputDrawable">@drawable/bg_input_dune</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Dune</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_dune</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_dune</item>
+        <item name="visionHeroTint">@color/dune_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_dune</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Dune" parent="Theme.AppCompat.Light.Dialog.Alert">
+        <item name="android:windowBackground">@color/dune_surface</item>
+        <item name="android:background">@color/dune_surface</item>
+        <item name="android:textColorPrimary">@color/dune_text_primary</item>
+        <item name="android:textColorSecondary">@color/dune_text_secondary</item>
+        <item name="colorAccent">@color/dune_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Poster" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@color/poster_background</item>
+        <item name="android:statusBarColor">@color/poster_background</item>
+        <item name="android:navigationBarColor">@color/poster_background</item>
+        <item name="colorPrimary">@color/poster_accent</item>
+        <item name="colorAccent">@color/poster_accent</item>
+        <item name="android:textColorPrimary">@color/poster_text_primary</item>
+        <item name="android:textColorSecondary">@color/poster_text_secondary</item>
+
+        <item name="visionBackground">@color/poster_background</item>
+        <item name="visionSurface">@color/poster_surface</item>
+        <item name="visionSurfaceAlt">@color/poster_surface_alt</item>
+        <item name="visionTopBarBg">@color/poster_top_bar_bg</item>
+        <item name="visionBorderColor">@color/poster_border</item>
+        <item name="visionDividerColor">@color/poster_divider</item>
+        <item name="visionTextPrimary">@color/poster_text_primary</item>
+        <item name="visionTextBody">@color/poster_text_body</item>
+        <item name="visionTextSecondary">@color/poster_text_secondary</item>
+        <item name="visionTextMuted">@color/poster_text_muted</item>
+        <item name="visionAccent">@color/poster_accent</item>
+        <item name="visionAccentSecondary">@color/poster_accent_secondary</item>
+        <item name="visionSuccess">@color/poster_success</item>
+        <item name="visionWarning">@color/poster_warning</item>
+        <item name="visionDanger">@color/poster_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_poster</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_poster</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_poster</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_poster</item>
+        <item name="visionPillActiveTextColor">@color/poster_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_poster</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_poster</item>
+        <item name="visionPrimaryButtonTextColor">@color/poster_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_poster</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_poster</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_poster</item>
+        <item name="visionInputDrawable">@drawable/bg_input_poster</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Poster</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_poster</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_poster</item>
+        <item name="visionHeroTint">@color/poster_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_poster</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Poster" parent="Theme.AppCompat.Light.Dialog.Alert">
+        <item name="android:windowBackground">@color/poster_surface</item>
+        <item name="android:background">@color/poster_surface</item>
+        <item name="android:textColorPrimary">@color/poster_text_primary</item>
+        <item name="android:textColorSecondary">@color/poster_text_secondary</item>
+        <item name="colorAccent">@color/poster_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Orbit" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/orbit_background</item>
+        <item name="android:statusBarColor">@color/orbit_background</item>
+        <item name="android:navigationBarColor">@color/orbit_background</item>
+        <item name="colorPrimary">@color/orbit_accent</item>
+        <item name="colorAccent">@color/orbit_accent</item>
+        <item name="android:textColorPrimary">@color/orbit_text_primary</item>
+        <item name="android:textColorSecondary">@color/orbit_text_secondary</item>
+
+        <item name="visionBackground">@color/orbit_background</item>
+        <item name="visionSurface">@color/orbit_surface</item>
+        <item name="visionSurfaceAlt">@color/orbit_surface_alt</item>
+        <item name="visionTopBarBg">@color/orbit_top_bar_bg</item>
+        <item name="visionBorderColor">@color/orbit_border</item>
+        <item name="visionDividerColor">@color/orbit_divider</item>
+        <item name="visionTextPrimary">@color/orbit_text_primary</item>
+        <item name="visionTextBody">@color/orbit_text_body</item>
+        <item name="visionTextSecondary">@color/orbit_text_secondary</item>
+        <item name="visionTextMuted">@color/orbit_text_muted</item>
+        <item name="visionAccent">@color/orbit_accent</item>
+        <item name="visionAccentSecondary">@color/orbit_accent_secondary</item>
+        <item name="visionSuccess">@color/orbit_success</item>
+        <item name="visionWarning">@color/orbit_warning</item>
+        <item name="visionDanger">@color/orbit_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_orbit</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_orbit</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_orbit</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_orbit</item>
+        <item name="visionPillActiveTextColor">@color/orbit_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_orbit</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_orbit</item>
+        <item name="visionPrimaryButtonTextColor">@color/orbit_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_orbit</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_orbit</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_orbit</item>
+        <item name="visionInputDrawable">@drawable/bg_input_orbit</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Orbit</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_orbit</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_orbit</item>
+        <item name="visionHeroTint">@color/orbit_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_orbit</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Orbit" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/orbit_surface</item>
+        <item name="android:background">@color/orbit_surface</item>
+        <item name="android:textColorPrimary">@color/orbit_text_primary</item>
+        <item name="android:textColorSecondary">@color/orbit_text_secondary</item>
+        <item name="colorAccent">@color/orbit_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Aurora" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/aurora_background</item>
+        <item name="android:statusBarColor">@color/aurora_background</item>
+        <item name="android:navigationBarColor">@color/aurora_background</item>
+        <item name="colorPrimary">@color/aurora_accent</item>
+        <item name="colorAccent">@color/aurora_accent</item>
+        <item name="android:textColorPrimary">@color/aurora_text_primary</item>
+        <item name="android:textColorSecondary">@color/aurora_text_secondary</item>
+
+        <item name="visionBackground">@color/aurora_background</item>
+        <item name="visionSurface">@color/aurora_surface</item>
+        <item name="visionSurfaceAlt">@color/aurora_surface_alt</item>
+        <item name="visionTopBarBg">@color/aurora_top_bar_bg</item>
+        <item name="visionBorderColor">@color/aurora_border</item>
+        <item name="visionDividerColor">@color/aurora_divider</item>
+        <item name="visionTextPrimary">@color/aurora_text_primary</item>
+        <item name="visionTextBody">@color/aurora_text_body</item>
+        <item name="visionTextSecondary">@color/aurora_text_secondary</item>
+        <item name="visionTextMuted">@color/aurora_text_muted</item>
+        <item name="visionAccent">@color/aurora_accent</item>
+        <item name="visionAccentSecondary">@color/aurora_accent_secondary</item>
+        <item name="visionSuccess">@color/aurora_success</item>
+        <item name="visionWarning">@color/aurora_warning</item>
+        <item name="visionDanger">@color/aurora_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_aurora</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_aurora</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_aurora</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_aurora</item>
+        <item name="visionPillActiveTextColor">@color/aurora_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_aurora</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_aurora</item>
+        <item name="visionPrimaryButtonTextColor">@color/aurora_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_aurora</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_aurora</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_aurora</item>
+        <item name="visionInputDrawable">@drawable/bg_input_aurora</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Aurora</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_aurora</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_aurora</item>
+        <item name="visionHeroTint">@color/aurora_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_aurora</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Aurora" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/aurora_surface</item>
+        <item name="android:background">@color/aurora_surface</item>
+        <item name="android:textColorPrimary">@color/aurora_text_primary</item>
+        <item name="android:textColorSecondary">@color/aurora_text_secondary</item>
+        <item name="colorAccent">@color/aurora_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Rain" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/rain_background</item>
+        <item name="android:statusBarColor">@color/rain_background</item>
+        <item name="android:navigationBarColor">@color/rain_background</item>
+        <item name="colorPrimary">@color/rain_accent</item>
+        <item name="colorAccent">@color/rain_accent</item>
+        <item name="android:textColorPrimary">@color/rain_text_primary</item>
+        <item name="android:textColorSecondary">@color/rain_text_secondary</item>
+
+        <item name="visionBackground">@color/rain_background</item>
+        <item name="visionSurface">@color/rain_surface</item>
+        <item name="visionSurfaceAlt">@color/rain_surface_alt</item>
+        <item name="visionTopBarBg">@color/rain_top_bar_bg</item>
+        <item name="visionBorderColor">@color/rain_border</item>
+        <item name="visionDividerColor">@color/rain_divider</item>
+        <item name="visionTextPrimary">@color/rain_text_primary</item>
+        <item name="visionTextBody">@color/rain_text_body</item>
+        <item name="visionTextSecondary">@color/rain_text_secondary</item>
+        <item name="visionTextMuted">@color/rain_text_muted</item>
+        <item name="visionAccent">@color/rain_accent</item>
+        <item name="visionAccentSecondary">@color/rain_accent_secondary</item>
+        <item name="visionSuccess">@color/rain_success</item>
+        <item name="visionWarning">@color/rain_warning</item>
+        <item name="visionDanger">@color/rain_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_rain</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_rain</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_rain</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_rain</item>
+        <item name="visionPillActiveTextColor">@color/rain_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_rain</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_rain</item>
+        <item name="visionPrimaryButtonTextColor">@color/rain_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_rain</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_rain</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_rain</item>
+        <item name="visionInputDrawable">@drawable/bg_input_rain</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Rain</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_rain</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_rain</item>
+        <item name="visionHeroTint">@color/rain_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_rain</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Rain" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/rain_surface</item>
+        <item name="android:background">@color/rain_surface</item>
+        <item name="android:textColorPrimary">@color/rain_text_primary</item>
+        <item name="android:textColorSecondary">@color/rain_text_secondary</item>
+        <item name="colorAccent">@color/rain_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Snow" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@color/snow_background</item>
+        <item name="android:statusBarColor">@color/snow_background</item>
+        <item name="android:navigationBarColor">@color/snow_background</item>
+        <item name="colorPrimary">@color/snow_accent</item>
+        <item name="colorAccent">@color/snow_accent</item>
+        <item name="android:textColorPrimary">@color/snow_text_primary</item>
+        <item name="android:textColorSecondary">@color/snow_text_secondary</item>
+
+        <item name="visionBackground">@color/snow_background</item>
+        <item name="visionSurface">@color/snow_surface</item>
+        <item name="visionSurfaceAlt">@color/snow_surface_alt</item>
+        <item name="visionTopBarBg">@color/snow_top_bar_bg</item>
+        <item name="visionBorderColor">@color/snow_border</item>
+        <item name="visionDividerColor">@color/snow_divider</item>
+        <item name="visionTextPrimary">@color/snow_text_primary</item>
+        <item name="visionTextBody">@color/snow_text_body</item>
+        <item name="visionTextSecondary">@color/snow_text_secondary</item>
+        <item name="visionTextMuted">@color/snow_text_muted</item>
+        <item name="visionAccent">@color/snow_accent</item>
+        <item name="visionAccentSecondary">@color/snow_accent_secondary</item>
+        <item name="visionSuccess">@color/snow_success</item>
+        <item name="visionWarning">@color/snow_warning</item>
+        <item name="visionDanger">@color/snow_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_snow</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_snow</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_snow</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_snow</item>
+        <item name="visionPillActiveTextColor">@color/snow_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_snow</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_snow</item>
+        <item name="visionPrimaryButtonTextColor">@color/snow_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_snow</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_snow</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_snow</item>
+        <item name="visionInputDrawable">@drawable/bg_input_snow</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Snow</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_snow</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_snow</item>
+        <item name="visionHeroTint">@color/snow_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_snow</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Snow" parent="Theme.AppCompat.Light.Dialog.Alert">
+        <item name="android:windowBackground">@color/snow_surface</item>
+        <item name="android:background">@color/snow_surface</item>
+        <item name="android:textColorPrimary">@color/snow_text_primary</item>
+        <item name="android:textColorSecondary">@color/snow_text_secondary</item>
+        <item name="colorAccent">@color/snow_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Dial" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/dial_background</item>
+        <item name="android:statusBarColor">@color/dial_background</item>
+        <item name="android:navigationBarColor">@color/dial_background</item>
+        <item name="colorPrimary">@color/dial_accent</item>
+        <item name="colorAccent">@color/dial_accent</item>
+        <item name="android:textColorPrimary">@color/dial_text_primary</item>
+        <item name="android:textColorSecondary">@color/dial_text_secondary</item>
+
+        <item name="visionBackground">@color/dial_background</item>
+        <item name="visionSurface">@color/dial_surface</item>
+        <item name="visionSurfaceAlt">@color/dial_surface_alt</item>
+        <item name="visionTopBarBg">@color/dial_top_bar_bg</item>
+        <item name="visionBorderColor">@color/dial_border</item>
+        <item name="visionDividerColor">@color/dial_divider</item>
+        <item name="visionTextPrimary">@color/dial_text_primary</item>
+        <item name="visionTextBody">@color/dial_text_body</item>
+        <item name="visionTextSecondary">@color/dial_text_secondary</item>
+        <item name="visionTextMuted">@color/dial_text_muted</item>
+        <item name="visionAccent">@color/dial_accent</item>
+        <item name="visionAccentSecondary">@color/dial_accent_secondary</item>
+        <item name="visionSuccess">@color/dial_success</item>
+        <item name="visionWarning">@color/dial_warning</item>
+        <item name="visionDanger">@color/dial_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_dial</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_dial</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_dial</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_dial</item>
+        <item name="visionPillActiveTextColor">@color/dial_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_dial</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_dial</item>
+        <item name="visionPrimaryButtonTextColor">@color/dial_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_dial</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_dial</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_dial</item>
+        <item name="visionInputDrawable">@drawable/bg_input_dial</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Dial</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_dial</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_dial</item>
+        <item name="visionHeroTint">@color/dial_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_dial</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Dial" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/dial_surface</item>
+        <item name="android:background">@color/dial_surface</item>
+        <item name="android:textColorPrimary">@color/dial_text_primary</item>
+        <item name="android:textColorSecondary">@color/dial_text_secondary</item>
+        <item name="colorAccent">@color/dial_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Board" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/board_background</item>
+        <item name="android:statusBarColor">@color/board_background</item>
+        <item name="android:navigationBarColor">@color/board_background</item>
+        <item name="colorPrimary">@color/board_accent</item>
+        <item name="colorAccent">@color/board_accent</item>
+        <item name="android:textColorPrimary">@color/board_text_primary</item>
+        <item name="android:textColorSecondary">@color/board_text_secondary</item>
+
+        <item name="visionBackground">@color/board_background</item>
+        <item name="visionSurface">@color/board_surface</item>
+        <item name="visionSurfaceAlt">@color/board_surface_alt</item>
+        <item name="visionTopBarBg">@color/board_top_bar_bg</item>
+        <item name="visionBorderColor">@color/board_border</item>
+        <item name="visionDividerColor">@color/board_divider</item>
+        <item name="visionTextPrimary">@color/board_text_primary</item>
+        <item name="visionTextBody">@color/board_text_body</item>
+        <item name="visionTextSecondary">@color/board_text_secondary</item>
+        <item name="visionTextMuted">@color/board_text_muted</item>
+        <item name="visionAccent">@color/board_accent</item>
+        <item name="visionAccentSecondary">@color/board_accent_secondary</item>
+        <item name="visionSuccess">@color/board_success</item>
+        <item name="visionWarning">@color/board_warning</item>
+        <item name="visionDanger">@color/board_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_board</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_board</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_board</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_board</item>
+        <item name="visionPillActiveTextColor">@color/board_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_board</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_board</item>
+        <item name="visionPrimaryButtonTextColor">@color/board_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_board</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_board</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_board</item>
+        <item name="visionInputDrawable">@drawable/bg_input_board</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Board</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_board</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_board</item>
+        <item name="visionHeroTint">@color/board_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_board</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Board" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/board_surface</item>
+        <item name="android:background">@color/board_surface</item>
+        <item name="android:textColorPrimary">@color/board_text_primary</item>
+        <item name="android:textColorSecondary">@color/board_text_secondary</item>
+        <item name="colorAccent">@color/board_accent</item>
+    </style>
+
+    <style name="Theme.Vision.Words" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/words_background</item>
+        <item name="android:statusBarColor">@color/words_background</item>
+        <item name="android:navigationBarColor">@color/words_background</item>
+        <item name="colorPrimary">@color/words_accent</item>
+        <item name="colorAccent">@color/words_accent</item>
+        <item name="android:textColorPrimary">@color/words_text_primary</item>
+        <item name="android:textColorSecondary">@color/words_text_secondary</item>
+
+        <item name="visionBackground">@color/words_background</item>
+        <item name="visionSurface">@color/words_surface</item>
+        <item name="visionSurfaceAlt">@color/words_surface_alt</item>
+        <item name="visionTopBarBg">@color/words_top_bar_bg</item>
+        <item name="visionBorderColor">@color/words_border</item>
+        <item name="visionDividerColor">@color/words_divider</item>
+        <item name="visionTextPrimary">@color/words_text_primary</item>
+        <item name="visionTextBody">@color/words_text_body</item>
+        <item name="visionTextSecondary">@color/words_text_secondary</item>
+        <item name="visionTextMuted">@color/words_text_muted</item>
+        <item name="visionAccent">@color/words_accent</item>
+        <item name="visionAccentSecondary">@color/words_accent_secondary</item>
+        <item name="visionSuccess">@color/words_success</item>
+        <item name="visionWarning">@color/words_warning</item>
+        <item name="visionDanger">@color/words_danger</item>
+        <item name="visionCardDrawable">@drawable/bg_card_words</item>
+        <item name="visionCardAltDrawable">@drawable/bg_card_alt_words</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_pill_active_words</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_pill_inactive_words</item>
+        <item name="visionPillActiveTextColor">@color/words_text_primary</item>
+        <item name="visionButtonDrawable">@drawable/bg_button_words</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_button_primary_words</item>
+        <item name="visionPrimaryButtonTextColor">@color/words_button_primary_text</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_danger_button_words</item>
+        <item name="visionBadgeDrawable">@drawable/bg_badge_words</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_badge_neutral_words</item>
+        <item name="visionInputDrawable">@drawable/bg_input_words</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Words</item>
+        <item name="visionIsMonospace">false</item>
+        <item name="android:fontFamily">@font/jost_family</item>
+        <item name="visionClockFont">@font/jost_family</item>
+        <item name="visionCanvasFont">@font/jost</item>
+        <item name="visionFlat">true</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_rail_active_words</item>
+        <item name="visionHeroDrawable">@drawable/bg_ring_words</item>
+        <item name="visionHeroTint">@color/words_text_primary</item>
+        <item name="visionMicDrawable">@drawable/bg_ring_words</item>
+    </style>
+
+    <style name="ThemeOverlay.Vision.Dialog.Words" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/words_surface</item>
+        <item name="android:background">@color/words_surface</item>
+        <item name="android:textColorPrimary">@color/words_text_primary</item>
+        <item name="android:textColorSecondary">@color/words_text_secondary</item>
+        <item name="colorAccent">@color/words_accent</item>
+    </style>
+</resources>

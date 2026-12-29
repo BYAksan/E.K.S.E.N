@@ -1,0 +1,682 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/aiRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/visionBackground"
+    android:orientation="vertical">
+
+    <!-- Giriş ekranı: Homelab (Hermes) / Claude / Antigravity -->
+    <LinearLayout
+        android:id="@+id/aiHub"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingHorizontal="72dp">
+
+        <LinearLayout
+            android:id="@+id/btnAiHubHomelab"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="24dp">
+
+            <ImageView
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_ai_homelab"
+                app:tint="?attr/visionTextPrimary" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="@string/ai_hub_homelab"
+                android:textColor="?attr/visionTextPrimary"
+                android:textSize="19sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/ai_hub_homelab_desc"
+                android:textColor="?attr/visionTextMuted"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="160dp"
+            android:background="?attr/visionTextMuted"
+            android:alpha="0.25" />
+
+        <LinearLayout
+            android:id="@+id/btnAiHubClaude"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="24dp">
+
+            <ImageView
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_ai_claude"
+                app:tint="?attr/visionTextPrimary" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="@string/ai_hub_claude"
+                android:textColor="?attr/visionTextPrimary"
+                android:textSize="19sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/ai_hub_app_desc"
+                android:textColor="?attr/visionTextMuted"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="160dp"
+            android:background="?attr/visionTextMuted"
+            android:alpha="0.25" />
+
+        <LinearLayout
+            android:id="@+id/btnAiHubAntigravity"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="24dp">
+
+            <ImageView
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_ai_antigravity"
+                app:tint="?attr/visionTextPrimary" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="@string/ai_hub_antigravity"
+                android:textColor="?attr/visionTextPrimary"
+                android:textSize="19sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/ai_hub_app_desc"
+                android:textColor="?attr/visionTextMuted"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/aiContent"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="12dp"
+        android:visibility="gone">
+
+    <!-- Alt-mod şeridi: Hermes (bire bir WebView) / Lokal Sohbet (native PTT+TTS) -->
+    <LinearLayout
+        android:id="@+id/aiModeSwitchRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/btnAiHubBack"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/ai_hub_back_cd"
+            android:padding="12dp"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="?attr/visionTextPrimary" />
+
+        <TextView
+            android:id="@+id/btnAiModeHermes"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:background="?attr/visionPillActiveDrawable"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="92dp"
+            android:paddingHorizontal="16dp"
+            android:singleLine="true"
+            android:text="@string/ai_subtab_hermes"
+            android:textColor="?attr/visionPillActiveTextColor"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnAiModeNative"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="?attr/visionPillInactiveDrawable"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="112dp"
+            android:paddingHorizontal="16dp"
+            android:singleLine="true"
+            android:text="@string/ai_subtab_native"
+            android:textColor="?attr/visionTextSecondary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:id="@+id/aiHermesControls"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/aiHermesUrlChip"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="?attr/visionBadgeNeutralDrawable"
+                android:clickable="true"
+                android:ellipsize="middle"
+                android:focusable="true"
+                android:fontFamily="monospace"
+                android:gravity="center"
+                android:maxWidth="280dp"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:text="@string/ai_hermes_edit_url_hint"
+                android:textColor="?attr/visionTextSecondary"
+                android:textSize="12sp" />
+
+            <ImageButton
+                android:id="@+id/btnAiHermesBack"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="6dp"
+                android:background="?attr/visionButtonDrawable"
+                android:contentDescription="@string/ai_hermes_back_cd"
+                android:padding="12dp"
+                android:src="@drawable/ic_arrow_back"
+                app:tint="?attr/visionTextPrimary" />
+
+            <ImageButton
+                android:id="@+id/btnAiHermesReload"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="6dp"
+                android:background="?attr/visionButtonDrawable"
+                android:contentDescription="@string/ai_hermes_reload_cd"
+                android:padding="12dp"
+                android:src="@drawable/ic_refresh"
+                app:tint="?attr/visionTextPrimary" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!--
+        Hermes On-Demand WebView Katmanı:
+        XML'de KESİNLİKLE <WebView> bulunmaz! Programatik oluşturulur ve gizlenince yok edilir.
+    -->
+    <FrameLayout
+        android:id="@+id/aiHermesContainer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="?attr/visionCardDrawable">
+
+        <FrameLayout
+            android:id="@+id/aiHermesWebHost"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <ProgressBar
+            android:id="@+id/aiHermesProgressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_gravity="top"
+            android:indeterminate="false"
+            android:max="100"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/aiHermesErrorOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="?attr/visionBackground"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="28dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/aiHermesErrorIcon"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:contentDescription="@string/ai_hermes_error_title"
+                android:src="@drawable/ic_wifi_off"
+                app:tint="?attr/visionWarning" />
+
+            <TextView
+                android:id="@+id/aiHermesErrorTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:text="@string/ai_hermes_error_title"
+                android:textColor="?attr/visionTextPrimary"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/aiHermesErrorSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:maxWidth="520dp"
+                android:text="@string/ai_hermes_error_subtitle"
+                android:textColor="?attr/visionTextSecondary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/aiHermesErrorDetail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="monospace"
+                android:gravity="center"
+                android:textColor="?attr/visionTextMuted"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnAiHermesRetry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:background="?attr/visionPrimaryButtonDrawable"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="22dp"
+                    android:text="@string/ai_hermes_retry"
+                    android:textColor="?attr/visionPrimaryButtonTextColor"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnAiHermesChangeUrl"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="10dp"
+                    android:background="?attr/visionButtonDrawable"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="22dp"
+                    android:text="@string/ai_hermes_change_url"
+                    android:textColor="?attr/visionTextPrimary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Native Lokal Sohbet Konteyneri (PTT, TTS, <think>, hızlı çipler) -->
+    <LinearLayout
+        android:id="@+id/aiNativeContainer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+    <!-- Üst şerit: Profil + Model + Yenile + TTS + Sohbeti Kopyala + Yeni Sohbet (48dp floor) -->
+    <HorizontalScrollView
+        android:id="@+id/aiTopControlsScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/visionCardDrawable"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/aiTopControls"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="60dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="6dp">
+
+            <Spinner
+                android:id="@+id/aiProfileSpinner"
+                android:layout_width="180dp"
+                android:layout_height="48dp"
+                android:background="?attr/visionInputDrawable"
+                android:contentDescription="@string/ai_profile_select_hint"
+                android:paddingHorizontal="4dp"
+                android:spinnerMode="dropdown" />
+
+            <Spinner
+                android:id="@+id/aiModelSpinner"
+                android:layout_width="220dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:background="?attr/visionInputDrawable"
+                android:contentDescription="@string/ai_model_select_hint"
+                android:paddingHorizontal="4dp"
+                android:spinnerMode="dropdown" />
+
+            <ImageButton
+                android:id="@+id/btnAiRefreshModels"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="6dp"
+                android:background="?attr/visionButtonDrawable"
+                android:contentDescription="@string/ai_models_refresh_cd"
+                android:padding="12dp"
+                android:src="@drawable/ic_refresh"
+                app:tint="?attr/visionTextPrimary" />
+
+            <TextView
+                android:id="@+id/btnAiTtsToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:background="?attr/visionPillInactiveDrawable"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="88dp"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:text="@string/ai_tts_off"
+                android:textColor="?attr/visionTextSecondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/btnAiCopyAll"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:background="?attr/visionButtonDrawable"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:text="@string/ai_copy_all"
+                android:textColor="?attr/visionTextSecondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/btnAiNewChat"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:background="?attr/visionButtonDrawable"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="14dp"
+                android:singleLine="true"
+                android:text="@string/ai_new_chat"
+                android:textColor="?attr/visionTextPrimary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- Durum / Hata / Dinleme bildirimi -->
+    <TextView
+        android:id="@+id/aiStatusBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="?attr/visionCardAltDrawable"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
+        android:textColor="?attr/visionWarning"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <!-- Orta alan: Sohbet akışı + En alta git butonu -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginVertical="8dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/aiChatList"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingVertical="4dp"
+            android:scrollbars="vertical" />
+
+        <LinearLayout
+            android:id="@+id/aiEmptyState"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <TextView
+                android:id="@+id/aiEmptyTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ai_empty_title"
+                android:textColor="?attr/visionTextPrimary"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/aiEmptySubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:maxWidth="460dp"
+                android:text="@string/ai_empty_subtitle"
+                android:textColor="?attr/visionTextMuted"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/btnAiJumpBottom"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="12dp"
+            android:background="?attr/visionPillActiveDrawable"
+            android:clickable="true"
+            android:contentDescription="@string/ai_jump_bottom_cd"
+            android:elevation="4dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="↓"
+            android:textColor="?attr/visionPillActiveTextColor"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- Hızlı komut çipleri (48dp dokunma hedefi) -->
+    <HorizontalScrollView
+        android:id="@+id/aiQuickChipsScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/aiQuickChipsRow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnAiChipSummarize"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="?attr/visionPillInactiveDrawable"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="84dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/ai_chip_summarize"
+                android:textColor="?attr/visionTextSecondary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnAiChipTranslate"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:background="?attr/visionPillInactiveDrawable"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="84dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/ai_chip_translate"
+                android:textColor="?attr/visionTextSecondary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnAiChipCode"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:background="?attr/visionPillInactiveDrawable"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="84dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/ai_chip_code"
+                android:textColor="?attr/visionTextSecondary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnAiChipWorkNote"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="8dp"
+                android:background="?attr/visionPillInactiveDrawable"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="84dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/ai_chip_work_note"
+                android:textColor="?attr/visionTextSecondary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- Alt giriş çubuğu: Bas-Konuş PTT (56x56dp) + Çok satırlı EditText + Gönder/Durdur -->
+    <LinearLayout
+        android:id="@+id/aiInputBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/visionCardDrawable"
+        android:gravity="bottom"
+        android:orientation="horizontal"
+        android:padding="8dp">
+
+        <ImageButton
+            android:id="@+id/btnAiMic"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="?attr/visionButtonDrawable"
+            android:contentDescription="@string/ai_mic_cd"
+            android:padding="15dp"
+            android:src="@drawable/ic_mic"
+            app:tint="?attr/visionTextPrimary" />
+
+        <EditText
+            android:id="@+id/aiInputEdit"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="8dp"
+            android:layout_weight="1"
+            android:background="?attr/visionInputDrawable"
+            android:gravity="center_vertical|start"
+            android:hint="@string/ai_input_hint"
+            android:imeOptions="actionSend|flagNoExtractUi"
+            android:inputType="textMultiLine|textCapSentences"
+            android:maxLines="4"
+            android:minHeight="56dp"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp"
+            android:textColor="?attr/visionTextPrimary"
+            android:textColorHint="?attr/visionTextMuted"
+            android:textSize="15sp" />
+
+        <ImageButton
+            android:id="@+id/btnAiSendOrStop"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="?attr/visionPrimaryButtonDrawable"
+            android:contentDescription="@string/ai_send_cd"
+            android:padding="15dp"
+            android:src="@drawable/ic_send"
+            app:tint="?attr/visionPrimaryButtonTextColor" />
+    </LinearLayout>
+    </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

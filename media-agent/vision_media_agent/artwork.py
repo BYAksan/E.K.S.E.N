@@ -1,0 +1,368 @@
+"""Artwork resizing, JPEG encoding, SHA-256 hashing, and non-blocking URL fetching."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import io
+import logging
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import OrderedDict
+from pathlib import Path
+
+from PIL import Image, ImageChops, ImageOps, UnidentifiedImageError
+
+from .backends.base import MediaSnapshot
+
+logger = logging.getLogger(__name__)
+
+MAX_ART_B64_BYTES = 262_144  # 256 KB wire cap matching MediaProtocol.kt (v2)
+JPEG_QUALITY = 84
+ASPECT_MAX_BOXES: dict[str, tuple[int, int]] = {
+    "1:1": (640, 640),
+    "16:9": (1280, 720),
+}
+HTTP_TIMEOUT_SECONDS = 3.0
+MAX_SOURCE_IMAGE_BYTES = 10 * 1024 * 1024
+NEGATIVE_CACHE_TTL_SECONDS = 15.0
+MAX_CACHE_ENTRIES = 64
+
+
+def _prepare_rgb_image(img: Image.Image) -> Image.Image:
+    """Apply EXIF orientation and alpha-composite RGBA/LA/P onto an RGB canvas."""
+    transposed = ImageOps.exif_transpose(img)
+    if transposed.mode in ("RGBA", "LA") or (
+        transposed.mode == "P" and "transparency" in transposed.info
+    ):
+        rgba = transposed.convert("RGBA")
+        background = Image.new("RGB", rgba.size, (0, 0, 0))
+        background.paste(rgba, mask=rgba.split()[3])
+        return background
+    if transposed.mode != "RGB":
+        return transposed.convert("RGB")
+    return transposed
+
+
+def _encode_jpeg_bytes(img: Image.Image, quality: int) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=quality, optimize=True)
+    return buf.getvalue()
+
+
+_YOUTUBE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_YOUTUBE_HOSTS = frozenset({
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "music.youtube.com",
+    "youtube-nocookie.com",
+    "www.youtube-nocookie.com",
+})
+
+
+def extract_youtube_video_id(url: str | None) -> str | None:
+    """Extract an 11-character YouTube video ID from common watch/short/embed URLs."""
+    if not url or not isinstance(url, str):
+        return None
+    stripped = url.strip()
+    if not stripped:
+        return None
+    try:
+        parsed = urllib.parse.urlparse(stripped)
+    except ValueError:
+        return None
+
+    host = (parsed.hostname or "").lower()
+    path = parsed.path or ""
+
+    if host == "youtu.be":
+        candidate = path.strip("/").split("/", 1)[0]
+        return candidate if _YOUTUBE_ID_RE.fullmatch(candidate) else None
+
+    if host in _YOUTUBE_HOSTS:
+        if path == "/watch":
+            qs = urllib.parse.parse_qs(parsed.query)
+            for item in qs.get("v", ()):
+                if _YOUTUBE_ID_RE.fullmatch(item):
+                    return item
+            return None
+        parts = [p for p in path.split("/") if p]
+        if len(parts) >= 2 and parts[0] in ("shorts", "embed", "live", "v"):
+            candidate = parts[1]
+            return candidate if _YOUTUBE_ID_RE.fullmatch(candidate) else None
+    return None
+
+
+def youtube_thumbnail_url(url: str | None) -> str | None:
+    """Return the high-quality YouTube thumbnail fallback URL for a video page URL."""
+    video_id = extract_youtube_video_id(url)
+    if not video_id:
+        return None
+    return f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+
+
+def _crop_letterbox_bars(
+    img: Image.Image,
+    pixel_threshold: int = 24,
+    mean_threshold: float = 16.0,
+) -> Image.Image:
+    """Trim dark top/bottom letterbox bars from 16:9 thumbnails safely."""
+    width, height = img.size
+    if width < 16 or height < 16:
+        return img
+
+    sample_w = min(width, 64)
+    gray = img.convert("L").resize((sample_w, height), Image.Resampling.BILINEAR)
+    raw = gray.tobytes()
+
+    def _is_dark_row(y: int) -> bool:
+        start = y * sample_w
+        row = raw[start : start + sample_w]
+        if max(row) > pixel_threshold:
+            return False
+        return (sum(row) / sample_w) <= mean_threshold
+
+    top = 0
+    while top < height and _is_dark_row(top):
+        top += 1
+
+    bottom = height
+    while bottom > top and _is_dark_row(bottom - 1):
+        bottom -= 1
+
+    # Bail out on all-dark images or if bars are negligible
+    min_bar = max(4, int(height * 0.04))
+    remaining_h = bottom - top
+    if top < min_bar and (height - bottom) < min_bar:
+        return img
+    if remaining_h < int(height * 0.45):
+        return img
+
+    return img.crop((0, top, width, bottom))
+
+
+def _trim_flat_border(img: Image.Image, tolerance: int = 28, margin: float = 0.06) -> Image.Image:
+    """Zoom into a picture that sits on a wide single-colour field.
+
+    A thin margin of that colour is kept, because the tablet paints its screen from the edge.
+    """
+    colour = img.getpixel((0, 0))
+    difference = ImageChops.difference(img, Image.new("RGB", img.size, colour)).convert("L")
+    box = difference.point(lambda value: 255 if value > tolerance else 0).getbbox()
+    if box is None:
+        return img
+    left, top, right, bottom = box
+    pad = int(max(right - left, bottom - top) * margin) + 1
+    left, top = max(0, left - pad), max(0, top - pad)
+    right, bottom = min(img.width, right + pad), min(img.height, bottom + pad)
+    # Only worth it when the field really is wide.
+    if right - left > img.width * 0.8 and bottom - top > img.height * 0.8:
+        return img
+    if right - left < 64 or bottom - top < 64:
+        return img
+    return img.crop((left, top, right, bottom))
+
+
+def process_artwork_bytes(
+    raw_bytes: bytes,
+    aspect: str = "1:1",
+    max_art_b64_bytes: int = MAX_ART_B64_BYTES,
+    trim_border: bool = False,
+) -> tuple[str, str] | None:
+    """Scale image proportionally (trimming 16:9 letterbox bars) and encode as JPEG + SHA-256."""
+    if not raw_bytes:
+        return None
+
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as opened:
+            rgb_img = _prepare_rgb_image(opened)
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        logger.debug("Invalid artwork image bytes: %s", exc)
+        return None
+
+    if aspect == "16:9":
+        rgb_img = _crop_letterbox_bars(rgb_img)
+    if trim_border:
+        rgb_img = _trim_flat_border(rgb_img)
+
+    max_w, max_h = ASPECT_MAX_BOXES.get(aspect, ASPECT_MAX_BOXES["1:1"])
+    working = rgb_img.copy()
+    working.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
+
+    for quality in (JPEG_QUALITY, 74, 64, 52):
+        jpeg_bytes = _encode_jpeg_bytes(working, quality)
+        b64_str = base64.b64encode(jpeg_bytes).decode("ascii")
+        if len(b64_str) <= max_art_b64_bytes:
+            art_hash = hashlib.sha256(jpeg_bytes).hexdigest()
+            return art_hash, b64_str
+
+    for scale in (0.75, 0.5):
+        new_w = max(1, int(working.width * scale))
+        new_h = max(1, int(working.height * scale))
+        shrunk = working.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        for quality in (60, 50):
+            jpeg_bytes = _encode_jpeg_bytes(shrunk, quality)
+            b64_str = base64.b64encode(jpeg_bytes).decode("ascii")
+            if len(b64_str) <= max_art_b64_bytes:
+                art_hash = hashlib.sha256(jpeg_bytes).hexdigest()
+                return art_hash, b64_str
+
+    logger.warning("Artwork exceeded %d-byte base64 limit after downscaling; omitting", max_art_b64_bytes)
+    return None
+
+
+def youtube_hires_thumbnail_urls(url: str | None) -> tuple[str, ...]:
+    """Largest YouTube thumbnails, best first; not every video has them."""
+    video_id = extract_youtube_video_id(url)
+    if not video_id:
+        return ()
+    return tuple(f"https://i.ytimg.com/vi/{video_id}/{name}.jpg" for name in ("maxresdefault", "hq720"))
+
+
+def _read_file_url(parsed: urllib.parse.ParseResult, max_bytes: int) -> bytes | None:
+    raw_path = urllib.request.url2pathname(parsed.path)
+    if parsed.netloc and parsed.netloc.lower() != "localhost":
+        raw_path = urllib.request.url2pathname(f"//{parsed.netloc}{parsed.path}")
+    file_path = Path(raw_path)
+    if not file_path.is_file():
+        return None
+    if file_path.stat().st_size > max_bytes:
+        return None
+    return file_path.read_bytes()
+
+
+def _fetch_http_url(url: str, timeout: float, max_bytes: int) -> bytes | None:
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "vision-media-agent/0.1"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = resp.read(65_536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                return None
+            chunks.append(chunk)
+        return b"".join(chunks)
+
+
+class ArtworkProcessor:
+    """Async artwork resolver with LRU URL cache and negative failure cache."""
+
+    def __init__(
+        self,
+        http_timeout: float = HTTP_TIMEOUT_SECONDS,
+        negative_ttl: float = NEGATIVE_CACHE_TTL_SECONDS,
+        max_cache_entries: int = MAX_CACHE_ENTRIES,
+    ) -> None:
+        self.http_timeout = http_timeout
+        self.negative_ttl = negative_ttl
+        self.max_cache_entries = max_cache_entries
+        self._cache: OrderedDict[tuple[str, str], tuple[str, str]] = OrderedDict()
+        self._negative_cache: dict[tuple[str, str], float] = {}
+
+    def _put_cache(self, key: tuple[str, str], value: tuple[str, str]) -> None:
+        self._cache[key] = value
+        self._cache.move_to_end(key)
+        while len(self._cache) > self.max_cache_entries:
+            self._cache.popitem(last=False)
+        self._negative_cache.pop(key, None)
+
+    def _is_negatively_cached(self, key: tuple[str, str]) -> bool:
+        expiry = self._negative_cache.get(key)
+        if expiry is None:
+            return False
+        if time.monotonic() < expiry:
+            return True
+        self._negative_cache.pop(key, None)
+        return False
+
+    def _put_negative(self, key: tuple[str, str]) -> None:
+        self._negative_cache[key] = time.monotonic() + self.negative_ttl
+
+    async def _resolve_url(self, art_url: str, aspect: str) -> tuple[str, str] | None:
+        url_key = (art_url, aspect)
+        if url_key in self._cache:
+            self._cache.move_to_end(url_key)
+            return self._cache[url_key]
+        if self._is_negatively_cached(url_key):
+            return None
+
+        parsed = urllib.parse.urlparse(art_url)
+        scheme = parsed.scheme.lower()
+        raw_bytes: bytes | None = None
+
+        try:
+            if scheme == "file":
+                raw_bytes = await asyncio.to_thread(_read_file_url, parsed, MAX_SOURCE_IMAGE_BYTES)
+            elif scheme in ("http", "https"):
+                raw_bytes = await asyncio.wait_for(
+                    asyncio.to_thread(_fetch_http_url, art_url, self.http_timeout, MAX_SOURCE_IMAGE_BYTES),
+                    timeout=self.http_timeout + 0.5,
+                )
+            else:
+                return None
+        except (OSError, TimeoutError, asyncio.TimeoutError, urllib.error.URLError, ValueError) as exc:
+            logger.debug("Artwork fetch failed for %s: %s", art_url, exc)
+            self._put_negative(url_key)
+            return None
+
+        if not raw_bytes:
+            self._put_negative(url_key)
+            return None
+
+        processed = await asyncio.to_thread(
+            process_artwork_bytes, raw_bytes, aspect, trim_border=parsed.hostname == "i.ytimg.com"
+        )
+        if processed is None:
+            self._put_negative(url_key)
+            return None
+
+        self._put_cache(url_key, processed)
+        return processed
+
+    async def resolve_artwork(self, snapshot: MediaSnapshot) -> tuple[str, str | None]:
+        """Resolve ``(art_hash, art_b64)`` for a snapshot without raising on failure."""
+        if snapshot.status == "stopped":
+            return ("", None)
+
+        if snapshot.art_bytes:
+            cache_key = (f"bytes:{snapshot.art_cache_key}", snapshot.aspect) if snapshot.art_cache_key else None
+            if cache_key and cache_key in self._cache:
+                self._cache.move_to_end(cache_key)
+                return self._cache[cache_key]
+            processed = await asyncio.to_thread(process_artwork_bytes, snapshot.art_bytes, snapshot.aspect)
+            if processed is not None:
+                if cache_key:
+                    self._put_cache(cache_key, processed)
+                return processed
+
+        # YouTube videosunun küçük resmi, tarayıcının verdiği 150x83 kapaktan çok daha nettir.
+        page_url = getattr(snapshot, "page_url", None)
+        for hires_url in youtube_hires_thumbnail_urls(page_url):
+            resolved = await self._resolve_url(hires_url, snapshot.aspect)
+            if resolved is not None:
+                return resolved
+
+        art_url = (snapshot.art_url or "").strip()
+        if art_url:
+            resolved = await self._resolve_url(art_url, snapshot.aspect)
+            if resolved is not None:
+                return resolved
+
+        fallback_url = youtube_thumbnail_url(page_url)
+        if fallback_url and fallback_url != art_url:
+            resolved = await self._resolve_url(fallback_url, snapshot.aspect)
+            if resolved is not None:
+                return resolved
+
+        return ("", None)

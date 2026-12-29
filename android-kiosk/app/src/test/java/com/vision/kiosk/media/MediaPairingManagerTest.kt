@@ -1,0 +1,209 @@
+package com.vision.kiosk.media
+
+import com.vision.kiosk.model.PairResult
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.security.SecureRandom
+
+class MediaPairingManagerTest {
+
+    private class MemStorage : PairedDeviceStorage {
+        var json: String = "[]"
+        override fun readJson(): String = json
+        override fun writeJson(json: String) {
+            this.json = json
+        }
+    }
+
+    private class FixedIntSecureRandom(private val fixedInt: Int) : SecureRandom() {
+        override fun nextInt(bound: Int): Int = fixedInt % bound
+        override fun nextBytes(bytes: ByteArray) {
+            for (i in bytes.indices) {
+                bytes[i] = ((i * 31 + 7) and 0xFF).toByte()
+            }
+        }
+    }
+
+    private lateinit var storage: MemStorage
+    private var fakeNowMs: Long = 1_700_000_000_000L
+    private lateinit var manager: MediaPairingManager
+
+    @Before
+    fun setUp() {
+        storage = MemStorage()
+        manager = MediaPairingManager(
+            storage = storage,
+            nowMs = { fakeNowMs }
+        )
+    }
+
+    @Test
+    fun generatePin_preservesLeadingZerosAndSixDigits() {
+        val deterministic = MediaPairingManager(
+            storage = storage,
+            nowMs = { fakeNowMs },
+            random = FixedIntSecureRandom(42)
+        )
+        val pin = deterministic.generatePin()
+        assertEquals("000042", pin)
+        assertTrue(Regex("^\\d{6}$").matches(pin))
+    }
+
+    @Test
+    fun getOrCreateActivePin_reusesBeforeTtlAndRefreshesAfterExpiry() {
+        val (pin1, exp1) = manager.getOrCreateActivePin()
+        assertEquals(fakeNowMs + MediaPairingManager.PIN_TTL_MS, exp1)
+
+        fakeNowMs += MediaPairingManager.PIN_TTL_MS - 1
+        val currentBefore = manager.currentPin()
+        assertNotNull(currentBefore)
+        assertEquals(pin1, currentBefore!!.first)
+        assertEquals(pin1, manager.getOrCreateActivePin().first)
+
+        // Tam 5 dk sınırında (createdAt + 300_000) süre dolmuş sayılır
+        fakeNowMs += 1
+        assertNull(manager.currentPin())
+
+        val (pin2, exp2) = manager.getOrCreateActivePin()
+        assertEquals(fakeNowMs + MediaPairingManager.PIN_TTL_MS, exp2)
+        assertNotNull(pin2)
+    }
+
+    @Test
+    fun completePairing_succeedsStoresSha256HashAndConsumesPinSingleUse() {
+        val pin = manager.generatePin()
+        val result = manager.completePairing(pin, "pc-uuid-1", "Is-PC")
+        assertTrue(result is PairResult.Success)
+        val success = result as PairResult.Success
+
+        assertTrue(Regex("^[0-9a-f]{64}$").matches(success.token))
+        assertEquals(MediaPairingManager.sha256Hex(success.token), success.device.tokenHash)
+        assertFalse(
+            "Plaintext token must NEVER be persisted in storage",
+            storage.json.contains(success.token)
+        )
+        assertTrue(storage.json.contains(success.device.tokenHash))
+
+        // Aynı PIN ikinci kez kullanılamaz (tek kullanımlık)
+        val secondAttempt = manager.completePairing(pin, "pc-uuid-2", "Ev-PC")
+        assertTrue(secondAttempt is PairResult.Error)
+        assertEquals(MediaProtocol.ERR_INVALID_PIN, (secondAttempt as PairResult.Error).reason)
+
+        // verifyAuth başarılı
+        val authed = manager.verifyAuth("pc-uuid-1", success.token)
+        assertNotNull(authed)
+        assertEquals("Is-PC", authed!!.deviceName)
+    }
+
+    @Test
+    fun completePairing_rejectsExpiredWrongAndBlankInputs() {
+        val pin = manager.generatePin()
+
+        // Boş device_id
+        val blankId = manager.completePairing(pin, "  ", "PC")
+        assertEquals(MediaProtocol.ERR_BAD_REQUEST, (blankId as PairResult.Error).reason)
+
+        // Yanlış PIN hata döner ama geçerli PIN'i TTL bitmeden yakmaz
+        val wrongPin = if (pin == "000000") "111111" else "000000"
+        val wrongRes = manager.completePairing(wrongPin, "pc-1", "PC")
+        assertEquals(MediaProtocol.ERR_INVALID_PIN, (wrongRes as PairResult.Error).reason)
+        assertNotNull(manager.currentPin())
+
+        // Süre dolduktan sonra eski PIN -> expired_pin
+        fakeNowMs += MediaPairingManager.PIN_TTL_MS
+        val expiredRes = manager.completePairing(pin, "pc-1", "PC")
+        assertEquals(MediaProtocol.ERR_EXPIRED_PIN, (expiredRes as PairResult.Error).reason)
+    }
+
+    @Test
+    fun rePairingSameDeviceUpdatesWithoutDuplicates() {
+        val pin1 = manager.generatePin()
+        val r1 = manager.completePairing(pin1, "pc-1", "Old-Name") as PairResult.Success
+
+        val pin2 = manager.generatePin()
+        val r2 = manager.completePairing(pin2, "pc-1", "New-Name") as PairResult.Success
+
+        val devices = manager.pairedDevices()
+        assertEquals(1, devices.size)
+        assertEquals("New-Name", devices[0].deviceName)
+
+        // Eski token artık geçersiz, yeni token geçerli
+        assertNull(manager.verifyAuth("pc-1", r1.token))
+        assertNotNull(manager.verifyAuth("pc-1", r2.token))
+    }
+
+    @Test
+    fun verifyAuth_rejectsInvalidTokensAndClearSyncsAcrossInstances() {
+        val pin = manager.generatePin()
+        val ok = manager.completePairing(pin, "pc-1", "PC") as PairResult.Success
+
+        assertNull(manager.verifyAuth("pc-1", ""))
+        assertNull(manager.verifyAuth("pc-1", "short"))
+        assertNull(manager.verifyAuth("pc-1", ok.token.uppercase()))
+        assertNull(manager.verifyAuth("pc-1", "0".repeat(64)))
+        assertNull(manager.verifyAuth("other-pc", ok.token))
+
+        // İkinci yönetici örneği (ör. SettingsActivity -> MainActivity senkronizasyonu)
+        val secondInstance = MediaPairingManager(storage = storage, nowMs = { fakeNowMs })
+        assertEquals(1, secondInstance.pairedDevices().size)
+
+        secondInstance.clearPairedDevices()
+        assertTrue(manager.pairedDevices().isEmpty())
+        assertNull(manager.verifyAuth("pc-1", ok.token))
+    }
+
+    @Test
+    fun corruptedStorageJson_neverCrashes() {
+        storage.json = "{broken-json"
+        assertTrue(manager.pairedDevices().isEmpty())
+        assertNull(manager.verifyAuth("pc-1", "a".repeat(64)))
+    }
+
+    @Test
+    fun completePairing_rotatesPinAfterFiveConsecutiveFailures() {
+        val initialPin = manager.generatePin()
+        val wrongPin = if (initialPin == "000000") "111111" else "000000"
+
+        // First 4 failures keep original PIN active
+        repeat(MediaPairingManager.MAX_FAILED_PIN_ATTEMPTS - 1) { idx ->
+            val err = manager.completePairing(wrongPin, "attacker", "PC") as PairResult.Error
+            assertEquals(MediaProtocol.ERR_INVALID_PIN, err.reason)
+            assertEquals(idx + 1, manager.failedPinAttempts())
+            assertEquals(initialPin, manager.currentPin()?.first)
+        }
+
+        // 5th consecutive failure invalidates/rotates active PIN and resets counter
+        val fifth = manager.completePairing(wrongPin, "attacker", "PC") as PairResult.Error
+        assertEquals(MediaProtocol.ERR_INVALID_PIN, fifth.reason)
+        assertEquals(0, manager.failedPinAttempts())
+        val rotatedPin = manager.currentPin()?.first
+        assertNotNull(rotatedPin)
+        assertTrue(Regex("^\\d{6}$").matches(rotatedPin!!))
+
+        // If rotated pin happened to differ, old initialPin must fail; new rotatedPin succeeds
+        if (rotatedPin != initialPin) {
+            val staleErr = manager.completePairing(initialPin, "legit-pc", "Legit") as PairResult.Error
+            assertEquals(MediaProtocol.ERR_INVALID_PIN, staleErr.reason)
+            val currentAfterStale = manager.currentPin()!!.first
+            val ok = manager.completePairing(currentAfterStale, "legit-pc", "Legit")
+            assertTrue(ok is PairResult.Success)
+        } else {
+            assertTrue(manager.completePairing(rotatedPin, "legit-pc", "Legit") is PairResult.Success)
+        }
+    }
+
+    @Test
+    fun pcAddedAgainReplacesItsOldMonitorEntry() {
+        fun pair(id: String) = manager.completePairing(manager.generatePin(), id, "PC") as PairResult.Success
+        pair("web-1")
+        manager.rememberName("web-1", "laptop")
+        pair("web-2")
+        assertEquals(listOf("web-1"), manager.rememberName("web-2", "laptop"))
+        assertEquals(listOf("web-2"), manager.pairedDevices().map { it.deviceId })
+    }
+}

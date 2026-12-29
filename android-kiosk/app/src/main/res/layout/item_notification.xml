@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Salt-okunur AI bildirim satırı: öncelik şeridi + kaynak rozeti + saat + başlık + özet -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp"
+    android:background="?attr/visionCardAltDrawable"
+    android:clickable="false"
+    android:focusable="false"
+    android:orientation="horizontal">
+
+    <!-- Sol öncelik şeridi: rengi öncelik seviyesine göre kodda atanır -->
+    <View
+        android:id="@+id/notifPriorityBar"
+        android:layout_width="4dp"
+        android:layout_height="match_parent"
+        android:background="?attr/visionDividerColor" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <!-- Üst meta satırı: kaynak rozeti + öncelik etiketi + saat -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/notifSource"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?attr/visionBadgeNeutralDrawable"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2dp"
+                android:textColor="?attr/visionTextSecondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/notifPriorityBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/notifTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:textColor="?attr/visionTextMuted"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/notifTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="?attr/visionTextPrimary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/notifBody"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="?attr/visionTextBody"
+            android:textSize="14sp" />
+    </LinearLayout>
+</LinearLayout>

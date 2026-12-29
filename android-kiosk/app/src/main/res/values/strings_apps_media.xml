@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Uygulamalar Sekmesi -->
+    <string name="apps_homelab_disconnected">Homelab bağlı değil — bağlanınca çalışan servisler burada dinamik olarak görünür.</string>
+    <string name="apps_homelab_empty">Homelab bağlı; listelenecek web servisi yok.</string>
+    <string name="apps_homelab_scanning">Homelab servisleri taranıyor...</string>
+    <string name="apps_homelab_scan">Tara</string>
+    <string name="apps_launch_failed_fmt">%1$s başlatılamadı.</string>
+    <string name="apps_invalid_url">Geçersiz veya desteklenmeyen URL.</string>
+    <string name="apps_web_back_cd">Geri</string>
+    <string name="apps_web_reload_cd">Yenile</string>
+    <string name="apps_web_close_cd">Kapat</string>
+    <string name="apps_web_night_bypass">Gece Karartmasını Geçici Bırak</string>
+    <string name="apps_web_night_bypass_on">Karartma Bırakıldı</string>
+    <string name="apps_web_error_title">Servis uyanıyor olabilir</string>
+    <string name="apps_web_error_subtitle">Bağlantı henüz kurulamadı. Sunucu hazırlanıyorsa birkaç saniye sonra tekrar deneyin.</string>
+    <string name="apps_web_error_detail_fmt">Detay: %1$s</string>
+    <string name="apps_web_retry">Tekrar Dene</string>
+    <string name="apps_add_shortcut">+ Kısayol Ekle</string>
+    <string name="apps_add_shortcut_title">Özel Kısayol Ekle</string>
+    <string name="apps_add_shortcut_name_hint">Başlık (ör. Grafana)</string>
+    <string name="apps_add_shortcut_url_hint">URL (http:// veya https://)</string>
+    <string name="apps_add_shortcut_subtitle_hint">Alt başlık (opsiyonel)</string>
+    <string name="apps_add_shortcut_save">Kaydet</string>
+    <string name="apps_add_shortcut_invalid">Geçerli bir başlık ve http:// veya https:// URL girin.</string>
+    <string name="apps_delete_shortcut_title">Kısayolu Sil</string>
+    <string name="apps_delete_shortcut_msg_fmt">%1$s kısayolu silinsin mi?</string>
+    <string name="apps_delete_shortcut_confirm">Sil</string>
+
+    <!-- PC & Medya Sekmesi -->
+    <string name="pc_media_no_pc">Bağlı PC yok</string>
+    <string name="pc_media_vol_down_cd">Sesi azalt</string>
+    <string name="pc_media_vol_mute_cd">Sesi kapat veya aç</string>
+    <string name="pc_media_vol_up_cd">Sesi artır</string>
+    <string name="pc_media_pc_chip_os_fmt">%1$s (%2$s)</string>
+    <string name="pc_media_presence_on_air">Toplantıda</string>
+    <string name="pc_media_presence_on_air_fmt">Toplantıda · %1$s</string>
+    <string name="pc_media_seek_cd">Medya ilerleme çubuğu</string>
+</resources>

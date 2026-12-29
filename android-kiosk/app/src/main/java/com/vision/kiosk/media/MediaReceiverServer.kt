@@ -1,0 +1,1164 @@
+package com.vision.kiosk.media
+
+import com.vision.kiosk.model.ConnectedPcInfo
+import com.vision.kiosk.model.MediaCommand
+import com.vision.kiosk.model.MediaDisplaySnapshot
+import com.vision.kiosk.model.PairResult
+import com.vision.kiosk.model.PairedMediaDevice
+import com.vision.kiosk.model.PcHostStats
+import com.vision.kiosk.model.PcPresence
+import com.vision.kiosk.model.WorkNotificationItem
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Tablet üzerindeki yerel TCP NDJSON medya alıcı sunucusu (`0.0.0.0:port`).
+ *
+ * Saf Kotlin + Coroutines kullanır (`android.util.Log` çağrısı içermez; JVM testlerinde çalışır).
+ * - Okuma tarafı `BufferedReader.readLine()` yerine byte-düzeyinde `maxLineBytes` (`384 KB`) sınırlıdır.
+ * - Yazma tarafı oturum başına `Channel` + `ioDispatcher` coroutine'i ile çalışır;
+ *   [sendCommandToActive] Main thread'i bloklamaz (`NetworkOnMainThreadException` riski yoktur).
+ */
+class MediaReceiverServer(
+    private val port: Int = MediaProtocol.DEFAULT_PORT,
+    private val pairingManager: MediaPairingManager,
+    private val sessionSelector: MediaSessionSelector = MediaSessionSelector(),
+    private val onSnapshot: (MediaDisplaySnapshot) -> Unit = {},
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val pingIntervalMs: Long = MediaProtocol.PING_INTERVAL_MS,
+    private val inactivityTimeoutMs: Long = MediaProtocol.INACTIVITY_TIMEOUT_MS,
+    private val maxLineBytes: Int = MediaProtocol.MAX_LINE_BYTES,
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val onError: (Throwable) -> Unit = {},
+    private val onWorkNotificationsChanged: (List<WorkNotificationItem>) -> Unit = {},
+    private val onConnectedPcsChanged: (List<ConnectedPcInfo>) -> Unit = {},
+    private val onPresenceChanged: (deviceId: String, presence: PcPresence) -> Unit = { _, _ -> },
+    private val onConnectedCountChanged: (Int) -> Unit = {},
+    private val agentZip: (() -> ByteArray?)? = null,
+    private val onHostStats: (deviceId: String, stats: PcHostStats) -> Unit = { _, _ -> }
+) {
+    private data class PairFailureState(
+        val failures: Int,
+        val cooldownUntilMs: Long
+    )
+    private sealed class LineResult {
+        data class Ok(val line: String) : LineResult()
+        data object Eof : LineResult()
+        data object TooLong : LineResult()
+        data object Timeout : LineResult()
+        data class Malformed(val detail: String) : LineResult()
+    }
+
+    private class ClientSession(
+        val sessionId: Long,
+        val deviceId: String,
+        val deviceName: String,
+        val socket: Socket
+    ) {
+        val writeLock = Any()
+        val outbound = Channel<String>(capacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        private val closed = AtomicBoolean(false)
+
+        fun enqueue(line: String): Boolean {
+            if (closed.get()) return false
+            return outbound.trySend(line).isSuccess
+        }
+
+        fun closeSilently() {
+            if (!closed.compareAndSet(false, true)) return
+            outbound.close()
+            try {
+                socket.close()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private class AcceptHandle(
+        val ownerId: Long,
+        val configuredPort: Int,
+        val scope: CoroutineScope,
+        val job: Job,
+        @Volatile var boundPort: Int = -1,
+        @Volatile var stopping: Boolean = false,
+        val socketRef: AtomicReference<ServerSocket?> = AtomicReference(null)
+    ) {
+        fun closeSocketIfAny() {
+            val ss = socketRef.getAndSet(null) ?: return
+            try {
+                ss.close()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    companion object {
+        private const val MAX_HTTP_HEADER = 8192
+        private const val MAX_HTTP_BODY = 256
+        private val nextInstanceId = AtomicLong(0L)
+        private val registryLock = Any()
+        private val activeHandles = ArrayList<AcceptHandle>()
+    }
+
+    private val instanceId = nextInstanceId.incrementAndGet()
+    private val lifecycleLock = Any()
+    private val sessionsLock = Any()
+    private val snapshotLock = Any()
+
+    private val nextSessionId = AtomicLong(0L)
+    private val activeSessions = HashMap<String, ClientSession>()
+    private val openSockets = ConcurrentHashMap<Long, Socket>()
+    private val pairFailuresByIp = ConcurrentHashMap<String, PairFailureState>()
+
+    @Volatile
+    private var running = false
+
+    @Volatile
+    private var serverSocket: ServerSocket? = null
+
+    @Volatile
+    private var boundPortValue: Int = -1
+
+    @Volatile
+    private var boundDeferred: CompletableDeferred<Int> = CompletableDeferred()
+
+    private var startGeneration: Long = 0L
+    private var acceptJob: Job? = null
+    private var currentHandle: AcceptHandle? = null
+    private var serverScope: CoroutineScope? = null
+    private var snapshotSequence = 0L
+    private var lastEmittedSequence = 0L
+
+    val isRunning: Boolean
+        get() = running
+
+    fun boundPort(): Int = boundPortValue
+
+    suspend fun awaitBoundPort(timeoutMs: Long = 5_000L): Int {
+        val current = boundPortValue
+        if (current > 0) return current
+        val deferred = synchronized(lifecycleLock) { boundDeferred }
+        return withTimeout(timeoutMs) { deferred.await() }
+    }
+
+    fun start() {
+        synchronized(lifecycleLock) {
+            if (running) return
+            running = true
+            val generation = ++startGeneration
+            boundPortValue = -1
+            val deferred = CompletableDeferred<Int>()
+            boundDeferred = deferred
+            serverSocket = null
+            val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+            serverScope = scope
+
+            var handleRef: AcceptHandle? = null
+            var predecessors: List<AcceptHandle> = emptyList()
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                runAcceptLoop(generation, scope, deferred, handleRef!!, predecessors)
+            }
+            val handle = AcceptHandle(
+                ownerId = instanceId,
+                configuredPort = port,
+                scope = scope,
+                job = job
+            )
+            handleRef = handle
+            predecessors = synchronized(registryLock) {
+                val matching = activeHandles.filter { existing ->
+                    existing.ownerId == instanceId ||
+                        (existing.stopping && port > 0 && (
+                            existing.configuredPort == port ||
+                                existing.boundPort == port ||
+                                (existing.configuredPort == 0 && existing.boundPort <= 0)
+                            ))
+                }
+                activeHandles.add(handle)
+                matching
+            }
+            acceptJob = job
+            currentHandle = handle
+            job.invokeOnCompletion {
+                synchronized(registryLock) {
+                    activeHandles.remove(handle)
+                }
+            }
+            try {
+                job.start()
+            } catch (t: Throwable) {
+                synchronized(registryLock) {
+                    activeHandles.remove(handle)
+                }
+                if (currentHandle === handle) {
+                    currentHandle = null
+                }
+                if (serverScope === scope) {
+                    serverScope = null
+                }
+                running = false
+                if (!deferred.isCompleted) {
+                    deferred.completeExceptionally(t)
+                }
+                throw t
+            }
+        }
+    }
+
+    fun stop() {
+        stopInternal()
+    }
+
+    private fun stopInternal(): List<Job> {
+        val handlesToStop = LinkedHashSet<AcceptHandle>()
+        val scopesToCancel = LinkedHashSet<CoroutineScope>()
+        val socketsToClose = LinkedHashSet<ServerSocket>()
+        val clientSocketsToClose: List<Socket>
+        var emptySnapshot: MediaDisplaySnapshot? = null
+        var clearedPcs: List<ConnectedPcInfo>? = null
+        var clearedNotifs: List<WorkNotificationItem>? = null
+        var seq = 0L
+
+        synchronized(lifecycleLock) {
+            val wasRunning = running
+            running = false
+            if (wasRunning) {
+                startGeneration++
+            }
+            serverSocket?.let { socketsToClose.add(it) }
+            serverSocket = null
+            boundPortValue = -1
+            if (!boundDeferred.isCompleted) {
+                boundDeferred.cancel()
+            }
+            serverScope?.let { scopesToCancel.add(it) }
+            serverScope = null
+
+            currentHandle?.let { handlesToStop.add(it) }
+            currentHandle = null
+
+            synchronized(registryLock) {
+                for (h in handlesToStop) {
+                    h.stopping = true
+                }
+                for (existing in activeHandles) {
+                    if (existing.ownerId == instanceId) {
+                        existing.stopping = true
+                        handlesToStop.add(existing)
+                    }
+                }
+            }
+
+            for (h in handlesToStop) {
+                scopesToCancel.add(h.scope)
+            }
+
+            clientSocketsToClose = openSockets.values.toMutableList()
+            openSockets.clear()
+
+            synchronized(sessionsLock) {
+                if (wasRunning || activeSessions.isNotEmpty()) {
+                    for (session in activeSessions.values) {
+                        session.outbound.close()
+                    }
+                    activeSessions.clear()
+                    emptySnapshot = sessionSelector.clear()
+                    clearedPcs = sessionSelector.getConnectedPcs()
+                    clearedNotifs = sessionSelector.getAllWorkNotifications()
+                    seq = ++snapshotSequence
+                }
+            }
+        }
+
+        for (h in handlesToStop) {
+            h.closeSocketIfAny()
+        }
+        for (ss in socketsToClose) {
+            try {
+                ss.close()
+            } catch (_: Throwable) {
+            }
+        }
+        for (sock in clientSocketsToClose) {
+            try {
+                sock.close()
+            } catch (_: Throwable) {
+            }
+        }
+        for (scope in scopesToCancel) {
+            scope.cancel()
+        }
+        emptySnapshot?.let { emitSnapshot(it, seq) }
+        clearedPcs?.let {
+            onConnectedPcsChanged(it)
+            onConnectedCountChanged(it.size)
+        }
+        clearedNotifs?.let { onWorkNotificationsChanged(it) }
+        return handlesToStop.map { it.job }
+    }
+
+    fun sendCommandToActive(command: MediaCommand): Boolean =
+        sendCommand(command, targetDeviceId = null)
+
+    fun sendCommand(command: MediaCommand, targetDeviceId: String? = null): Boolean {
+        val cleanTarget = targetDeviceId?.trim()?.ifEmpty { null }
+        val session = synchronized(sessionsLock) {
+            val key = cleanTarget ?: sessionSelector.activeSessionKey() ?: return@synchronized null
+            activeSessions[key]
+        } ?: return false
+        return session.enqueue(MediaProtocol.encodeCommand(command))
+    }
+
+    fun sendSeek(positionMs: Long, targetDeviceId: String? = null): Boolean {
+        val cleanTarget = targetDeviceId?.trim()?.ifEmpty { null }
+        val session = synchronized(sessionsLock) {
+            val key = cleanTarget ?: sessionSelector.activeSessionKey() ?: return@synchronized null
+            activeSessions[key]
+        } ?: return false
+        return session.enqueue(MediaProtocol.encodeSeek(positionMs.coerceAtLeast(0L)))
+    }
+
+    fun sendSelectSource(source: String, targetDeviceId: String? = null): Boolean {
+        val cleanTarget = targetDeviceId?.trim()?.ifEmpty { null }
+        val session = synchronized(sessionsLock) {
+            val key = cleanTarget ?: sessionSelector.activeSessionKey() ?: return@synchronized null
+            activeSessions[key]
+        } ?: return false
+        return session.enqueue(MediaProtocol.encodeSelectSource(source))
+    }
+
+    fun sendDeckExec(deviceId: String, buttonId: String): Boolean {
+        val cleanDeviceId = deviceId.trim()
+        val cleanButtonId = buttonId.trim()
+        if (cleanDeviceId.isEmpty() || cleanButtonId.isEmpty()) return false
+        val session = synchronized(sessionsLock) {
+            activeSessions[cleanDeviceId]
+        } ?: return false
+        return session.enqueue(MediaProtocol.encodeDeckExec(cleanButtonId))
+    }
+
+    fun selectPc(deviceId: String?) {
+        var snap: MediaDisplaySnapshot? = null
+        var pcs: List<ConnectedPcInfo>? = null
+        var seq = 0L
+        synchronized(sessionsLock) {
+            snap = sessionSelector.selectPc(deviceId)
+            pcs = sessionSelector.getConnectedPcs()
+            seq = ++snapshotSequence
+        }
+        snap?.let { emitSnapshot(it, seq) }
+        pcs?.let { onConnectedPcsChanged(it) }
+    }
+
+    fun getConnectedPcs(): List<ConnectedPcInfo> = sessionSelector.getConnectedPcs()
+
+    fun getAllWorkNotifications(): List<WorkNotificationItem> = sessionSelector.getAllWorkNotifications()
+
+    fun getSelectedDeviceId(): String? = sessionSelector.getSelectedDeviceId()
+
+    private fun isCurrentGeneration(generation: Long, scope: CoroutineScope): Boolean =
+        synchronized(lifecycleLock) {
+            running && scope.isActive && generation == startGeneration
+        }
+
+    private suspend fun runAcceptLoop(
+        generation: Long,
+        scope: CoroutineScope,
+        deferred: CompletableDeferred<Int>,
+        handle: AcceptHandle,
+        predecessors: List<AcceptHandle>
+    ) {
+        var ss: ServerSocket? = null
+        var pendingError: Throwable? = null
+
+        try {
+            if (predecessors.isNotEmpty()) {
+                withContext(NonCancellable) {
+                    for (pre in predecessors) {
+                        pre.closeSocketIfAny()
+                        pre.scope.cancel()
+                        pre.job.join()
+                    }
+                }
+            }
+
+            if (!isCurrentGeneration(generation, scope)) {
+                if (!deferred.isCompleted) {
+                    deferred.cancel()
+                }
+                return
+            }
+
+            val createdSocket = ServerSocket().apply {
+                reuseAddress = true
+            }
+            ss = createdSocket
+            handle.socketRef.set(createdSocket)
+
+            if (!isCurrentGeneration(generation, scope)) {
+                handle.closeSocketIfAny()
+                ss = null
+                if (!deferred.isCompleted) {
+                    deferred.cancel()
+                }
+                return
+            }
+
+            try {
+                createdSocket.bind(InetSocketAddress(InetAddress.getByName("0.0.0.0"), port))
+            } catch (t: Throwable) {
+                try {
+                    createdSocket.close()
+                } catch (_: Throwable) {
+                }
+                handle.socketRef.compareAndSet(createdSocket, null)
+                ss = null
+
+                val isCurrent = synchronized(lifecycleLock) {
+                    if (generation == startGeneration && serverSocket == null && running) {
+                        running = false
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (!deferred.isCompleted) {
+                    if (isCurrent) {
+                        deferred.completeExceptionally(t)
+                    } else {
+                        deferred.cancel()
+                    }
+                }
+                if (isCurrent) {
+                    pendingError = t
+                }
+                return
+            }
+
+            val acceptedOwnership = synchronized(lifecycleLock) {
+                if (!running || !scope.isActive || generation != startGeneration) {
+                    false
+                } else {
+                    serverSocket = createdSocket
+                    boundPortValue = createdSocket.localPort
+                    synchronized(registryLock) {
+                        handle.boundPort = createdSocket.localPort
+                    }
+                    true
+                }
+            }
+            if (!acceptedOwnership) {
+                try {
+                    createdSocket.close()
+                } catch (_: Throwable) {
+                }
+                handle.socketRef.compareAndSet(createdSocket, null)
+                ss = null
+                if (!deferred.isCompleted) {
+                    deferred.cancel()
+                }
+                return
+            }
+
+            deferred.complete(createdSocket.localPort)
+
+            while (isCurrentGeneration(generation, scope)) {
+                val clientSocket = try {
+                    createdSocket.accept()
+                } catch (e: IOException) {
+                    if (isCurrentGeneration(generation, scope)) {
+                        pendingError = e
+                    }
+                    break
+                } catch (t: Throwable) {
+                    if (isCurrentGeneration(generation, scope)) {
+                        pendingError = t
+                    }
+                    break
+                }
+
+                val sessionId = nextSessionId.incrementAndGet()
+                val acceptedClient = synchronized(lifecycleLock) {
+                    if (running && scope.isActive && generation == startGeneration) {
+                        openSockets[sessionId] = clientSocket
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (!acceptedClient) {
+                    try {
+                        clientSocket.close()
+                    } catch (_: Throwable) {
+                    }
+                    break
+                }
+
+                val clientJob = scope.launch {
+                    handleClient(scope, sessionId, clientSocket)
+                }
+                clientJob.invokeOnCompletion {
+                    openSockets.remove(sessionId)
+                    try {
+                        clientSocket.close()
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        } finally {
+            try {
+                ss?.close()
+            } catch (_: Throwable) {
+            }
+            handle.closeSocketIfAny()
+            synchronized(lifecycleLock) {
+                if (ss != null && serverSocket === ss) {
+                    serverSocket = null
+                    boundPortValue = -1
+                    if (generation == startGeneration) {
+                        running = false
+                    }
+                }
+                if (currentHandle === handle) {
+                    currentHandle = null
+                }
+            }
+            if (!deferred.isCompleted) {
+                deferred.cancel()
+            }
+            pendingError?.let { onError(it) }
+        }
+    }
+
+    private fun pairWithCooldown(pin: String, deviceId: String, deviceName: String, remoteIp: String): PairResult {
+        val now = clockMs()
+        val existingFail = pairFailuresByIp[remoteIp]
+        if (existingFail != null && now < existingFail.cooldownUntilMs) {
+            return PairResult.Error(MediaProtocol.ERR_INVALID_PIN)
+        }
+        val result = pairingManager.completePairing(pin, deviceId, deviceName)
+        if (result is PairResult.Success) {
+            pairFailuresByIp.remove(remoteIp)
+        } else {
+            val count = (existingFail?.failures ?: 0) + 1
+            val cooldownMs = when {
+                count >= 6 -> 30_000L
+                count >= 5 -> 20_000L
+                count >= 4 -> 10_000L
+                count >= 3 -> 5_000L
+                else -> 0L
+            }
+            pairFailuresByIp[remoteIp] = PairFailureState(failures = count, cooldownUntilMs = now + cooldownMs)
+        }
+        return result
+    }
+
+    /** İlk baytlar "GET "/"POST" ise tarayıcıdır; NDJSON satırları her zaman "{" ile başlar. */
+    private fun serveIfBrowser(socket: Socket, input: BufferedInputStream): Boolean {
+        val zipSource = agentZip ?: return false
+        input.mark(4)
+        val head = ByteArray(4)
+        var read = 0
+        try {
+            while (read < 4) {
+                val n = input.read(head, read, 4 - read)
+                if (n < 0) break
+                read += n
+            }
+        } catch (_: SocketTimeoutException) {
+            // Henüz veri yok (tarayıcıların boş ön bağlantısı gibi); normal döngü karar verir.
+        }
+        input.reset()
+        val prefix = String(head, 0, read, Charsets.US_ASCII)
+        if (prefix != "GET " && prefix != "POST") return false
+
+        val header = StringBuilder()
+        while (header.length < MAX_HTTP_HEADER && !header.endsWith("\r\n\r\n")) {
+            val c = input.read()
+            if (c < 0) return true
+            header.append(c.toChar())
+        }
+        val lines = header.toString().split("\r\n")
+        val request = lines.first().split(' ')
+        if (request.size < 2) return true
+        val length = lines.firstOrNull { it.startsWith("content-length:", ignoreCase = true) }
+            ?.substringAfter(':')?.trim()?.toIntOrNull()?.coerceIn(0, MAX_HTTP_BODY) ?: 0
+        val body = ByteArray(length)
+        var got = 0
+        while (got < length) {
+            val n = input.read(body, got, length - got)
+            if (n < 0) break
+            got += n
+        }
+        val remoteIp = socket.inetAddress?.hostAddress ?: "unknown"
+        val response = MediaWebSetup(zipSource, { pin, id, ip -> pairWithCooldown(pin, id, "PC", ip) })
+            .handle(
+                method = request[0],
+                path = request[1].substringBefore('?'),
+                body = String(body, 0, got, Charsets.UTF_8),
+                remoteIp = remoteIp,
+                tabletHost = socket.localAddress?.hostAddress ?: "127.0.0.1",
+                port = socket.localPort
+            )
+        val bytes = response.html.toByteArray(Charsets.UTF_8)
+        val out = socket.getOutputStream()
+        out.write(
+            ("HTTP/1.1 ${response.status}\r\nContent-Type: text/html; charset=utf-8\r\n" +
+                "Content-Length: ${bytes.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")
+                .toByteArray(Charsets.US_ASCII)
+        )
+        out.write(bytes)
+        out.flush()
+        return true
+    }
+
+    private suspend fun handleClient(serverScope: CoroutineScope, sessionId: Long, socket: Socket) {
+
+        val acceptedAtMs = clockMs()
+        val lastInboundAtMs = AtomicLong(acceptedAtMs)
+        var authenticatedSession: ClientSession? = null
+        var writerJob: Job? = null
+        var pingerJob: Job? = null
+
+        try {
+            socket.tcpNoDelay = true
+            socket.soTimeout = minOf(inactivityTimeoutMs, 5_000L).coerceAtLeast(50L).toInt()
+            val input = BufferedInputStream(socket.getInputStream(), 8192)
+
+            val isBrowser = try {
+                serveIfBrowser(socket, input)
+            } catch (_: IOException) {
+                true // yarım kalan tarayıcı isteği alıcıyı etkilemez
+            }
+            if (isBrowser) return
+
+            while (running && serverScope.isActive && !socket.isClosed) {
+                val unauthDeadlineMs = if (authenticatedSession == null) {
+                    acceptedAtMs + inactivityTimeoutMs
+                } else {
+                    null
+                }
+                if (unauthDeadlineMs != null && clockMs() >= unauthDeadlineMs) {
+                    break
+                }
+                when (val lineResult = readBoundedLine(serverScope, input, lastInboundAtMs, unauthDeadlineMs)) {
+                    is LineResult.Eof,
+                    is LineResult.Timeout -> break
+
+                    is LineResult.TooLong,
+                    is LineResult.Malformed -> {
+                        stopWriterAndSendClose(
+                            socket,
+                            writerJob,
+                            authenticatedSession?.writeLock,
+                            MediaProtocol.encodeError(MediaProtocol.ERR_BAD_REQUEST)
+                        )
+                        writerJob = null
+                        break
+                    }
+
+                    is LineResult.Ok -> {
+                        when (val parsed = MediaProtocol.parseLine(lineResult.line)) {
+                            is MediaProtocol.ParseResult.Error -> {
+                                val errorLine = MediaProtocol.encodeError(parsed.reason)
+                                if (parsed.shouldCloseConnection || authenticatedSession == null) {
+                                    stopWriterAndSendClose(
+                                        socket,
+                                        writerJob,
+                                        authenticatedSession?.writeLock,
+                                        errorLine
+                                    )
+                                    writerJob = null
+                                    break
+                                } else {
+                                    authenticatedSession.enqueue(errorLine)
+                                }
+                            }
+
+                            is MediaProtocol.ParseResult.Ok -> {
+                                lastInboundAtMs.set(clockMs())
+                                val msg = parsed.message
+                                val currentAuth = authenticatedSession
+
+                                when (msg) {
+                                    is MediaProtocol.MediaMessage.PairRequest -> {
+                                        if (currentAuth != null) {
+                                            stopWriterAndSendClose(
+                                                socket,
+                                                writerJob,
+                                                currentAuth.writeLock,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_BAD_REQUEST)
+                                            )
+                                            writerJob = null
+                                            break
+                                        }
+                                        val remoteIp = socket.inetAddress?.hostAddress ?: "unknown"
+                                        val responseLine = when (
+                                            val pairRes = pairWithCooldown(msg.pin, msg.deviceId, msg.deviceName, remoteIp)
+                                        ) {
+                                            is PairResult.Success -> MediaProtocol.encodePaired(pairRes.token)
+                                            is PairResult.Error -> MediaProtocol.encodeError(pairRes.reason)
+                                        }
+                                        sendAndCloseDirect(socket, null, responseLine)
+                                        break
+                                    }
+
+                                    is MediaProtocol.MediaMessage.AuthRequest -> {
+                                        if (currentAuth != null) {
+                                            stopWriterAndSendClose(
+                                                socket,
+                                                writerJob,
+                                                currentAuth.writeLock,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_BAD_REQUEST)
+                                            )
+                                            writerJob = null
+                                            break
+                                        }
+                                        val device: PairedMediaDevice? =
+                                            pairingManager.verifyAuth(msg.deviceId, msg.token)
+                                        if (device == null) {
+                                            sendAndCloseDirect(
+                                                socket,
+                                                null,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                            )
+                                            break
+                                        }
+
+                                        val effectiveName = msg.deviceName.trim().ifEmpty { device.deviceName }
+                                        pairingManager.rememberName(device.deviceId, effectiveName)
+                                            .forEach { dropDevice(it) }
+                                        val newSession = ClientSession(
+                                            sessionId = sessionId,
+                                            deviceId = device.deviceId,
+                                            deviceName = effectiveName,
+                                            socket = socket
+                                        )
+
+                                        var evictedSession: ClientSession? = null
+                                        var snap: MediaDisplaySnapshot? = null
+                                        var pcs: List<ConnectedPcInfo>? = null
+                                        var seq = 0L
+
+                                        synchronized(sessionsLock) {
+                                            if (running && serverScope.isActive) {
+                                                evictedSession = activeSessions[device.deviceId]
+                                                activeSessions[device.deviceId] = newSession
+                                                snap = sessionSelector.onConnect(
+                                                    device.deviceId,
+                                                    device.deviceId,
+                                                    effectiveName
+                                                )
+                                                pcs = sessionSelector.getConnectedPcs()
+                                                seq = ++snapshotSequence
+                                            }
+                                        }
+
+                                        evictedSession?.closeSilently()
+                                        if (snap == null) {
+                                            break
+                                        }
+
+                                        authenticatedSession = newSession
+                                        writerJob = launchWriter(serverScope, newSession)
+                                        pingerJob = launchPinger(serverScope, newSession, lastInboundAtMs)
+                                        emitSnapshot(snap!!, seq)
+                                        pcs?.let {
+                                            onConnectedPcsChanged(it)
+                                            onConnectedCountChanged(it.size)
+                                        }
+                                    }
+
+                                    is MediaProtocol.MediaMessage.StateUpdate -> {
+                                        if (currentAuth == null) {
+                                            sendAndCloseDirect(
+                                                socket,
+                                                null,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                            )
+                                            break
+                                        }
+                                        var snap: MediaDisplaySnapshot? = null
+                                        var pcs: List<ConnectedPcInfo>? = null
+                                        var seq = 0L
+                                        synchronized(sessionsLock) {
+                                            if (running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId) {
+                                                snap = sessionSelector.onState(currentAuth.deviceId, msg.state)
+                                                pcs = sessionSelector.getConnectedPcs()
+                                                seq = ++snapshotSequence
+                                            }
+                                        }
+                                        if (snap != null) {
+                                            emitSnapshot(snap!!, seq)
+                                        }
+                                        pcs?.let { onConnectedPcsChanged(it) }
+                                    }
+
+                                    is MediaProtocol.MediaMessage.Ignored -> {
+                                        if (currentAuth == null) {
+                                            sendAndCloseDirect(
+                                                socket,
+                                                null,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                            )
+                                            break
+                                        }
+                                    }
+
+                                    is MediaProtocol.MediaMessage.HostStatsMessage -> {
+                                        if (currentAuth == null) {
+                                            sendAndCloseDirect(
+                                                socket,
+                                                null,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                            )
+                                            break
+                                        }
+                                        val isCurrent = synchronized(sessionsLock) {
+                                            running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId
+                                        }
+                                        if (isCurrent) onHostStats(currentAuth.deviceId, msg.stats)
+                                    }
+
+                                    is MediaProtocol.MediaMessage.PresenceMessage -> {
+                                        if (currentAuth == null) {
+                                            sendAndCloseDirect(
+                                                socket,
+                                                null,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                            )
+                                            break
+                                        }
+                                        var pcs: List<ConnectedPcInfo>? = null
+                                        synchronized(sessionsLock) {
+                                            if (running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId) {
+                                                sessionSelector.onPresence(currentAuth.deviceId, msg.presence)
+                                                pcs = sessionSelector.getConnectedPcs()
+                                            }
+                                        }
+                                        if (pcs != null) {
+                                            onPresenceChanged(currentAuth.deviceId, msg.presence)
+                                            onConnectedPcsChanged(pcs!!)
+                                        }
+                                    }
+
+                                    is MediaProtocol.MediaMessage.WorkNotificationsMessage -> {
+                                        if (currentAuth == null) {
+                                            sendAndCloseDirect(
+                                                socket,
+                                                null,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                            )
+                                            break
+                                        }
+                                        var notifs: List<WorkNotificationItem>? = null
+                                        var pcs: List<ConnectedPcInfo>? = null
+                                        synchronized(sessionsLock) {
+                                            if (running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId) {
+                                                sessionSelector.onWorkNotifications(
+                                                    currentAuth.deviceId,
+                                                    msg.items
+                                                )
+                                                notifs = sessionSelector.getAllWorkNotifications()
+                                                pcs = sessionSelector.getConnectedPcs()
+                                            }
+                                        }
+                                        notifs?.let { onWorkNotificationsChanged(it) }
+                                        pcs?.let { onConnectedPcsChanged(it) }
+                                    }
+
+                                    is MediaProtocol.MediaMessage.Ping -> {
+                                        if (currentAuth == null) {
+                                            sendAndCloseDirect(
+                                                socket,
+                                                null,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                            )
+                                            break
+                                        }
+                                        currentAuth.enqueue(MediaProtocol.encodePong())
+                                    }
+
+                                    is MediaProtocol.MediaMessage.Pong -> {
+                                        if (currentAuth == null) {
+                                            sendAndCloseDirect(
+                                                socket,
+                                                null,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                            )
+                                            break
+                                        }
+                                        // lastInboundAtMs zaten yukarıda güncellendi.
+                                    }
+
+                                    is MediaProtocol.MediaMessage.CommandMessage,
+                                    is MediaProtocol.MediaMessage.SeekCommandMessage,
+                                    is MediaProtocol.MediaMessage.SelectSourceMessage,
+                                    is MediaProtocol.MediaMessage.DeckExecMessage,
+                                    is MediaProtocol.MediaMessage.PairedResponse,
+                                    is MediaProtocol.MediaMessage.ErrorMessage -> {
+                                        stopWriterAndSendClose(
+                                            socket,
+                                            writerJob,
+                                            currentAuth?.writeLock,
+                                            MediaProtocol.encodeError(MediaProtocol.ERR_BAD_REQUEST)
+                                        )
+                                        writerJob = null
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            if (running && serverScope.isActive && !socket.isClosed) {
+                onError(t)
+            }
+        } finally {
+            pingerJob?.cancel()
+            writerJob?.cancel()
+            authenticatedSession?.outbound?.close()
+            openSockets.remove(sessionId)
+
+            val auth = authenticatedSession
+            if (auth != null) {
+                var disconnectSnap: MediaDisplaySnapshot? = null
+                var disconnectPcs: List<ConnectedPcInfo>? = null
+                var disconnectNotifs: List<WorkNotificationItem>? = null
+                var seq = 0L
+                synchronized(sessionsLock) {
+                    if (activeSessions[auth.deviceId]?.sessionId == sessionId) {
+                        activeSessions.remove(auth.deviceId)
+                        disconnectSnap = sessionSelector.onDisconnect(auth.deviceId)
+                        disconnectPcs = sessionSelector.getConnectedPcs()
+                        disconnectNotifs = sessionSelector.getAllWorkNotifications()
+                        seq = ++snapshotSequence
+                    }
+                }
+                if (disconnectSnap != null) {
+                    emitSnapshot(disconnectSnap!!, seq)
+                }
+                disconnectPcs?.let {
+                    onConnectedPcsChanged(it)
+                    onConnectedCountChanged(it.size)
+                }
+                disconnectNotifs?.let { onWorkNotificationsChanged(it) }
+            }
+
+            try {
+                socket.close()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /** Listeden çıkarılan PC'nin açık bağlantılarını kapatır. */
+    fun dropDevice(deviceId: String) {
+        synchronized(sessionsLock) { activeSessions[deviceId] }?.closeSilently()
+    }
+
+    private fun launchWriter(scope: CoroutineScope, session: ClientSession): Job =
+        scope.launch {
+            try {
+                val out = session.socket.getOutputStream()
+                for (line in session.outbound) {
+                    val bytes = line.toByteArray(Charsets.UTF_8)
+                    synchronized(session.writeLock) {
+                        out.write(bytes)
+                        out.flush()
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                session.closeSilently()
+            }
+        }
+
+    private fun launchPinger(
+        scope: CoroutineScope,
+        session: ClientSession,
+        lastInboundAtMs: AtomicLong
+    ): Job = scope.launch {
+        val interval = pingIntervalMs.coerceAtLeast(25L)
+        while (isActive && running && !session.socket.isClosed) {
+            delay(interval)
+            if (!isActive || !running || session.socket.isClosed) break
+            if (clockMs() - lastInboundAtMs.get() >= inactivityTimeoutMs) {
+                session.closeSilently()
+                break
+            }
+            session.enqueue(MediaProtocol.encodePing())
+        }
+    }
+
+    private suspend fun stopWriterAndSendClose(
+        socket: Socket,
+        writerJob: Job?,
+        writeLock: Any?,
+        line: String
+    ) {
+        if (writerJob != null) {
+            val joined = withTimeoutOrNull(500L) {
+                writerJob.cancelAndJoin()
+                true
+            }
+            if (joined == null) {
+                try {
+                    socket.close()
+                } catch (_: Throwable) {
+                }
+                return
+            }
+        }
+        sendAndCloseDirect(socket, writeLock, line)
+    }
+
+    private fun sendAndCloseDirect(socket: Socket, writeLock: Any?, line: String) {
+        try {
+            val bytes = line.toByteArray(Charsets.UTF_8)
+            if (writeLock != null) {
+                synchronized(writeLock) {
+                    val out = socket.getOutputStream()
+                    out.write(bytes)
+                    out.flush()
+                }
+            } else {
+                val out = socket.getOutputStream()
+                out.write(bytes)
+                out.flush()
+            }
+            try {
+                socket.shutdownOutput()
+            } catch (_: Throwable) {
+            }
+        } catch (_: Throwable) {
+        } finally {
+            try {
+                socket.close()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun readBoundedLine(
+        serverScope: CoroutineScope,
+        input: BufferedInputStream,
+        lastInboundAtMs: AtomicLong,
+        unauthDeadlineMs: Long?
+    ): LineResult {
+        val baos = ByteArrayOutputStream(minOf(2048, maxLineBytes))
+        var lineStartedAtMs = clockMs()
+
+        while (running && serverScope.isActive) {
+            val preReadNow = clockMs()
+            if (unauthDeadlineMs != null && preReadNow >= unauthDeadlineMs) {
+                return LineResult.Timeout
+            }
+            val b = try {
+                input.read()
+            } catch (_: SocketTimeoutException) {
+                val now = clockMs()
+                if (unauthDeadlineMs != null && now >= unauthDeadlineMs) {
+                    return LineResult.Timeout
+                }
+                if (now - lastInboundAtMs.get() >= inactivityTimeoutMs) {
+                    return LineResult.Timeout
+                }
+                if (baos.size() > 0 && now - lineStartedAtMs >= inactivityTimeoutMs) {
+                    return LineResult.Timeout
+                }
+                if (baos.size() == 0) {
+                    lineStartedAtMs = now
+                }
+                continue
+            } catch (_: IOException) {
+                return LineResult.Eof
+            }
+
+            if (b == -1) {
+                return if (baos.size() == 0) LineResult.Eof else LineResult.Malformed("Truncated frame at EOF")
+            }
+
+            val now = clockMs()
+            if (unauthDeadlineMs != null && now >= unauthDeadlineMs) {
+                return LineResult.Timeout
+            }
+
+            if (baos.size() == 0) {
+                lineStartedAtMs = now
+            }
+
+            if (b == 0x0A) { // '\n'
+                val rawBytes = baos.toByteArray()
+                val decoder = Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                return try {
+                    val decoded = decoder.decode(ByteBuffer.wrap(rawBytes)).toString()
+                    LineResult.Ok(decoded)
+                } catch (_: CharacterCodingException) {
+                    LineResult.Malformed("Invalid UTF-8")
+                }
+            }
+
+            if (b == 0x0D) { // '\r'
+                return LineResult.Malformed("CR not permitted in NDJSON")
+            }
+
+            if (baos.size() >= maxLineBytes) {
+                return LineResult.TooLong
+            }
+
+            baos.write(b)
+            if (baos.size() > 0 && now - lineStartedAtMs >= inactivityTimeoutMs) {
+                return LineResult.Timeout
+            }
+        }
+        return LineResult.Eof
+    }
+
+    private fun emitSnapshot(snapshot: MediaDisplaySnapshot, seq: Long) {
+        synchronized(snapshotLock) {
+            if (seq <= lastEmittedSequence) return
+            lastEmittedSequence = seq
+            onSnapshot(snapshot)
+        }
+    }
+}

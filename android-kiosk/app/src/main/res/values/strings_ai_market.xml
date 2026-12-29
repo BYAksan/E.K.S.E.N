@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AI Asistan Sekmesi -->
+    <string name="ai_models_refresh_cd">Model listesini yenile</string>
+    <string name="ai_models_loading">Modeller yükleniyor...</string>
+    <string name="ai_models_empty">Model yok</string>
+    <string name="ai_tts_off">TTS: Kapalı</string>
+    <string name="ai_tts_on">TTS: Açık</string>
+    <string name="ai_tts_unavailable">Bu cihazda sesli okuma (TTS) kullanılamıyor.</string>
+    <string name="ai_new_chat">Yeni Sohbet</string>
+    <string name="ai_copy_all">Sohbeti Kopyala</string>
+    <string name="ai_copy_all_done">Tüm sohbet panoya kopyalandı.</string>
+    <string name="ai_copy_all_empty">Kopyalanacak mesaj yok.</string>
+    <string name="ai_empty_title">Yerel AI Asistan Hazır</string>
+    <string name="ai_empty_subtitle">Üst şeritten profil ve model seçip mesaj yazabilir veya mikrofonla Bas-Konuş yapabilirsiniz.</string>
+    <string name="ai_input_hint">Mesajınızı yazın veya mikrofona dokunun...</string>
+    <string name="ai_mic_cd">Bas-Konuş mikrofon</string>
+    <string name="ai_mic_listening">Dinleniyor (tr-TR)... Bitirmek için tekrar dokunun.</string>
+    <string name="ai_mic_permission_denied">Mikrofon izni verilmedi. Ayarlardan izin verebilirsiniz.</string>
+    <string name="ai_mic_unavailable">Bu cihazda konuşma tanıma servisi bulunamadı. Debloat sırasında kaldırılmış olabilir.</string>
+    <string name="ai_mic_error_fmt">Ses tanıma hatası: %1$s</string>
+    <string name="ai_send_cd">Mesajı gönder</string>
+    <string name="ai_stop_cd">Yanıtı durdur</string>
+    <string name="ai_stream_stopped">Yanıt durduruldu.</string>
+    <string name="ai_role_user">Siz</string>
+    <string name="ai_role_assistant">Asistan</string>
+    <string name="ai_copied">Mesaj panoya kopyalandı.</string>
+    <string name="ai_no_model_selected">Önce bir model seçin (↻ ile yenileyin).</string>
+    <string name="ai_model_select_hint">Model seçin</string>
+    <string name="ai_profile_select_hint">Profil seçin</string>
+    <string name="ai_thinking_show">Düşünme sürecini gör ▾</string>
+    <string name="ai_thinking_hide">Düşünme sürecini gizle ▴</string>
+    <string name="ai_thinking_live">Düşünüyor… ▾</string>
+    <string name="ai_jump_bottom_cd">En alta git</string>
+    <string name="ai_chip_summarize">Özetle</string>
+    <string name="ai_chip_translate">Çevir</string>
+    <string name="ai_chip_code">Kod</string>
+    <string name="ai_chip_work_note">İş Notu</string>
+    <string name="ai_prompt_summarize">Şu metni maddeler halinde kısaca özetle:\n</string>
+    <string name="ai_prompt_translate">Şu metni doğal Türkçeye (veya İngilizceye) çevir:\n</string>
+    <string name="ai_prompt_code">Şu konuda temiz, çalışır kod yaz ve kısaca açıkla:\n</string>
+    <string name="ai_prompt_work_note">Şu bilgileri profesyonel bir iş notu/e-posta taslağına dönüştür:\n</string>
+    <string name="ai_subtab_hermes">Hermes</string>
+    <string name="ai_subtab_native">Lokal Sohbet</string>
+    <string name="ai_hermes_back_cd">Hermes geri</string>
+    <string name="ai_hermes_reload_cd">Hermes yenile</string>
+    <string name="ai_hermes_edit_url_title">Hermes Arayüz Adresi</string>
+    <string name="ai_hermes_edit_url_hint">http://192.168.1.10:9119</string>
+    <string name="ai_hermes_invalid_url">Geçerli bir http:// veya https:// adresi girin.</string>
+    <string name="ai_hermes_error_title">Hermes arayüzüne ulaşılamadı</string>
+    <string name="ai_hermes_error_subtitle">homelab açık ve \'hermes dashboard --host 0.0.0.0\' (veya kendi portun) çalışıyor olmalı.</string>
+    <string name="ai_hermes_retry">Tekrar Dene</string>
+    <string name="ai_hermes_change_url">Adresi Değiştir</string>
+
+    <!-- Piyasalar / Borsa Bileşeni -->
+    <string name="market_title">Piyasalar</string>
+    <string name="market_refresh_cd">Piyasa verilerini yenile</string>
+    <string name="market_loading">Piyasa verileri yükleniyor...</string>
+    <string name="market_offline_no_cache">Çevrimdışı — önbellekte piyasa verisi yok.</string>
+    <string name="market_error_no_cache">Piyasa verisi alınamadı.</string>
+    <string name="market_stale_fmt">Önbellek · %1$s</string>
+    <string name="market_updated_fmt">Güncel · %1$s</string>
+    <string name="market_closed_badge">Kapalı</string>
+    <string name="market_live_badge">Canlı</string>
+    <string name="market_detail_range_fmt">Gün içi: %1$s – %2$s</string>
+    <string name="market_detail_history_loading">5 günlük grafik yükleniyor...</string>
+    <string name="market_detail_history_unavailable">Grafik geçmişi alınamadı.</string>
+    <string name="market_detail_close">Kapat</string>
+    <string name="market_converter_title">Hızlı Çevirici</string>
+    <string name="market_converter_try">TRY (₺)</string>
+</resources>

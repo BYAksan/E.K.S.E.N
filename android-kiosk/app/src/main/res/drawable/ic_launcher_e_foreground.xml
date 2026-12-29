@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- E.K.S.E.N simgesi: dönen şeritler. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="0.08" android:scaleY="0.08" android:translateX="12.56" android:translateY="14.00">
+        <path android:fillColor="#171513" android:pathData="M321,150 h18 v700 h-18 z" />
+        <path android:fillColor="#171513" android:pathData="M330,245 C330,315 690,325 715,253 L715,325 C690,405 330,395 330,327 Z" />
+        <path android:fillColor="#171513" android:pathData="M330,420 C330,490 690,500 715,428 L715,500 C690,580 330,570 330,502 Z" />
+        <path android:fillColor="#D8432B" android:pathData="M330,595 C330,665 690,675 715,603 L715,675 C690,755 330,745 330,677 Z" />
+        <path android:fillColor="#171513" android:pathData="M330,245 h82 v432 h-82 z" />
+    </group>
+</vector>
