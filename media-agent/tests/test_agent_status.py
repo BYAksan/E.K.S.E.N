@@ -93,3 +93,19 @@ def test_plain_chat_uses_claudes_name_and_project_thread_uses_project(tmp_path):
     assert read() == ["Claude'un verdiği ad", "E.K.S.E.N", "repo"]
     handle("claude", "UserPromptSubmit", {"session_id": "d", "prompt": wake, "cwd": "/x/repo"}, tmp_path, 100)
     assert "E.K.S.E.N\nİkinci iş" in read() and "E.K.S.E.N\nilk istek" in read()
+
+
+def test_an_answer_that_asks_stays_waiting(tmp_path):
+    def answer(text):
+        claude(tmp_path, "UserPromptSubmit", 100)
+        claude(tmp_path, "PostToolUse", 101, tool_name="mcp__hearthbot__post_message", tool_input={"text": text})
+        claude(tmp_path, "Stop", 102, last_assistant_message="Gönderdim.")
+        return states(tmp_path, 103)[0][2]
+
+    assert answer('Dosya yolunu istiyorsan **"yap"** yaz; hazırlarım.') == "waiting"
+    assert answer("Hangisini istersin?") == "waiting"
+    assert answer("Kurdum, tablette. [bağlantı](https://x.test/a?b=1)") == "done"
+    claude(tmp_path, "UserPromptSubmit", 104)
+    (tmp_path / "claude-s1.json").unlink()
+    claude(tmp_path, "Stop", 105, last_assistant_message="Devam edeyim mi?")
+    assert states(tmp_path, 106)[0][2] == "waiting"

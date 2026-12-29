@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.13.1 (2026-12-29)
+- Claude cevabını bir soruyla bitirdiyse karesi gri yerine sarı kalır (cevap metninden tahmin edilir).
+
 ## 2.13.0 (2026-12-29)
 - Ajan karakterlerinin sol üstünde durum ışığı: yeşil çalışıyor, sarı seni bekliyor, kırmızı hata, gri bitti.
 - Kare başlığı: ajan bir projeye aitse proje adı, düz sohbetse Claude'un verdiği başlık. Aynı projeden iki kare varsa altlarına sohbet başlığı eklenir. Proje adı `~/.config/vision-agent/projects.json` ile değiştirilebilir.

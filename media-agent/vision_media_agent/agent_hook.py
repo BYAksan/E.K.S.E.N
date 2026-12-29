@@ -44,6 +44,13 @@ def make_title(prompt: str) -> str:
     return ""
 
 
+def asks_user(text: str) -> bool:
+    """Whether a finished answer leaves a question for the user. A guess from its wording."""
+    text = re.sub(r"```.*?```|`[^`]*`|https?://\S+", " ", text or "", flags=re.S)
+    # '?' anywhere, or the Turkish «"yap" yaz» (write "go" to continue) without one.
+    return "?" in text or bool(re.search(r'["”]\**\s+yaz(ın|man yeterli)?\b', text))
+
+
 def apply_event(record: dict, app: str, event: str, data: dict, now: float) -> dict | None:
     """Return the updated record, or ``None`` when the session should be forgotten."""
     tool = data.get("tool_name") or (data.get("toolCall") or {}).get("name") or ""
@@ -66,6 +73,7 @@ def apply_event(record: dict, app: str, event: str, data: dict, now: float) -> d
     if event in ("UserPromptSubmit", "PreInvocation"):
         state = "working"
         record.pop("card", None)
+        record.pop("asks", None)
         record.pop("tool_since", None)
     elif event == "PreToolUse":
         state = "waiting" if tool in _QUESTION_TOOLS else "working"
@@ -75,6 +83,8 @@ def apply_event(record: dict, app: str, event: str, data: dict, now: float) -> d
         record.pop("tool_since", None)
         if tool.endswith("__request_decision"):
             record["card"] = True
+        if tool.endswith("__post_message"):  # in a project thread this is the visible answer
+            record["asks"] = asks_user(str((data.get("tool_input") or {}).get("text") or ""))
         if tool.endswith("__rename_thread"):
             title = make_title(str((data.get("tool_input") or {}).get("title") or ""))
             if title:
@@ -94,7 +104,8 @@ def apply_event(record: dict, app: str, event: str, data: dict, now: float) -> d
             elif data.get("fullyIdle", True):
                 state = "done"
         else:
-            state = "waiting" if record.get("card") else "done"
+            asks = record["asks"] if "asks" in record else asks_user(str(data.get("last_assistant_message") or ""))
+            state = "waiting" if record.get("card") or asks else "done"
     elif event == "StopFailure":
         state = "error"
         record.pop("tool_since", None)
