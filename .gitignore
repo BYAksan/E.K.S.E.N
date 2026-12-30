@@ -50,7 +50,7 @@ Thumbs.db
 *.swp
 *~
 
-# Kişisel değerler (asıl yeri repo dışındaki ../ozel/.env)
+# Kişisel değerler (asıl yeri repo dışındaki ../../ozel/.env)
 ozel/
 
 # Logo dışa aktarımları diskte kalır, git'e girmez

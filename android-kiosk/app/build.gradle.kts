@@ -7,7 +7,7 @@ plugins {
 
 // Kişisel varsayılanlar repo dışındaki ozel/.env dosyasından okunur (örnek: .env.example); dosya yoksa örnek değerler kullanılır.
 val privateProps = Properties().apply {
-    val file = rootProject.file("../../ozel/.env")
+    val file = rootProject.file("../../../ozel/.env")
     if (file.isFile) file.reader(Charsets.UTF_8).use { load(it) }
 }
 fun privateValue(key: String, example: String): String = privateProps.getProperty(key, example).trim()

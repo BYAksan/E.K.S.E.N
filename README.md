@@ -157,7 +157,7 @@ Sonra tableti USB hata ayıklama açık halde bağlayıp:
 ./scripts/build-apk.sh debug --install
 ```
 
-Varsayılan adres ve konum vermek istersen `.env.example` dosyasını proje klasörünün dışındaki `../ozel/.env` konumuna kopyalayıp düzenle. Zorunlu değil.
+Varsayılan adres ve konum vermek istersen `.env.example` dosyasını proje klasörünün dışındaki `../../ozel/.env` konumuna kopyalayıp düzenle. Zorunlu değil.
 
 ### Bilgisayar bağlamak
 
