@@ -225,5 +225,6 @@
     <string name="set_work_hours_desc">Teams ve Outlook bildirimleri hafta içi bu saatler dışında E.K.S.E.N\'de gizlenir.</string>
     <string name="set_work_start">Başlangıç</string>
     <string name="set_work_end">Bitiş</string>
+    <string name="notif_dismiss">Listeden kaldır</string>
     <string name="notif_work_off_hours">Mesai dışında bildirimler gizli.</string>
 </resources>

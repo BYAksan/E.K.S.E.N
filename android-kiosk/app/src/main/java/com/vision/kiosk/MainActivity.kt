@@ -170,6 +170,7 @@ class MainActivity : AppCompatActivity() {
     private var connectedPcs: List<ConnectedPcInfo> = emptyList()
     private var workNotifications: List<WorkNotificationItem> = emptyList()
     private var lastWorkTime = true
+    private val dismissedWorkNotifIds = mutableSetOf<String>()
 
     private lateinit var aiController: AiTabController
     private lateinit var pcMediaController: PcMediaTabController
@@ -802,7 +803,7 @@ class MainActivity : AppCompatActivity() {
         WorkHours.isOpen(Calendar.getInstance(), prefs.workStartMinutes, prefs.workEndMinutes)
 
     private fun visibleWorkNotifications(): List<WorkNotificationItem> =
-        if (isWorkTime()) workNotifications else emptyList()
+        if (isWorkTime()) workNotifications.filterNot { it.id in dismissedWorkNotifIds } else emptyList()
 
     private fun updateInfoUnreadDot() {
         val show = hasUnreadWorkNotif && visibleWorkNotifications().isNotEmpty()
@@ -1476,6 +1477,8 @@ class MainActivity : AppCompatActivity() {
                 row.notifBody.text = item.body
             }
             row.root.setOnClickListener { onWorkNotificationClicked(item) }
+            row.notifDismiss.visibility = View.VISIBLE
+            row.notifDismiss.setOnClickListener { dismissWorkNotification(item) }
             n.notificationsList.addView(row.root)
         }
 
@@ -1511,6 +1514,17 @@ class MainActivity : AppCompatActivity() {
             }
             n.notificationsList.addView(row.root)
         }
+    }
+
+    private fun dismissWorkNotification(item: WorkNotificationItem) {
+        // PC bildirimi silinemez; yalnız bu ekrandan gizlenir.
+        if (item.deviceId == TabletWorkNotifications.DEVICE_ID) {
+            TabletWorkNotifications.dismiss(item.id)
+        } else {
+            dismissedWorkNotifIds.add(item.id)
+        }
+        updateInfoUnreadDot()
+        renderNotifications()
     }
 
     private fun onWorkNotificationClicked(item: WorkNotificationItem) {

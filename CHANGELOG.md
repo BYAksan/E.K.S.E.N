@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.16.0 (2026-12-30)
+- Teams/Mail satırlarına "✕" eklendi: bildirim listeden (tabletteki Android bildirimiyle birlikte) elle kaldırılır.
+
 ## 2.15.1 (2026-12-30)
 - Ajanlar sekmesi beklemeden açılıyor: tablete dönünce son liste hemen görünür, bilgisayar en geç birkaç saniyede yeniden bağlanıp tazeler.
 

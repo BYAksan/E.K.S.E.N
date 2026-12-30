@@ -42,6 +42,16 @@ object TabletWorkNotifications {
         return enabled.orEmpty().split(':').any { ComponentName.unflattenFromString(it) == own }
     }
 
+    /** Android bildirimini de siler; dinleyici bağlıyken atanır. */
+    internal var cancelOnDevice: ((String) -> Unit)? = null
+
+    /** Listeden elle kaldırır. */
+    fun dismiss(id: String) {
+        val key = entries.entries.firstOrNull { it.value.second.id == id }?.key ?: return
+        cancelOnDevice?.invoke(key)
+        remove(key)
+    }
+
     internal fun put(sbn: StatusBarNotification) {
         val notification = sbn.notification
         val app = appFor(sbn.packageName, notification.flags) ?: return
@@ -77,10 +87,14 @@ object TabletWorkNotifications {
 /** Android bildirim erişimi verilince çalışır; başka uygulamaların bildirimlerine bakmaz. */
 class WorkNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
+        TabletWorkNotifications.cancelOnDevice = ::cancelNotification
         activeNotifications?.forEach(TabletWorkNotifications::put)
     }
 
-    override fun onListenerDisconnected() = TabletWorkNotifications.clear()
+    override fun onListenerDisconnected() {
+        TabletWorkNotifications.cancelOnDevice = null
+        TabletWorkNotifications.clear()
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) = TabletWorkNotifications.put(sbn)
 
