@@ -632,7 +632,8 @@ class MediaReceiverServer(
                 body = String(body, 0, got, Charsets.UTF_8),
                 remoteIp = remoteIp,
                 tabletHost = socket.localAddress?.hostAddress ?: "127.0.0.1",
-                port = socket.localPort
+                port = socket.localPort,
+                userAgent = lines.firstOrNull { it.startsWith("user-agent:", ignoreCase = true) }.orEmpty()
             )
         val bytes = response.html.toByteArray(Charsets.UTF_8)
         val out = socket.getOutputStream()

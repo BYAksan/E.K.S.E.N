@@ -48,4 +48,18 @@ class MediaWebSetupTest {
         assertTrue(script.startsWith("#!/usr/bin/env bash"))
         assertTrue(script.contains("\"last_host\": \"192.168.1.60\""))
     }
+
+    @Test
+    fun windowsBrowserGetsDoubleClickFile() {
+        val res = setup.handle(
+            "POST", "/bagla", "pin=123456", "10.0.0.2", "192.168.1.60", 8765,
+            "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+        )
+        assertTrue(res.html.contains("download=\"tablete-baglan.cmd\""))
+        val script = setup.windowsScript(byteArrayOf(1, 2, 3), "web-1", "abc123", "192.168.1.60", 8765)
+        assertTrue(script.startsWith("@echo off\r\n"))
+        assertTrue(script.contains("\r\n#PY#\r\n"))
+        assertTrue(!script.contains("powershell", ignoreCase = true))
+        java.io.File("build/windows-sample.cmd").writeText(script)
+    }
 }
