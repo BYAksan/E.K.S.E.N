@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnPreDraw
 import com.vision.kiosk.media.MediaProtocol
 import com.vision.kiosk.R
 import com.vision.kiosk.data.VisionPrefs
@@ -75,6 +76,8 @@ class PcMediaTabController(
     private val extrasBar: View = root.findViewById(R.id.mediaExtrasBar)
     /** Sol ray görünürken true; ray gizlenince medya ekranındaki araçlar da gizlenir. */
     private var toolsVisible = true
+    /** Araçlar gizlenip açılırken sahne kayarak yerine gider; bu sırada anlık konumlama yapılmaz. */
+    private var stageMoving = false
     private val joinHint: TextView = root.findViewById(R.id.mediaJoinHint)
     private val presenceBadge: LinearLayout = root.findViewById(R.id.pcPresenceBadge)
     private val presenceDot: View = root.findViewById(R.id.pcPresenceDot)
@@ -179,6 +182,12 @@ class PcMediaTabController(
             pinValue.text = newPin
             renderPairingCard()
         }
+
+        val recenter = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (!stageMoving) mediaSubContainer.translationY = stageOffsetY()
+        }
+        mediaSubContainer.addOnLayoutChangeListener(recenter)
+        activeContainer.addOnLayoutChangeListener(recenter)
 
         applyVisualProfile(visualProfile)
         applyTheme()
@@ -601,7 +610,39 @@ class PcMediaTabController(
     fun setToolsVisible(visible: Boolean) {
         if (toolsVisible == visible) return
         toolsVisible = visible
+        if (!mediaSubContainer.isShown || !mediaSubContainer.isLaidOut) {
+            applyStage()
+            return
+        }
+        mediaSubContainer.animate().cancel()
+        stageMoving = false
+        val from = IntArray(2).also { mediaSubContainer.getLocationOnScreen(it) }
+        stageMoving = true
         applyStage()
+        // Ray ve düğmeler yerleşimi hemen değiştirir; sahne eski yerinden yenisine kaydırılır.
+        mediaSubContainer.doOnPreDraw { stage ->
+            val now = IntArray(2).also { stage.getLocationOnScreen(it) }
+            stage.translationX += (from[0] - now[0]).toFloat()
+            stage.translationY += (from[1] - now[1]).toFloat()
+            stage.animate()
+                .translationX(0f)
+                .translationY(stageOffsetY())
+                .setDuration(STAGE_MOVE_MS)
+                .withEndAction {
+                    stageMoving = false
+                    stage.translationY = stageOffsetY()
+                }
+                .start()
+        }
+    }
+
+    /** Araçlar gizliyken kapak ve yazıyı ekranın dikey ortasına getiren kaydırma miktarı. */
+    private fun stageOffsetY(): Float {
+        if (toolsVisible || snapshot.activeState == null) return 0f
+        val first = if (nightClock.visibility == View.VISIBLE) nightClock else activeContainer
+        val contentTop = mediaSubContainer.top + first.top
+        val contentBottom = mediaSubContainer.top + activeContainer.top + infoColumn.top + artistText.bottom
+        return (rootView.height - contentTop - contentBottom) / 2f
     }
 
     /**
@@ -868,6 +909,7 @@ class PcMediaTabController(
     companion object {
         private const val EDGE_SAMPLES = 24
         private const val PROGRESS_TICK_MS = 1_000L
+        private const val STAGE_MOVE_MS = 260L
         private const val SEEK_BAR_MAX = 1000
     }
 }

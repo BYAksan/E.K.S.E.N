@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.19.1 (2026-12-30)
+- Medya ekranında düğmeler ve barlar gizlenince kapak ve yazı ekranın ortasına yumuşakça kayar; görününce eski yerine döner.
+
 ## 2.19.0 (2026-12-30)
 - İş bilgisayarındaki Teams uygulamasında okunmamış sayısı sıfıra inince tabletteki Teams bildirimleri silinir (yalnız sayı okunur, ileti içeriği değil). Bilgisayar programının yeniden indirilmesi gerekir. Sayı Ayarlar > Bildirimler'de görünür.
 
