@@ -1,8 +1,11 @@
 package com.vision.kiosk.ui.controllers
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
@@ -10,6 +13,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.vision.kiosk.R
 import com.vision.kiosk.media.MediaHostRuntime
@@ -123,6 +127,7 @@ class AiAgentsPane(private val context: Context, root: View) {
             }
             contentDescription = listOf(agent.app, agent.title, context.getString(label(agent.state))).joinToString(", ")
         }
+        tile.setOnClickListener { open(agent) }
         val mascot = AgentMascotView(context, antigravity, agent.state, color)
         mascot.removeAtMs = agent.removeAtMs
         mascots.add(mascot)
@@ -140,6 +145,26 @@ class AiAgentsPane(private val context: Context, root: View) {
         return tile
     }
 
+    /** Adresi olan sohbet doğrudan açılır; yoksa ilgili uygulamanın kendisi. */
+    private fun open(agent: PcAgent) {
+        val antigravity = agent.app == "Antigravity"
+        val pkg = if (antigravity) ANTIGRAVITY_PACKAGE else CLAUDE_PACKAGE
+        val intents = listOfNotNull(
+            agent.url.takeIf { it.isNotEmpty() }?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)).setPackage(pkg) },
+            context.packageManager.getLaunchIntentForPackage(pkg),
+            agent.url.takeIf { it.isNotEmpty() }?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)) } // tarayıcı
+        )
+        for (intent in intents) {
+            try {
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (e: ActivityNotFoundException) {
+                // sıradaki yolu dene
+            }
+        }
+        Toast.makeText(context, R.string.ai_hub_app_missing, Toast.LENGTH_SHORT).show()
+    }
+
     private fun label(state: AgentState): Int = when (state) {
         AgentState.WAITING -> R.string.ai_agent_waiting
         AgentState.MAYBE_WAITING -> R.string.ai_agent_maybe_waiting
@@ -151,6 +176,8 @@ class AiAgentsPane(private val context: Context, root: View) {
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
     private companion object {
+        const val CLAUDE_PACKAGE = "com.anthropic.claude"
+        const val ANTIGRAVITY_PACKAGE = "com.google.android.apps.antigravity"
         const val REFRESH_MS = 10_000L
         const val COLUMNS = 5
         const val TILE_DP = 156

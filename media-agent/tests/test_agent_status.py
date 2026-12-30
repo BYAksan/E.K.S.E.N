@@ -109,3 +109,20 @@ def test_an_answer_that_asks_stays_waiting(tmp_path):
     (tmp_path / "claude-s1.json").unlink()
     claude(tmp_path, "Stop", 105, last_assistant_message="Devam edeyim mi?")
     assert states(tmp_path, 106)[0][2] == "waiting"
+
+
+def test_link_points_at_the_session_or_the_thread(tmp_path):
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    (sessions / "1.json").write_text(json.dumps({"sessionId": "a", "bridgeSessionId": "session_01Ab"}))
+    wake = '<project id="chan_X1"><thread ts="cmsg_Y2"><message trigger="true">iş</message></thread></project>'
+    for sid in ("a", "b"):
+        handle("claude", "UserPromptSubmit", {"session_id": sid, "prompt": wake}, tmp_path, 100)
+    reader = AgentStatusReader(tmp_path, sessions, tmp_path / "none.json")
+    urls = {i["id"]: i.get("url") for i in reader.read_items(101)}
+    assert urls == {
+        "claude-a": "https://claude.ai/code/session_01Ab",
+        "claude-b": "https://claude.ai/code/project/chan_X1?thread=cmsg_Y2",
+    }
+    (sessions / "1.json").unlink()
+    assert {i.get("url") for i in reader.read_items(102)} == set(urls.values())

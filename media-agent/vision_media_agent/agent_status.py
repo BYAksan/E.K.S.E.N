@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -41,6 +42,8 @@ class AgentStatusReader:
         self._projects = projects or Path.home() / ".config" / "vision-agent" / "projects.json"
         self._last: list[dict[str, Any]] = []
         self._sent_at = 0.0
+        # Remote Control session ids; kept here because a closed session leaves the list.
+        self._bridges: dict[str, str] = {}
 
     def reset(self) -> None:
         self._last = []
@@ -71,6 +74,9 @@ class AgentStatusReader:
                 "app": app,
                 "state": state,
             }
+            url = self._url(path.stem.removeprefix("claude-"), record) if app == "Claude" else ""
+            if url:
+                item["url"] = url
             chat = names.get(path.stem.removeprefix("claude-")) or str(record.get("title") or "")
             project_id = str(record.get("project_id") or "")
             folder = str(record.get("folder") or "")
@@ -98,6 +104,15 @@ class AgentStatusReader:
                 item["title"] = f"{item['title']}\n{_short(chat)}"[:80]
         return items
 
+    def _url(self, session: str, record: dict[str, Any]) -> str:
+        """The claude.ai page of this conversation, for the tablet's Claude app."""
+        if session in self._bridges:
+            return f"https://claude.ai/code/{self._bridges[session]}"
+        project, thread = str(record.get("project_id") or ""), str(record.get("thread_id") or "")
+        if project and thread:
+            return f"https://claude.ai/code/project/{project}?thread={thread}"
+        return ""
+
     def _chat_names(self) -> dict[str, str]:
         names = {}
         for path in self._sessions.glob("*.json"):
@@ -105,6 +120,9 @@ class AgentStatusReader:
             # "derived" names are made from the folder ("repo-71"), not a title Claude wrote.
             derived = entry.get("nameSource") == "derived"
             names[str(entry.get("sessionId"))] = "" if derived else str(entry.get("name") or "")
+            bridge = str(entry.get("bridgeSessionId") or "")
+            if re.fullmatch(r"session_[A-Za-z0-9]+", bridge):
+                self._bridges[str(entry.get("sessionId"))] = bridge
         return names
 
     def poll(self, now: float | None = None) -> dict[str, Any] | None:

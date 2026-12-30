@@ -37,6 +37,7 @@ def make_title(prompt: str) -> str:
     else:
         text = re.sub(r"<([A-Za-z][\w-]*)[^>]*>.*?</\1>", " ", text, flags=re.S)
     text = html.unescape(re.sub(r"<[^>]*>", " ", text))
+    text = re.sub(r"<!--.*?-->", " ", text, flags=re.S)  # an escaped comment is not a topic
     for line in text.splitlines():
         line = " ".join(line.replace("**", "").split()).lstrip("#>-* ")
         if line and not re.match(r"/[\w:-]+$|/[\w:-]+ ", line):  # slash commands are not a topic
@@ -63,6 +64,9 @@ def apply_event(record: dict, app: str, event: str, data: dict, now: float) -> d
     project = re.search(r'<project id="(chan_[A-Za-z0-9]+)"', str(data.get("prompt") or ""))
     if project:
         record["project_id"] = project.group(1)
+        thread = re.search(r'<thread ts="(cmsg_[A-Za-z0-9]+)"', str(data.get("prompt") or ""))
+        if thread:
+            record["thread_id"] = thread.group(1)
 
     if not record.get("title"):
         title = make_title(data.get("prompt") or data.get("lastUserInput") or data.get("session_title") or "")

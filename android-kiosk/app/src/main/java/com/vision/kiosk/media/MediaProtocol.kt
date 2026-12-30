@@ -279,7 +279,9 @@ object MediaProtocol {
                 app = item.optString("app").take(24),
                 title = item.optString("title").take(80),
                 state = state,
-                removeAtMs = if (left > 0) System.currentTimeMillis() + left * 1000 else null
+                removeAtMs = if (left > 0) System.currentTimeMillis() + left * 1000 else null,
+                // Yalnız Claude'un kendi adresi açılır; başka bir bağlantı kabul edilmez.
+                url = item.optString("url").takeIf { it.startsWith("https://claude.ai/code/") }?.take(200).orEmpty()
             )
         }
         return ParseResult.Ok(MediaMessage.AgentsMessage(items))
@@ -449,6 +451,7 @@ object MediaProtocol {
                     arr.put(
                         JSONObject().put("app", agent.app).put("title", agent.title)
                             .put("state", agent.state.name.lowercase(java.util.Locale.ROOT))
+                            .apply { if (agent.url.isNotEmpty()) put("url", agent.url) }
                             .apply { agent.removeAtMs?.let { put("left", (it - System.currentTimeMillis()) / 1000) } }
                     )
                 }

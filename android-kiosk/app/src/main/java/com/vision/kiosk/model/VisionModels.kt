@@ -199,7 +199,9 @@ data class PcAgent(
     val state: AgentState,
     val pcName: String = "",
     /** Tamamlanan karenin ekrandan kalkacağı an (tablet saati); diğer durumlarda null. */
-    val removeAtMs: Long? = null
+    val removeAtMs: Long? = null,
+    /** Sohbetin claude.ai adresi; yoksa kareye dokunmak yalnız uygulamayı açar. */
+    val url: String = ""
 )
 
 /** Bağlı PC'nin gönderdiği kaynak kullanımı. */
