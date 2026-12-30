@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.14.1 (2026-12-30)
+- Çalışan ajan kareleri artık yer değiştirmiyor; dokunurken yanlış sohbet açılmıyor.
+
 ## 2.14.0 (2026-12-30)
 - Ajan karesine dokununca tabletteki Claude uygulamasında o sohbet açılır. Antigravity karesi yalnız uygulamayı açar (tek sohbete giden bir bağlantısı yok).
 

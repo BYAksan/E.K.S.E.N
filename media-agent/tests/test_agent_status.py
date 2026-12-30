@@ -126,3 +126,10 @@ def test_link_points_at_the_session_or_the_thread(tmp_path):
     }
     (sessions / "1.json").unlink()
     assert {i.get("url") for i in reader.read_items(102)} == set(urls.values())
+
+
+def test_tiles_keep_their_place_while_agents_work(tmp_path):
+    for now, sid in ((100, "a"), (101, "b"), (102, "a"), (103, "b")):
+        handle("claude", "UserPromptSubmit", {"session_id": sid, "prompt": sid}, tmp_path, now)
+        if now > 100:
+            assert [i["id"] for i in AgentStatusReader(tmp_path).read_items(now)] == ["claude-a", "claude-b"]

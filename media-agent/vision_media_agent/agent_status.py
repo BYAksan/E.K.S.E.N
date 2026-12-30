@@ -95,7 +95,10 @@ class AgentStatusReader:
             if state == "done":
                 item["left"] = max(1, int(_KEEP_SEC["done"] - (now - updated)))  # tablet counts down
             found.append((_ORDER.get(state, 9), -updated, item))
-        items = [item for _, _, item in sorted(found, key=lambda entry: entry[:2])][:MAX_ITEMS]
+        # The newest are kept when there are too many, but tiles must not swap places while
+        # two agents keep working (a tap would open the wrong one): order by state, then id.
+        kept = sorted(found, key=lambda entry: entry[:2])[:MAX_ITEMS]
+        items = [item for _, _, item in sorted(kept, key=lambda entry: (entry[0], entry[2]["id"]))]
         # Two tiles of one project would look the same: add each one's chat name below.
         titles = [item["title"] for item in items]
         for item in items:
