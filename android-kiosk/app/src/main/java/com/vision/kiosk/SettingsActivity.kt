@@ -590,6 +590,11 @@ class SettingsActivity : AppCompatActivity() {
         addRow(getString(R.string.set_work_notif_hide), getString(R.string.set_work_notif_hide_desc), hide) {
             hide.toggle()
         }
+        addRow(
+            getString(R.string.set_work_teams_pc),
+            getString(R.string.set_work_teams_pc_desc),
+            value = value(TabletWorkNotifications.pcTeamsUnread?.toString() ?: getString(R.string.set_work_teams_pc_none))
+        )
         renderWorkHours()
     }
 

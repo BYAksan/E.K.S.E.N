@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.19.0 (2026-12-30)
+- İş bilgisayarındaki Teams uygulamasında okunmamış sayısı sıfıra inince tabletteki Teams bildirimleri silinir (yalnız sayı okunur, ileti içeriği değil). Bilgisayar programının yeniden indirilmesi gerekir. Sayı Ayarlar > Bildirimler'de görünür.
+
 ## 2.18.0 (2026-12-30)
 - Ayarlar > Bağlı bilgisayarlar: her bilgisayara İş, Homelab ya da İkisi seçilir (varsayılan İkisi). İş: Teams/Outlook bildirimleri ve toplantı durumu; Homelab: bilgisayar sağlığı ve ajanlar. Kapalı rolün verisi bilgisayardan gönderilmez. Daha önce kurulmuş ajan yeniden indirilene kadar göndermeyi sürdürür, tablet atar.
 

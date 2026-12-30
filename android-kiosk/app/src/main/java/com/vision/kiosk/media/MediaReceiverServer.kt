@@ -1,5 +1,6 @@
 package com.vision.kiosk.media
 
+import com.vision.kiosk.util.TabletWorkNotifications
 import com.vision.kiosk.model.ConnectedPcInfo
 import com.vision.kiosk.model.MediaCommand
 import com.vision.kiosk.model.MediaDisplaySnapshot
@@ -901,6 +902,19 @@ class MediaReceiverServer(
                                             onPresenceChanged(currentAuth.deviceId, msg.presence)
                                             onConnectedPcsChanged(pcs!!)
                                         }
+                                    }
+
+                                    is MediaProtocol.MediaMessage.TeamsUnreadMessage -> {
+                                        if (currentAuth == null) {
+                                            sendAndCloseDirect(
+                                                socket,
+                                                null,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                            )
+                                            break
+                                        }
+                                        if (!pairingManager.roleOf(currentAuth.deviceId).work) continue
+                                        TabletWorkNotifications.onPcTeamsUnread(msg.count, msg.read)
                                     }
 
                                     is MediaProtocol.MediaMessage.WorkNotificationsMessage -> {

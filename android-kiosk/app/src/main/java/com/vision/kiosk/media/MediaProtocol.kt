@@ -72,6 +72,9 @@ object MediaProtocol {
 
         data class DeckExecMessage(val buttonId: String) : MediaMessage()
 
+        /** PC'deki Teams'in okunmamış sayısı; [read] sayı sıfıra indiğinde doğrudur. */
+        data class TeamsUnreadMessage(val count: Int, val read: Boolean) : MediaMessage()
+
         data class WorkNotificationsMessage(
             val items: List<WorkNotificationItem>
         ) : MediaMessage()
@@ -139,6 +142,9 @@ object MediaProtocol {
                 "agents" -> parseAgents(obj)
                 "deck_exec" -> parseDeckExec(obj)
                 "work_notifications" -> parseWorkNotifications(obj)
+                "teams_unread" -> ParseResult.Ok(
+                    MediaMessage.TeamsUnreadMessage(obj.optInt("count"), obj.optBoolean("read"))
+                )
                 "ping" -> ParseResult.Ok(MediaMessage.Ping)
                 "pong" -> ParseResult.Ok(MediaMessage.Pong)
                 "error" -> parseError(obj)
@@ -469,6 +475,9 @@ object MediaProtocol {
             is MediaMessage.DeckExecMessage -> {
                 obj.put("type", "deck_exec")
                     .put("button_id", message.buttonId)
+            }
+            is MediaMessage.TeamsUnreadMessage -> {
+                obj.put("type", "teams_unread").put("count", message.count).put("read", message.read)
             }
             is MediaMessage.Ignored -> Unit
             is MediaMessage.WorkNotificationsMessage -> {

@@ -225,6 +225,9 @@
     <string name="set_work_hours_desc">Teams ve Outlook bildirimleri hafta içi bu saatler dışında E.K.S.E.N\'de gizlenir.</string>
     <string name="set_work_start">Başlangıç</string>
     <string name="set_work_end">Bitiş</string>
+    <string name="set_work_teams_pc">İş bilgisayarında okunmamış</string>
+    <string name="set_work_teams_pc_desc">Teams sayısı sıfıra inince tabletteki Teams bildirimleri silinir.</string>
+    <string name="set_work_teams_pc_none">Veri yok</string>
     <string name="notif_dismiss">Listeden kaldır</string>
     <string name="notif_work_off_hours">Mesai dışında bildirimler gizli.</string>
 </resources>

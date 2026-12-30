@@ -19,6 +19,7 @@ from .discovery import DiscoveryError, resolve_tablet_endpoint
 from .host_stats import HostStatsReader
 from .presence import PresenceReader
 from .agent_status import AgentStatusReader
+from .teams_unread import TeamsUnreadReader
 from .work_notifications import WorkNotificationReader
 
 logger = logging.getLogger(__name__)
@@ -428,7 +429,13 @@ async def run_session(
                 await asyncio.Event().wait()  # disabled until the next connection
             first_poll = True
             interval = max(0.1, notification_poll_interval)
+            teams = TeamsUnreadReader()
             while True:
+                unread = await asyncio.to_thread(teams.poll_if_changed)
+                if unread is not None:
+                    if unread["read"]:
+                        await asyncio.to_thread(active_notifier.hide_app, "Teams")
+                    await send_json(unread)
                 payload = await asyncio.to_thread(active_notifier.poll_if_changed, first_poll)
                 first_poll = False
                 if payload is not None:

@@ -347,6 +347,11 @@ class WorkNotificationReader:
         self._last_signature: tuple[tuple[str, str, str, str, str, str], ...] | None = None
         self._last_stat: tuple[tuple[int, int], tuple[int, int] | None] | None = None
         self._last_items: list[WorkNotification] = []
+        self._hidden_ids: set[str] = set()
+
+    def hide_app(self, app: str) -> None:
+        """Stop reporting the notifications of ``app`` that exist now (they were read)."""
+        self._hidden_ids.update(item.id for item in self.read_items() if item.app == app)
 
     def read_items(self) -> list[WorkNotification]:
         """Return current Teams/Mail notifications (empty list on Linux; cached on transient WAL error)."""
@@ -381,7 +386,7 @@ class WorkNotificationReader:
 
     def poll_if_changed(self, force: bool = False) -> dict[str, Any] | None:
         """Return a ``work_notifications`` payload only when changed (or ``force=True``)."""
-        items = self.read_items()
+        items = [item for item in self.read_items() if item.id not in self._hidden_ids]
         signature = tuple(
             (item.id, item.app, item.title, item.body, item.timestamp, item.focus_button_id)
             for item in items

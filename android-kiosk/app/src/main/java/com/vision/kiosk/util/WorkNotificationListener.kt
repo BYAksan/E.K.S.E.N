@@ -3,6 +3,8 @@ package com.vision.kiosk.util
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -50,6 +52,20 @@ object TabletWorkNotifications {
         val key = entries.entries.firstOrNull { it.value.second.id == id }?.key ?: return
         cancelOnDevice?.invoke(key)
         remove(key)
+    }
+
+    /** İş bilgisayarından gelen son okunmamış sayısı; hiç gelmediyse null. */
+    @Volatile
+    var pcTeamsUnread: Int? = null
+        private set
+
+    /** Sayı sıfıra inince tabletteki Teams bildirimleri okunmuş sayılıp silinir. */
+    fun onPcTeamsUnread(count: Int, read: Boolean) {
+        pcTeamsUnread = count
+        if (!read) return
+        Handler(Looper.getMainLooper()).post {
+            entries.values.map { it.second }.filter { it.app == "Teams" }.forEach { dismiss(it.id) }
+        }
     }
 
     internal fun put(sbn: StatusBarNotification) {
