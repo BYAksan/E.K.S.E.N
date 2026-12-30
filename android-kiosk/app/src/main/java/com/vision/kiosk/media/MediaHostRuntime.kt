@@ -11,6 +11,7 @@ import com.vision.kiosk.model.MonitoredPc
 import com.vision.kiosk.model.PcAgent
 import com.vision.kiosk.model.PcHostStats
 import com.vision.kiosk.model.PcPresence
+import com.vision.kiosk.model.PcRole
 import com.vision.kiosk.model.WorkNotificationItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,9 +105,28 @@ object MediaHostRuntime {
         val now = System.currentTimeMillis()
         return devices.map { device ->
             val last = hostStats[device.deviceId]?.takeIf { now - it.second <= HOST_STATS_FRESH_MS }
-            MonitoredPc(device.deviceId, device.deviceName, last?.first)
+            MonitoredPc(device.deviceId, device.deviceName, last?.first, device.role.homelab)
         }.sortedBy { it.name.lowercase() }
     }
+
+    /**
+     * Rolü kaydeder ve bağlantıyı yeniden kurdurur: bağlantı kapanınca o bilgisayarın bildirimleri
+     * ve toplantı durumu silinir, ajan birkaç saniyede yeni rolle geri gelir.
+     */
+    fun setPcRole(prefs: VisionPrefs, deviceId: String, role: PcRole) {
+        (synchronized(lock) { pairingManager } ?: MediaPairingManager(prefs)).setRole(deviceId, role)
+        if (!role.homelab) {
+            hostStats.remove(deviceId)
+            agents.remove(deviceId)
+            for (l in listeners) {
+                l.onHostStatsChanged()
+                l.onAgentsChanged()
+            }
+        }
+        synchronized(lock) { server }?.dropDevice(deviceId)
+    }
+
+    fun supportsRoles(deviceId: String): Boolean? = synchronized(lock) { server }?.supportsRoles(deviceId)
 
     fun removePc(deviceId: String) {
         synchronized(lock) { pairingManager }?.removeDevice(deviceId)

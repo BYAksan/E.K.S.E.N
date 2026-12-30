@@ -45,6 +45,8 @@ import com.vision.kiosk.data.SymbolSearch
 import com.vision.kiosk.data.VisionPrefs
 import com.vision.kiosk.databinding.ActivitySettingsBinding
 import com.vision.kiosk.media.MediaHostRuntime
+import com.vision.kiosk.model.ConnectedPcInfo
+import com.vision.kiosk.model.PcRole
 import com.vision.kiosk.media.MediaPairingManager
 import com.vision.kiosk.model.AiProfile
 import com.vision.kiosk.model.ScreenMode
@@ -138,7 +140,11 @@ class SettingsActivity : AppCompatActivity() {
     private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val testApi = HomelabApiClient()
     private val aiTestClient = OpenAiChatClient()
-    private val mediaListener = object : MediaHostRuntime.Listener {}
+    private val mediaListener = object : MediaHostRuntime.Listener {
+        override fun onConnectedPcsChanged(pcs: List<ConnectedPcInfo>) {
+            if (section == Section.PCS) render()
+        }
+    }
 
     private val legacyThemes = listOf(
         VisionTheme.OBSIDIAN, VisionTheme.WARM_STUDIO,
@@ -1310,8 +1316,25 @@ class SettingsActivity : AppCompatActivity() {
             addRow(getString(R.string.set_no_pcs))
             return
         }
+        addHeading(getString(R.string.set_pc_role_work_desc))
+        addHeading(getString(R.string.set_pc_role_homelab_desc))
+        val roles = listOf(
+            PcRole.WORK to getString(R.string.set_pc_role_work),
+            PcRole.HOMELAB to getString(R.string.set_pc_role_homelab),
+            PcRole.BOTH to getString(R.string.set_pc_role_both)
+        )
         for (device in devices) {
-            addRow(device.deviceName)
+            val status = when (MediaHostRuntime.supportsRoles(device.deviceId)) {
+                null -> R.string.set_pc_offline
+                // Eski ajan kapalı rolün verisini yine gönderir; İkisi seçiliyken bunun önemi yok.
+                false -> if (device.role == PcRole.BOTH) R.string.set_pc_online else R.string.set_pc_old_agent
+                true -> R.string.set_pc_online
+            }
+            addRow(
+                device.deviceName,
+                getString(status),
+                choices(roles, device.role) { MediaHostRuntime.setPcRole(prefs, device.deviceId, it) }
+            )
         }
         addAction(getString(R.string.set_pc_reset), R.attr.visionDanger) {
             confirm(

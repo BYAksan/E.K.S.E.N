@@ -8,6 +8,7 @@ import com.vision.kiosk.model.AgentState
 import com.vision.kiosk.model.PcAgent
 import com.vision.kiosk.model.PcHostStats
 import com.vision.kiosk.model.PcPresence
+import com.vision.kiosk.model.PcRole
 import com.vision.kiosk.model.WorkNotificationItem
 import org.json.JSONArray
 import org.json.JSONException
@@ -46,7 +47,9 @@ object MediaProtocol {
         data class AuthRequest(
             val deviceId: String,
             val deviceName: String,
-            val token: String
+            val token: String,
+            /** Ajan "roles" iletisini anlıyor: kapalı rolün verisini hiç göndermiyor. */
+            val supportsRoles: Boolean = false
         ) : MediaMessage()
 
         data class StateUpdate(val state: MediaState) : MediaMessage()
@@ -171,7 +174,7 @@ object MediaProtocol {
         if (deviceId.isEmpty() || token.isEmpty()) {
             return ParseResult.Error(ERR_BAD_REQUEST, "auth requires device_id and token")
         }
-        return ParseResult.Ok(MediaMessage.AuthRequest(deviceId, deviceName, token))
+        return ParseResult.Ok(MediaMessage.AuthRequest(deviceId, deviceName, token, obj.optBoolean("roles", false)))
     }
 
     private fun parseState(obj: JSONObject): ParseResult {
@@ -512,6 +515,9 @@ object MediaProtocol {
         serializeLine(MediaMessage.SelectSourceMessage(source))
 
     fun encodeDeckExec(buttonId: String): String = serializeLine(MediaMessage.DeckExecMessage(buttonId))
+
+    fun encodeRoles(role: PcRole): String =
+        JSONObject().put("type", "roles").put("work", role.work).put("homelab", role.homelab).toString() + "\n"
 
     fun encodeError(reason: String): String = serializeLine(MediaMessage.ErrorMessage(reason))
 

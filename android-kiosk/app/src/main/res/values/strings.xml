@@ -135,6 +135,7 @@
     <string name="media_join_hint_fmt">Başka PC: tarayıcıda %1$s · PIN %2$s</string>
     <string name="metric_battery">Pil</string>
     <string name="monitor_server">Homelab</string>
+    <string name="monitor_work_pc">iş bilgisayarı · sağlık bilgisi alınmıyor</string>
     <string name="monitor_no_data">veri gelmiyor</string>
     <string name="monitor_empty">Henüz bilgisayar eklenmedi.</string>
     <string name="monitor_use_media">Medya</string>

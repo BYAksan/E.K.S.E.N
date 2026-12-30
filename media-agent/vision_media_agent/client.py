@@ -36,6 +36,7 @@ EXTENDED_VOLUME_ACTIONS = frozenset({"volume_up", "volume_down", "volume_mute"})
 _PIN_RE = re.compile(r"^\d{6}$")
 
 HOST_STATS_INTERVAL_SEC = 5.0
+ROLES_WAIT_SEC = 5.0
 
 class ProtocolError(RuntimeError):
     """Raised on malformed or oversized NDJSON protocol frames."""
@@ -318,7 +319,20 @@ async def run_session(
             "device_id": config.device_id,
             "device_name": config.device_name,
             "token": config.token,
+            "roles": True,
         })
+
+        # The tablet says what this PC is for right after auth; a disabled role is never sent.
+        # A tablet that predates roles stays silent, so everything is sent as before.
+        roles = {"work": True, "homelab": True}
+        roles_known = asyncio.Event()
+
+        async def wait_for_role(name: str) -> bool:
+            try:
+                await asyncio.wait_for(roles_known.wait(), timeout=ROLES_WAIT_SEC)
+            except asyncio.TimeoutError:
+                pass
+            return roles[name]
 
         async def reader_loop() -> None:
             while True:
@@ -334,6 +348,10 @@ async def run_session(
                     await send_json({"type": "pong"})
                 elif msg_type == "pong":
                     continue
+                elif msg_type == "roles":
+                    for name in roles:
+                        roles[name] = msg.get(name) is not False
+                    roles_known.set()
                 elif msg_type == "cmd":
                     action = msg.get("action")
                     action_str = action if isinstance(action, str) else ""
@@ -406,6 +424,8 @@ async def run_session(
                     pass
 
         async def notifications_loop() -> None:
+            if not await wait_for_role("work"):
+                await asyncio.Event().wait()  # disabled until the next connection
             first_poll = True
             interval = max(0.1, notification_poll_interval)
             while True:
@@ -416,6 +436,8 @@ async def run_session(
                 await asyncio.sleep(interval)
 
         async def presence_loop() -> None:
+            if not await wait_for_role("work"):
+                await asyncio.Event().wait()  # disabled until the next connection
             first_poll = True
             interval = max(0.2, presence_poll_interval)
             while True:
@@ -426,6 +448,8 @@ async def run_session(
                 await asyncio.sleep(interval)
 
         async def host_stats_loop() -> None:
+            if not await wait_for_role("homelab"):
+                await asyncio.Event().wait()  # disabled until the next connection
             reader = HostStatsReader()
             while True:
                 payload = await asyncio.to_thread(reader.poll)
@@ -434,6 +458,8 @@ async def run_session(
                 await asyncio.sleep(HOST_STATS_INTERVAL_SEC)
 
         async def agents_loop() -> None:
+            if not await wait_for_role("homelab"):
+                await asyncio.Event().wait()  # disabled until the next connection
             reader = AgentStatusReader()
             while True:
                 payload = await asyncio.to_thread(reader.poll)

@@ -323,14 +323,24 @@ data class PairedMediaDevice(
     val deviceId: String,
     val deviceName: String,
     val tokenHash: String,
-    val pairedAtMs: Long = 0L
+    val pairedAtMs: Long = 0L,
+    val role: PcRole = PcRole.BOTH
 )
+
+/**
+ * Bilgisayarın tablette ne için kullanıldığı. [work]: Teams/Outlook bildirimleri ve toplantı
+ * durumu. [homelab]: bilgisayar sağlığı ve ajanlar. Medya her rolde kullanılabilir.
+ */
+enum class PcRole(val work: Boolean, val homelab: Boolean) {
+    WORK(true, false), HOMELAB(false, true), BOTH(true, true)
+}
 
 /** Monitör ekranındaki bir bilgisayar; [stats] null ise şu an veri gelmiyor. */
 data class MonitoredPc(
     val deviceId: String,
     val name: String,
-    val stats: PcHostStats?
+    val stats: PcHostStats?,
+    val homelab: Boolean = true
 )
 
 /** M1 -> M2 UI anlık görünüm verisi. */

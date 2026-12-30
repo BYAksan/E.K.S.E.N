@@ -73,13 +73,15 @@ def test_session_v2_1_emits_presence_progress_and_handles_seek(tmp_path: Path) -
                         break
                     msg = json.loads(raw.decode("utf-8"))
                     received.append(msg)
+                    # Join a meeting only once the idle presence has been reported.
+                    if msg.get("type") == "presence":
+                        presence_holder[0] = PresenceState(in_meeting=True, mic_active=True, app="Teams")
 
                     if not sent_seek and msg.get("type") == "state":
                         sent_seek = True
                         writer.write(b'{"type":"cmd","action":"seek","position_ms":90000}\n')
                         writer.write(b'{"type":"cmd","action":"seek","position_ms":-500}\n')
                         await writer.drain()
-                        presence_holder[0] = PresenceState(in_meeting=True, mic_active=True, app="Teams")
                     else:
                         presences = [f for f in received if f.get("type") == "presence"]
                         if len(presences) >= 2:

@@ -1,5 +1,6 @@
 package com.vision.kiosk.media
 
+import com.vision.kiosk.model.PcRole
 import com.vision.kiosk.model.PairResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -205,5 +206,26 @@ class MediaPairingManagerTest {
         pair("web-2")
         assertEquals(listOf("web-1"), manager.rememberName("web-2", "laptop"))
         assertEquals(listOf("web-2"), manager.pairedDevices().map { it.deviceId })
+    }
+
+    @Test
+    fun roleDefaultsToBothAndSurvivesRePairing() {
+        var stored = "[]"
+        val storage = object : PairedDeviceStorage {
+            override fun readJson() = stored
+            override fun writeJson(json: String) { stored = json }
+        }
+        var now = 1_000L
+        val manager = MediaPairingManager(storage, { now })
+        manager.completePairing(manager.generatePin(), "a", "Is-PC")
+        org.junit.Assert.assertEquals(PcRole.BOTH, manager.roleOf("a"))
+        manager.setRole("a", PcRole.WORK)
+
+        now += 1_000L
+        manager.completePairing(manager.generatePin(), "b", "PC")
+        manager.rememberName("b", "Is-PC")
+
+        org.junit.Assert.assertEquals(listOf("b"), manager.pairedDevices().map { it.deviceId })
+        org.junit.Assert.assertEquals(PcRole.WORK, manager.roleOf("b"))
     }
 }

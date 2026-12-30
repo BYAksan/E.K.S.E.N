@@ -87,7 +87,8 @@ class MediaReceiverServer(
         val sessionId: Long,
         val deviceId: String,
         val deviceName: String,
-        val socket: Socket
+        val socket: Socket,
+        val supportsRoles: Boolean
     ) {
         val writeLock = Any()
         val outbound = Channel<String>(capacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -767,8 +768,13 @@ class MediaReceiverServer(
                                             sessionId = sessionId,
                                             deviceId = device.deviceId,
                                             deviceName = effectiveName,
-                                            socket = socket
+                                            socket = socket,
+                                            supportsRoles = msg.supportsRoles
                                         )
+                                        // Ajan bunu beklemeden iş ya da homelab verisi göndermez.
+                                        if (msg.supportsRoles) {
+                                            newSession.enqueue(MediaProtocol.encodeRoles(pairingManager.roleOf(device.deviceId)))
+                                        }
 
                                         var evictedSession: ClientSession? = null
                                         var snap: MediaDisplaySnapshot? = null
@@ -852,7 +858,9 @@ class MediaReceiverServer(
                                         val isCurrent = synchronized(sessionsLock) {
                                             running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId
                                         }
-                                        if (isCurrent) onHostStats(currentAuth.deviceId, msg.stats)
+                                        if (isCurrent && pairingManager.roleOf(currentAuth.deviceId).homelab) {
+                                            onHostStats(currentAuth.deviceId, msg.stats)
+                                        }
                                     }
 
                                     is MediaProtocol.MediaMessage.AgentsMessage -> {
@@ -867,7 +875,9 @@ class MediaReceiverServer(
                                         val isCurrent = synchronized(sessionsLock) {
                                             running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId
                                         }
-                                        if (isCurrent) onAgents(currentAuth.deviceId, msg.items)
+                                        if (isCurrent && pairingManager.roleOf(currentAuth.deviceId).homelab) {
+                                            onAgents(currentAuth.deviceId, msg.items)
+                                        }
                                     }
 
                                     is MediaProtocol.MediaMessage.PresenceMessage -> {
@@ -879,6 +889,7 @@ class MediaReceiverServer(
                                             )
                                             break
                                         }
+                                        if (!pairingManager.roleOf(currentAuth.deviceId).work) continue
                                         var pcs: List<ConnectedPcInfo>? = null
                                         synchronized(sessionsLock) {
                                             if (running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId) {
@@ -901,6 +912,7 @@ class MediaReceiverServer(
                                             )
                                             break
                                         }
+                                        if (!pairingManager.roleOf(currentAuth.deviceId).work) continue
                                         var notifs: List<WorkNotificationItem>? = null
                                         var pcs: List<ConnectedPcInfo>? = null
                                         synchronized(sessionsLock) {
@@ -1005,6 +1017,10 @@ class MediaReceiverServer(
             }
         }
     }
+
+    /** Bağlı ajan rol değişikliğini anlıyor mu; bağlı değilse null. */
+    fun supportsRoles(deviceId: String): Boolean? =
+        synchronized(sessionsLock) { activeSessions[deviceId] }?.supportsRoles
 
     /** Listeden çıkarılan PC'nin açık bağlantılarını kapatır. */
     fun dropDevice(deviceId: String) {

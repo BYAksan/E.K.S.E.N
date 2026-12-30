@@ -3,6 +3,7 @@ package com.vision.kiosk.media
 import com.vision.kiosk.data.VisionPrefs
 import com.vision.kiosk.model.PairResult
 import com.vision.kiosk.model.PairedMediaDevice
+import com.vision.kiosk.model.PcRole
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -95,7 +96,9 @@ class MediaPairingManager(
         val tokenHash = sha256Hex(token)
 
         val cleanName = deviceName.trim().ifEmpty { cleanId }
+        val previous = readDevicesLocked().firstOrNull { it.deviceId == cleanId }
         val device = PairedMediaDevice(
+            role = previous?.role ?: PcRole.BOTH,
             deviceId = cleanId,
             deviceName = cleanName,
             tokenHash = tokenHash,
@@ -179,14 +182,28 @@ class MediaPairingManager(
         // Yalnızca daha eski eşleşmeler silinir; aktif kayıt asla düşmez.
         val stale = devices.filter {
             it.deviceId != deviceId && it.deviceName == clean && it.pairedAtMs <= self.pairedAtMs
-        }.map { it.deviceId }
-        if (stale.isNotEmpty() || self.deviceName != clean) {
+        }
+        // Aynı bilgisayar yeniden eşleşirse seçilen rol korunur.
+        val role = if (self.role != PcRole.BOTH) self.role
+        else stale.maxByOrNull { it.pairedAtMs }?.role ?: self.role
+        val staleIds = stale.map { it.deviceId }
+        if (staleIds.isNotEmpty() || self.deviceName != clean) {
             writeDevicesLocked(
-                devices.filterNot { it.deviceId in stale }
-                    .map { if (it.deviceId == deviceId) it.copy(deviceName = clean) else it }
+                devices.filterNot { it.deviceId in staleIds }
+                    .map { if (it.deviceId == deviceId) it.copy(deviceName = clean, role = role) else it }
             )
         }
-        stale
+        staleIds
+    }
+
+    fun roleOf(deviceId: String): PcRole = synchronized(lock) {
+        readDevicesLocked().firstOrNull { it.deviceId == deviceId }?.role ?: PcRole.BOTH
+    }
+
+    fun setRole(deviceId: String, role: PcRole) {
+        synchronized(lock) {
+            writeDevicesLocked(readDevicesLocked().map { if (it.deviceId == deviceId) it.copy(role = role) else it })
+        }
     }
 
     fun removeDevice(deviceId: String) {
@@ -219,7 +236,8 @@ class MediaPairingManager(
                             deviceId = id,
                             deviceName = name.ifBlank { id },
                             tokenHash = hash,
-                            pairedAtMs = pairedAt
+                            pairedAtMs = pairedAt,
+                            role = PcRole.entries.firstOrNull { it.name == obj.optString("role") } ?: PcRole.BOTH
                         )
                     )
                 }
@@ -239,6 +257,7 @@ class MediaPairingManager(
                     .put("deviceName", d.deviceName)
                     .put("tokenHash", d.tokenHash)
                     .put("pairedAtMs", d.pairedAtMs)
+                    .put("role", d.role.name)
             )
         }
         storage.writeJson(arr.toString())

@@ -288,6 +288,7 @@ def test_session_auth_delta_artwork_commands_keepalive_and_reconnect(tmp_path: P
                 "device_id": "dev-1",
                 "device_name": "Desk-PC",
                 "token": "b" * 64,
+                "roles": True,
             }
             states = [f for f in first_frames if f.get("type") == "state"]
             assert len(states) >= 4

@@ -117,6 +117,7 @@ class MonitorController(
         val s = pc.stats
         row.monitorName.text = pc.name
         row.monitorStatus.text = when {
+            !pc.homelab -> context.getString(R.string.monitor_work_pc)
             s == null -> context.getString(R.string.monitor_no_data)
             else -> {
                 val hours = s.uptimeHours.toInt()
@@ -135,7 +136,7 @@ class MonitorController(
         if (battery != null && battery <= 15 && !s.charging) {
             row.monitorExtra.metricValue.setTextColor(color(R.attr.visionDanger))
         }
-        row.root.alpha = if (s == null) 0.5f else 1f
+        row.root.alpha = if (s == null && pc.homelab) 0.5f else 1f
         row.monitorRow.setOnClickListener(null)
         row.monitorRow.setOnLongClickListener {
             onRemoveRequest(pc)
