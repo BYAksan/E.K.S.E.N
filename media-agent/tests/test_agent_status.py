@@ -133,3 +133,9 @@ def test_tiles_keep_their_place_while_agents_work(tmp_path):
         handle("claude", "UserPromptSubmit", {"session_id": sid, "prompt": sid}, tmp_path, now)
         if now > 100:
             assert [i["id"] for i in AgentStatusReader(tmp_path).read_items(now)] == ["claude-a", "claude-b"]
+
+
+def test_a_new_connection_gets_the_list_even_when_empty(tmp_path):
+    reader = AgentStatusReader(tmp_path)
+    assert reader.poll(100) == {"type": "agents", "items": []}
+    assert reader.poll(101) is None

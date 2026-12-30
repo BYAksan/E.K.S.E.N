@@ -71,6 +71,16 @@ object MediaHostRuntime {
     /** Ajan boş olmayan listeyi 10 sn'de bir yineler; susan bilgisayarın satırları düşer. */
     private const val AGENTS_FRESH_MS = 30_000L
 
+    /**
+     * Sunucu yeni açıldıysa bilgisayar yeniden bağlanana kadar son liste gösterilir; Ajanlar
+     * sekmesi boş açılmasın. Bağlanınca gelen ilk liste (boş da olsa) bunun yerine geçer.
+     */
+    private const val AGENTS_RECONNECT_MS = 8_000L
+    private const val AGENTS_REMEMBER_MS = 10 * 60_000L
+
+    @Volatile
+    private var serverStartedAt = 0L
+
     private val agents = ConcurrentHashMap<String, Pair<List<PcAgent>, Long>>()
 
     /** Tüm bilgisayarların etkin ajanları; beklenenler önde. Birden çok PC varsa adı da yazılır. */
@@ -78,7 +88,9 @@ object MediaHostRuntime {
         val devices = synchronized(lock) { pairingManager }?.pairedDevices().orEmpty()
         val now = System.currentTimeMillis()
         return devices.flatMap { device ->
-            val last = agents[device.deviceId]?.takeIf { now - it.second <= AGENTS_FRESH_MS }
+            val reconnecting = now - serverStartedAt <= AGENTS_RECONNECT_MS
+            val maxAge = if (reconnecting) AGENTS_REMEMBER_MS else AGENTS_FRESH_MS
+            val last = agents[device.deviceId]?.takeIf { now - it.second <= maxAge }
             val name = if (devices.size > 1) device.deviceName else ""
             last?.first.orEmpty()
                 .filter { (it.removeAtMs ?: Long.MAX_VALUE) > now }
@@ -262,6 +274,7 @@ object MediaHostRuntime {
         nsd: MediaNsdAdvertiser,
         port: Int
     ) {
+        serverStartedAt = System.currentTimeMillis()
         server?.stop()
         nsd.stop()
         serverError = null

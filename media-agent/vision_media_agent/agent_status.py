@@ -40,13 +40,13 @@ class AgentStatusReader:
         self._sessions = sessions or Path.home() / ".claude" / "sessions"
         # Optional, user-written: {"<folder or project id>": "<project name to show>"}.
         self._projects = projects or Path.home() / ".config" / "vision-agent" / "projects.json"
-        self._last: list[dict[str, Any]] = []
+        self._last: list[dict[str, Any]] | None = None  # None: nothing sent yet
         self._sent_at = 0.0
         # Remote Control session ids; kept here because a closed session leaves the list.
         self._bridges: dict[str, str] = {}
 
     def reset(self) -> None:
-        self._last = []
+        self._last = None
         self._sent_at = 0.0
 
     def read_items(self, now: float | None = None) -> list[dict[str, Any]]:
@@ -132,7 +132,10 @@ class AgentStatusReader:
         """A frame when the list changes, repeated while non-empty so the tablet can expire it."""
         now = time.time() if now is None else now
         items = self.read_items(now)
-        unchanged = [{**i, "left": 0} for i in items] == [{**i, "left": 0} for i in self._last]
+        # The first frame is always sent, even when empty: it replaces what the tablet remembered.
+        unchanged = self._last is not None and [{**i, "left": 0} for i in items] == [
+            {**i, "left": 0} for i in self._last
+        ]
         if unchanged and (not items or now - self._sent_at < RESEND_SEC):
             return None
         self._last, self._sent_at = items, now

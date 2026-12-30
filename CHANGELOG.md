@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.15.1 (2026-12-30)
+- Ajanlar sekmesi beklemeden açılıyor: tablete dönünce son liste hemen görünür, bilgisayar en geç birkaç saniyede yeniden bağlanıp tazeler.
+
 ## 2.15.0 (2026-12-30)
 - Teams ve Outlook bildirimleri yalnız hafta içi mesai saatlerinde (varsayılan 09.00–18.00) gösterilir; saatler Ayarlar > Bildirimler'de. Uygulamalar arka planda çalışmaya devam eder.
 - 2.12.0'daki cihaz sahibi yoluyla kapatma kaldırıldı.

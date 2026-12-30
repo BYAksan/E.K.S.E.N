@@ -489,7 +489,10 @@ async def run_forever(
 
     processor = artwork_processor or ArtworkProcessor()
     backoff = 1.0
-    max_backoff = 15.0
+    # The tablet only listens while E.K.S.E.N is on screen; retry soon so it fills quickly on return.
+    max_backoff = 2.0
+    rejected_delay = 15.0
+    last_failure = ""
 
     while stop_event is None or not stop_event.is_set():
         session_start = time.monotonic()
@@ -515,10 +518,13 @@ async def run_forever(
         except asyncio.CancelledError:
             raise
         except UnauthorizedError:
-            logger.error("Authentication rejected by tablet (unauthorized); retrying in %.0fs", max_backoff)
-            backoff = max_backoff
+            logger.error("Authentication rejected by tablet (unauthorized); retrying in %.0fs", rejected_delay)
+            backoff = rejected_delay
         except (DiscoveryError, OSError, TimeoutError, asyncio.TimeoutError, ProtocolError) as exc:
-            logger.warning("Connection cycle ended (%s); reconnecting in %.1fs", exc, backoff)
+            # A tablet that is away fails the same way every few seconds: say it once.
+            log = logger.debug if str(exc) == last_failure else logger.warning
+            log("Connection cycle ended (%s); reconnecting in %.1fs", exc, backoff)
+            last_failure = str(exc)
             if time.monotonic() - session_start >= 5.0:
                 backoff = 1.0
 
