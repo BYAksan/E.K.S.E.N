@@ -9,6 +9,8 @@
     <string name="mode_apps">Uygulamalar</string>
     <string name="night_mode_active">Gece modu aktif</string>
     <string name="weather_loading">Hava durumu yükleniyor...</string>
+    <string name="todo_group_timed">Bugün saatli</string>
+    <string name="todo_group_untimed">Zamanı olunca</string>
     <string name="todos_title">Yapılacaklar</string>
     <string name="homelab_health_offline">Homelab çevrimdışı</string>
 
@@ -28,8 +30,6 @@
     <string name="notifications_title">Bildirimler</string>
     <string name="notifications_empty_waiting">Homelab bağlantısı bekleniyor...</string>
     <string name="notifications_empty_none">Önemli bildirim yok.</string>
-    <string name="notif_badge_critical">KRİTİK</string>
-    <string name="notif_badge_high">ÖNEMLİ</string>
     <string name="notif_critical_count_fmt">%1$d Kritik</string>
     <string name="todo_empty_waiting">Homelab ajandası bekleniyor...</string>
     <string name="todo_empty_none">Planlanmış görev yok.</string>
@@ -99,7 +99,6 @@
     <string name="notif_work_empty">Teams/Mail bildirimi yok.</string>
     <string name="notif_work_focus_sent">%1$s öne getiriliyor…</string>
     <string name="notif_work_focus_unavailable">Bu bildirim için PC kısayolu yok.</string>
-    <string name="notif_work_badge">İŞ</string>
 
     <!-- Ayarlar v2 -->
     <string name="ai_profile_add">Yeni Profil</string>

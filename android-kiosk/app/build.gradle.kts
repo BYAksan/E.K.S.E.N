@@ -20,8 +20,8 @@ android {
         applicationId = "com.vision.kiosk"
         minSdk = 26
         targetSdk = 34
-        versionCode = 360
-        versionName = "2.16.0"
+        versionCode = 370
+        versionName = "2.17.0"
         fun text(name: String, value: String) = buildConfigField("String", name, "\"$value\"")
         val homelabHost = privateValue("homelabHost", "192.168.1.10")
         text("DEFAULT_AI_BASE_URL", "http://$homelabHost:8080")

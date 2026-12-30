@@ -2,6 +2,12 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.17.0 (2026-12-30)
+- Bildirimler kaynağa göre (Teams, Outlook, Homelab), yapılacaklar "Bugün saatli" ve "Zamanı olunca" diye gruplanıyor; kutular kalktı, ileti tek satır.
+
+## 2.16.1 (2026-12-30)
+- Windows bilgisayar tabletin adresinden bağlanabiliyor: PIN sonrası çift tıklanan `tablete-baglan.cmd` iner (yönetici izni ve kurulu Python istemez). Gerçek Windows'ta henüz denenmedi.
+
 ## 2.16.0 (2026-12-30)
 - Teams/Mail satırlarına "✕" eklendi: bildirim listeden (tabletteki Android bildirimiyle birlikte) elle kaldırılır.
 

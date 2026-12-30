@@ -35,6 +35,7 @@ import com.vision.kiosk.data.WmoCodeMapper
 import com.vision.kiosk.databinding.ActivityMainBinding
 import com.vision.kiosk.databinding.ItemActionBinding
 import com.vision.kiosk.databinding.ItemNotificationBinding
+import com.vision.kiosk.databinding.ItemRowGroupBinding
 import com.vision.kiosk.databinding.ItemTodoBinding
 import com.vision.kiosk.media.MediaHostRuntime
 import com.vision.kiosk.media.MediaSessionSelector
@@ -1454,66 +1455,85 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
-        val divider = ThemeRes.color(this, R.attr.visionDividerColor)
         val warning = ThemeRes.color(this, R.attr.visionWarning)
         val danger = ThemeRes.color(this, R.attr.visionDanger)
         val accent = ThemeRes.color(this, R.attr.visionAccent)
+        val muted = ThemeRes.color(this, R.attr.visionTextMuted)
 
-        for (item in workItems) {
-            val row = ItemNotificationBinding.inflate(layoutInflater, n.notificationsList, false)
-            applyMonospaceRecursive(row.root)
-            row.notifPriorityBar.backgroundTintList = ColorStateList.valueOf(accent)
-            row.notifPriorityBadge.visibility = View.VISIBLE
-            row.notifPriorityBadge.text = getString(R.string.notif_work_badge)
-            row.notifPriorityBadge.setTextColor(accent)
-            row.notifSource.text = "${item.app} · ${item.deviceName}"
+        // Teams, Outlook, sonra diğerleri; her uygulama kendi başlığında.
+        val workGroups = workItems
+            .groupBy { it.app to it.deviceName.takeIf { _ -> it.deviceId != TabletWorkNotifications.DEVICE_ID } }
+            .toList()
+            .sortedBy { (key, _) ->
+                when (key.first) {
+                    "Teams" -> 0
+                    "Outlook" -> 1
+                    else -> 2
+                }
+            }
+        for ((key, items) in workGroups) {
+            val (app, device) = key
+            val icon = if (app.contains("Teams", ignoreCase = true)) R.drawable.ic_src_chat else R.drawable.ic_src_mail
+            addRowGroup(n.notificationsList, listOfNotNull(app, device).joinToString(" · "), accent, icon)
             val hideBody = prefs.hideWorkNotificationText
-            row.notifTime.text = shortTime(item.timestamp)
-            row.notifTitle.text = item.title
-            if (item.body.isBlank() || hideBody) {
-                row.notifBody.visibility = View.GONE
-            } else {
-                row.notifBody.visibility = View.VISIBLE
-                row.notifBody.text = item.body
+            for (item in items) {
+                val row = ItemNotificationBinding.inflate(layoutInflater, n.notificationsList, false)
+                applyMonospaceRecursive(row.root)
+                row.notifTime.text = shortTime(item.timestamp)
+                row.notifTitle.text = item.title
+                if (item.body.isBlank() || hideBody) {
+                    row.notifBody.visibility = View.GONE
+                } else {
+                    row.notifBody.text = item.body
+                }
+                row.root.setOnClickListener { onWorkNotificationClicked(item) }
+                row.notifDismiss.visibility = View.VISIBLE
+                row.notifDismiss.setOnClickListener { dismissWorkNotification(item) }
+                n.notificationsList.addView(row.root)
             }
-            row.root.setOnClickListener { onWorkNotificationClicked(item) }
-            row.notifDismiss.visibility = View.VISIBLE
-            row.notifDismiss.setOnClickListener { dismissWorkNotification(item) }
-            n.notificationsList.addView(row.root)
         }
 
-        for (item in homelabItems) {
+        if (homelabItems.isEmpty()) return
+        val levels = homelabItems.map { NotificationPriority.classify(it.priority) }
+        val headerColor = when {
+            NotificationPriority.PriorityLevel.CRITICAL in levels -> danger
+            NotificationPriority.PriorityLevel.HIGH in levels -> warning
+            else -> accent
+        }
+        val homelab = getString(R.string.notif_filter_homelab)
+        addRowGroup(n.notificationsList, homelab, headerColor, R.drawable.ic_src_server)
+        for ((item, level) in homelabItems.zip(levels)) {
             val row = ItemNotificationBinding.inflate(layoutInflater, n.notificationsList, false)
             applyMonospaceRecursive(row.root)
-            when (NotificationPriority.classify(item.priority)) {
-                NotificationPriority.PriorityLevel.CRITICAL -> {
-                    row.notifPriorityBar.backgroundTintList = ColorStateList.valueOf(danger)
-                    row.notifPriorityBadge.visibility = View.VISIBLE
-                    row.notifPriorityBadge.text = getString(R.string.notif_badge_critical)
-                    row.notifPriorityBadge.setTextColor(danger)
-                }
-                NotificationPriority.PriorityLevel.HIGH -> {
-                    row.notifPriorityBar.backgroundTintList = ColorStateList.valueOf(warning)
-                    row.notifPriorityBadge.visibility = View.VISIBLE
-                    row.notifPriorityBadge.text = getString(R.string.notif_badge_high)
-                    row.notifPriorityBadge.setTextColor(warning)
-                }
-                NotificationPriority.PriorityLevel.NORMAL -> {
-                    row.notifPriorityBar.backgroundTintList = ColorStateList.valueOf(divider)
-                    row.notifPriorityBadge.visibility = View.GONE
-                }
-            }
-            row.notifSource.text = item.source
             row.notifTime.text = shortTime(item.timestamp)
+            row.notifTime.setTextColor(
+                when (level) {
+                    NotificationPriority.PriorityLevel.CRITICAL -> danger
+                    NotificationPriority.PriorityLevel.HIGH -> warning
+                    NotificationPriority.PriorityLevel.NORMAL -> muted
+                }
+            )
             row.notifTitle.text = item.title
-            if (item.body.isBlank()) {
-                row.notifBody.visibility = View.GONE
-            } else {
-                row.notifBody.visibility = View.VISIBLE
-                row.notifBody.text = item.body
-            }
+            val body = listOfNotNull(
+                item.source.takeIf { it.isNotBlank() && !it.equals(homelab, ignoreCase = true) },
+                item.body.takeIf { it.isNotBlank() }
+            ).joinToString(" · ")
+            if (body.isEmpty()) row.notifBody.visibility = View.GONE else row.notifBody.text = body
             n.notificationsList.addView(row.root)
         }
+    }
+
+    private fun addRowGroup(list: LinearLayout, label: String, color: Int, icon: Int? = null) {
+        val group = ItemRowGroupBinding.inflate(layoutInflater, list, false)
+        applyMonospaceRecursive(group.root)
+        group.groupLabel.text = label
+        group.groupLabel.setTextColor(color)
+        if (icon != null) {
+            group.groupIcon.setImageResource(icon)
+            group.groupIcon.imageTintList = ColorStateList.valueOf(color)
+            group.groupIcon.visibility = View.VISIBLE
+        }
+        list.addView(group.root)
     }
 
     private fun dismissWorkNotification(item: WorkNotificationItem) {
@@ -1582,31 +1602,28 @@ class MainActivity : AppCompatActivity() {
         val body = ThemeRes.color(this, R.attr.visionTextBody)
         val muted = ThemeRes.color(this, R.attr.visionTextMuted)
         val accent = ThemeRes.color(this, R.attr.visionAccent)
-        val accentSecondary = ThemeRes.color(this, R.attr.visionAccentSecondary)
-        for (item in todos) {
-            val row = ItemTodoBinding.inflate(layoutInflater, t.todoList, false)
-            applyMonospaceRecursive(row.root)
-            row.todoCheck.setBoxColor(if (item.done) muted else accent)
-            row.todoCheck.setFillColor(accent)
-            row.todoCheck.checked = item.done
-            row.todoTitle.text = item.title
-            if (item.done) {
-                row.todoTitle.paintFlags = row.todoTitle.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-                row.todoTitle.setTextColor(muted)
-            } else {
-                row.todoTitle.paintFlags =
-                    row.todoTitle.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
-                row.todoTitle.setTextColor(body)
+        val (timed, untimed) = todos.partition { !it.dueTime.isNullOrBlank() }
+        for ((label, group) in listOf(R.string.todo_group_timed to timed, R.string.todo_group_untimed to untimed)) {
+            if (group.isEmpty()) continue
+            addRowGroup(t.todoList, getString(label), accent)
+            for (item in group) {
+                val row = ItemTodoBinding.inflate(layoutInflater, t.todoList, false)
+                applyMonospaceRecursive(row.root)
+                row.todoCheck.setBoxColor(if (item.done) muted else accent)
+                row.todoCheck.setFillColor(muted)
+                row.todoCheck.checked = item.done
+                row.todoTitle.text = item.title
+                if (item.done) {
+                    row.todoTitle.paintFlags = row.todoTitle.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                    row.todoTitle.setTextColor(muted)
+                } else {
+                    row.todoTitle.paintFlags =
+                        row.todoTitle.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+                    row.todoTitle.setTextColor(body)
+                }
+                row.todoMeta.text = item.dueTime?.takeIf { it.isNotBlank() } ?: item.category.orEmpty()
+                t.todoList.addView(row.root)
             }
-            val meta = listOfNotNull(item.dueTime, item.category).joinToString(" · ")
-            if (meta.isNotEmpty()) {
-                row.todoMeta.visibility = View.VISIBLE
-                row.todoMeta.text = meta
-                row.todoMeta.setTextColor(accentSecondary)
-            } else {
-                row.todoMeta.visibility = View.GONE
-            }
-            t.todoList.addView(row.root)
         }
     }
 
