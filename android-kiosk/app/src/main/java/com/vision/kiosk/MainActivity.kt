@@ -53,7 +53,7 @@ import com.vision.kiosk.model.VisualProfile
 import com.vision.kiosk.model.WeatherData
 import com.vision.kiosk.model.WorkNotificationItem
 import com.vision.kiosk.util.TabletWorkNotifications
-import com.vision.kiosk.util.WorkHoursController
+import com.vision.kiosk.util.WorkHours
 import com.vision.kiosk.ui.MetricGaugeMath
 import com.vision.kiosk.ui.ResponsiveMetrics
 import com.vision.kiosk.ui.SystemUi
@@ -169,6 +169,7 @@ class MainActivity : AppCompatActivity() {
     private var mediaSnapshot: MediaDisplaySnapshot = MediaDisplaySnapshot()
     private var connectedPcs: List<ConnectedPcInfo> = emptyList()
     private var workNotifications: List<WorkNotificationItem> = emptyList()
+    private var lastWorkTime = true
 
     private lateinit var aiController: AiTabController
     private lateinit var pcMediaController: PcMediaTabController
@@ -363,7 +364,6 @@ class MainActivity : AppCompatActivity() {
         MediaHostRuntime.attach(this, prefs, mediaHostListener)
         mediaSnapshot = MediaHostRuntime.getSnapshot()
         connectedPcs = MediaHostRuntime.getConnectedPcs()
-        WorkHoursController.apply(this)
         TabletWorkNotifications.onChanged = {
             handleWorkNotificationsUpdate(
                 MediaHostRuntime.getAllWorkNotifications() + TabletWorkNotifications.items()
@@ -786,7 +786,8 @@ class MainActivity : AppCompatActivity() {
         val hasNewArrived = newIds.any { it !in lastWorkNotifIds }
         lastWorkNotifIds = newIds
         workNotifications = items
-        if (hasNewArrived && currentMode != ScreenMode.INFO_PANEL) {
+        // Mesai dışında gelen, mesai açılınca okunmadı görünsün.
+        if (hasNewArrived && (currentMode != ScreenMode.INFO_PANEL || !isWorkTime())) {
             hasUnreadWorkNotif = true
         }
         if (items.isEmpty()) {
@@ -796,8 +797,15 @@ class MainActivity : AppCompatActivity() {
         renderNotifications()
     }
 
+    /** Mesai filtresi kapalıysa her zaman mesai sayılır. */
+    private fun isWorkTime(): Boolean = !prefs.workHoursEnabled ||
+        WorkHours.isOpen(Calendar.getInstance(), prefs.workStartMinutes, prefs.workEndMinutes)
+
+    private fun visibleWorkNotifications(): List<WorkNotificationItem> =
+        if (isWorkTime()) workNotifications else emptyList()
+
     private fun updateInfoUnreadDot() {
-        val show = hasUnreadWorkNotif && workNotifications.isNotEmpty()
+        val show = hasUnreadWorkNotif && visibleWorkNotifications().isNotEmpty()
         binding.dotInfoUnread.visibility = if (show) View.VISIBLE else View.GONE
         if (show) {
             val tint = if (isNightOrEcoVisual()) {
@@ -899,6 +907,12 @@ class MainActivity : AppCompatActivity() {
             val hour = now.get(Calendar.HOUR_OF_DAY)
             val minute = now.get(Calendar.MINUTE)
             val second = now.get(Calendar.SECOND)
+            val workTime = isWorkTime()
+            if (workTime != lastWorkTime) {
+                lastWorkTime = workTime
+                updateInfoUnreadDot()
+                renderNotifications()
+            }
             val hh = "%02d".format(hour)
             val min = "%02d".format(minute)
             val ss = "%02d".format(second)
@@ -1411,7 +1425,7 @@ class MainActivity : AppCompatActivity() {
             emptyList()
         }
         val workItems: List<WorkNotificationItem> = if (notifFilter != NotifFilter.HOMELAB) {
-            workNotifications
+            visibleWorkNotifications()
         } else {
             emptyList()
         }
@@ -1432,7 +1446,8 @@ class MainActivity : AppCompatActivity() {
         n.notificationsEmpty.visibility = if (totalCount == 0) View.VISIBLE else View.GONE
         n.notificationsEmpty.text = getString(
             when {
-                notifFilter == NotifFilter.WORK -> R.string.notif_work_empty
+                notifFilter == NotifFilter.WORK ->
+                    if (isWorkTime()) R.string.notif_work_empty else R.string.notif_work_off_hours
                 connected || workItems.isNotEmpty() -> R.string.notifications_empty_none
                 else -> R.string.notifications_empty_waiting
             }

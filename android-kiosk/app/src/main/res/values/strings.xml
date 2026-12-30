@@ -221,12 +221,9 @@
     <string name="set_work_notif_hide">Metni gizle</string>
     <string name="set_work_notif_hide_desc">Listede ileti metni gizlenir; yalnız başlık (çoğunlukla gönderen) görünür.</string>
     <string name="set_work_hours">Mesai saatleri</string>
-    <string name="set_work_hours_close">Mesai dışında kapat</string>
-    <string name="set_work_hours_desc">Teams ve Outlook yalnız hafta içi bu saatlerde açık.</string>
-    <string name="set_work_hours_no_owner">E.K.S.E.N cihaz sahibi değil; uygulamalar kapatılamıyor.</string>
-    <string name="set_work_start">Açılış</string>
-    <string name="set_work_end">Kapanış</string>
-    <string name="set_work_release">Cihaz yetkisini bırak</string>
-    <string name="set_work_release_message">Teams ve Outlook geri açılır, saatle kapatma durur. Yetkiyi yeniden vermek için hesapları bir kez daha kaldırmak gerekir.</string>
-    <string name="set_work_release_confirm">Bırak</string>
+    <string name="set_work_hours_only">Yalnız mesaide göster</string>
+    <string name="set_work_hours_desc">Teams ve Outlook bildirimleri hafta içi bu saatler dışında E.K.S.E.N\'de gizlenir.</string>
+    <string name="set_work_start">Başlangıç</string>
+    <string name="set_work_end">Bitiş</string>
+    <string name="notif_work_off_hours">Mesai dışında bildirimler gizli.</string>
 </resources>

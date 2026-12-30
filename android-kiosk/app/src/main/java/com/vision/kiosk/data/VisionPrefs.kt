@@ -108,7 +108,7 @@ class VisionPrefs private constructor(context: Context) {
         prefs.edit().putString("theme_weather_${group.key}", theme?.key.orEmpty()).apply()
     }
 
-    /** Teams ve Outlook yalnız hafta içi bu saatlerde açık. */
+    /** Teams ve Outlook bildirimleri yalnız hafta içi bu saatlerde gösterilir. */
     var workHoursEnabled: Boolean
         get() = prefs.getBoolean("work_hours_enabled", true)
         set(value) = prefs.edit().putBoolean("work_hours_enabled", value).apply()
