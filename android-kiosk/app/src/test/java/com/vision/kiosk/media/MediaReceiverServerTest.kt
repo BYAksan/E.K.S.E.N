@@ -833,4 +833,154 @@ class MediaReceiverServerTest {
             assertEquals(MediaProtocol.MediaMessage.Pong, pong.message)
         }
     }
+
+
+    @Test
+    fun concurrentFailedPairRequests_cannotBypassCooldown() = runBlocking {
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            clockMs = { fakeNowMs }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val activePin = pairingManager.generatePin()
+        val wrongPin = if (activePin == "000000") "111111" else "000000"
+
+        val threadCount = 16
+        val ready = CountDownLatch(threadCount)
+        val go = CountDownLatch(1)
+        val responses = CopyOnWriteArrayList<String>()
+        val workers = (0 until threadCount).map { idx ->
+            Thread {
+                ready.countDown()
+                go.await()
+                responses.add(pairOverTcp(port, wrongPin, "pc-race-$idx", "PC-$idx"))
+            }.apply { start() }
+        }
+        assertTrue(ready.await(3, TimeUnit.SECONDS))
+        go.countDown()
+        for (w in workers) {
+            w.join(5_000L)
+        }
+
+        assertEquals(threadCount, responses.size)
+        for (line in responses) {
+            val parsed = MediaProtocol.parseLine(line) as MediaProtocol.ParseResult.Ok
+            assertEquals(MediaProtocol.ERR_INVALID_PIN, (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason)
+        }
+        // Only the first 3 failures should reach pairingManager before the 5s cooldown blocks the rest.
+        assertEquals(3, pairingManager.failedPinAttempts())
+        assertEquals(activePin, pairingManager.currentPin()?.first)
+    }
+
+    @Test
+    fun pairFailuresByIp_prunesExpiredBoundsCapacityAndClearsOnStop() {
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            clockMs = { fakeNowMs }
+        )
+        server = srv
+        val activePin = pairingManager.generatePin()
+        val wrongPin = if (activePin == "000000") "111111" else "000000"
+
+        // Exceed MAX_PAIR_FAILURE_ENTRIES with distinct IPs
+        for (i in 0 until MediaReceiverServer.MAX_PAIR_FAILURE_ENTRIES + 40) {
+            srv.pairWithCooldown(wrongPin, "dev-$i", "PC-$i", "10.0.${i / 256}.${i % 256}")
+        }
+        assertEquals(MediaReceiverServer.MAX_PAIR_FAILURE_ENTRIES, srv.trackedPairFailureCount())
+
+        // Advancing past PAIR_FAILURE_TTL_MS prunes all stale entries on next call
+        fakeNowMs += MediaReceiverServer.PAIR_FAILURE_TTL_MS
+        srv.pairWithCooldown(wrongPin, "dev-fresh", "PC-Fresh", "10.99.0.1")
+        assertEquals(1, srv.trackedPairFailureCount())
+
+        // stop() clears all tracked entries
+        srv.stop()
+        assertEquals(0, srv.trackedPairFailureCount())
+    }
+
+    @Test
+    fun webSetup_enforcesSecurityHeadersCsrfAndOriginOverTcp() = runBlocking {
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            clockMs = { fakeNowMs },
+            agentZip = { byteArrayOf(1, 2, 3) }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        fun httpRequest(raw: String): String {
+            Socket("127.0.0.1", port).use { sock ->
+                sock.soTimeout = 3_000
+                sock.getOutputStream().write(raw.toByteArray(Charsets.UTF_8))
+                sock.getOutputStream().flush()
+                return sock.getInputStream().readBytes().toString(Charsets.UTF_8)
+            }
+        }
+
+        val pin = pairingManager.generatePin()
+        val wrongPin = if (pin == "000000") "111111" else "000000"
+
+        // 1) GET / returns security headers and hidden CSRF token
+        val getResp = httpRequest("GET / HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nConnection: close\r\n\r\n")
+        assertTrue(getResp.startsWith("HTTP/1.1 200 OK\r\n"))
+        assertTrue(getResp.contains("X-Frame-Options: DENY\r\n"))
+        assertTrue(getResp.contains("Content-Security-Policy: frame-ancestors 'none'\r\n"))
+        assertTrue(getResp.contains("X-Content-Type-Options: nosniff\r\n"))
+        val csrfMatch = Regex("""<input type="hidden" name="csrf" value="([0-9a-f]{64})">""").find(getResp)
+        assertNotNull("Expected CSRF token in GET / HTML", csrfMatch)
+        val csrfToken = csrfMatch!!.groupValues[1]
+
+        // 2) Cross-origin POST /bagla is rejected with 403 and does NOT increment failedPinAttempts
+        val forgedBody = "pin=$wrongPin&csrf=$csrfToken"
+        val forgedResp = httpRequest(
+            "POST /bagla HTTP/1.1\r\n" +
+                "Host: 127.0.0.1:$port\r\n" +
+                "Origin: http://evil.example\r\n" +
+                "Sec-Fetch-Site: cross-site\r\n" +
+                "Content-Type: application/x-www-form-urlencoded\r\n" +
+                "Content-Length: ${forgedBody.length}\r\n" +
+                "Connection: close\r\n\r\n" +
+                forgedBody
+        )
+        assertTrue(forgedResp.startsWith("HTTP/1.1 403 Forbidden\r\n"))
+        assertTrue(forgedResp.contains("X-Frame-Options: DENY\r\n"))
+        assertEquals(0, pairingManager.failedPinAttempts())
+
+        // 3) POST /bagla without CSRF token is rejected with 403 and does NOT increment failedPinAttempts
+        val noCsrfBody = "pin=$wrongPin"
+        val noCsrfResp = httpRequest(
+            "POST /bagla HTTP/1.1\r\n" +
+                "Host: 127.0.0.1:$port\r\n" +
+                "Origin: http://127.0.0.1:$port\r\n" +
+                "Sec-Fetch-Site: same-origin\r\n" +
+                "Content-Type: application/x-www-form-urlencoded\r\n" +
+                "Content-Length: ${noCsrfBody.length}\r\n" +
+                "Connection: close\r\n\r\n" +
+                noCsrfBody
+        )
+        assertTrue(noCsrfResp.startsWith("HTTP/1.1 403 Forbidden\r\n"))
+        assertEquals(0, pairingManager.failedPinAttempts())
+
+        // 4) Normal browser POST /bagla with valid Origin, Sec-Fetch-Site, CSRF token, and PIN succeeds
+        val validBody = "pin=$pin&csrf=$csrfToken"
+        val okResp = httpRequest(
+            "POST /bagla HTTP/1.1\r\n" +
+                "Host: 127.0.0.1:$port\r\n" +
+                "Origin: http://127.0.0.1:$port\r\n" +
+                "Sec-Fetch-Site: same-origin\r\n" +
+                "Content-Type: application/x-www-form-urlencoded\r\n" +
+                "Content-Length: ${validBody.length}\r\n" +
+                "Connection: close\r\n\r\n" +
+                validBody
+        )
+        assertTrue(okResp.startsWith("HTTP/1.1 200 OK\r\n"))
+        assertTrue(okResp.contains("download=\"tablete-baglan.sh\""))
+    }
 }

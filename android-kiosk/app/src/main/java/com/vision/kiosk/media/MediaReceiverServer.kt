@@ -41,6 +41,7 @@ import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -75,7 +76,8 @@ class MediaReceiverServer(
 ) {
     private data class PairFailureState(
         val failures: Int,
-        val cooldownUntilMs: Long
+        val cooldownUntilMs: Long,
+        val lastAttemptAtMs: Long
     )
     private sealed class LineResult {
         data class Ok(val line: String) : LineResult()
@@ -130,7 +132,9 @@ class MediaReceiverServer(
 
     companion object {
         private const val MAX_HTTP_HEADER = 8192
-        private const val MAX_HTTP_BODY = 256
+        private const val MAX_HTTP_BODY = 512
+        internal const val MAX_PAIR_FAILURE_ENTRIES = 256
+        internal const val PAIR_FAILURE_TTL_MS = 5 * 60 * 1000L
         private val nextInstanceId = AtomicLong(0L)
         private val registryLock = Any()
         private val activeHandles = ArrayList<AcceptHandle>()
@@ -140,11 +144,19 @@ class MediaReceiverServer(
     private val lifecycleLock = Any()
     private val sessionsLock = Any()
     private val snapshotLock = Any()
+    private val pairCooldownLock = Any()
 
     private val nextSessionId = AtomicLong(0L)
     private val activeSessions = HashMap<String, ClientSession>()
     private val openSockets = ConcurrentHashMap<Long, Socket>()
-    private val pairFailuresByIp = ConcurrentHashMap<String, PairFailureState>()
+    private val pairFailuresByIp = HashMap<String, PairFailureState>()
+    private val webSetup: MediaWebSetup? = agentZip?.let { zipSource ->
+        MediaWebSetup(
+            agentZip = zipSource,
+            pair = { pin, id, ip -> pairWithCooldown(pin, id, "PC", ip) },
+            nowMs = clockMs
+        )
+    }
 
     @Volatile
     private var running = false
@@ -324,6 +336,10 @@ class MediaReceiverServer(
         for (scope in scopesToCancel) {
             scope.cancel()
         }
+        synchronized(pairCooldownLock) {
+            pairFailuresByIp.clear()
+        }
+        webSetup?.clearCsrfTokens()
         emptySnapshot?.let { emitSnapshot(it, seq) }
         clearedPcs?.let {
             onConnectedPcsChanged(it)
@@ -566,32 +582,66 @@ class MediaReceiverServer(
         }
     }
 
-    private fun pairWithCooldown(pin: String, deviceId: String, deviceName: String, remoteIp: String): PairResult {
-        val now = clockMs()
-        val existingFail = pairFailuresByIp[remoteIp]
-        if (existingFail != null && now < existingFail.cooldownUntilMs) {
-            return PairResult.Error(MediaProtocol.ERR_INVALID_PIN)
-        }
-        val result = pairingManager.completePairing(pin, deviceId, deviceName)
-        if (result is PairResult.Success) {
-            pairFailuresByIp.remove(remoteIp)
-        } else {
-            val count = (existingFail?.failures ?: 0) + 1
-            val cooldownMs = when {
-                count >= 6 -> 30_000L
-                count >= 5 -> 20_000L
-                count >= 4 -> 10_000L
-                count >= 3 -> 5_000L
-                else -> 0L
+    internal fun trackedPairFailureCount(): Int = synchronized(pairCooldownLock) {
+        pairFailuresByIp.size
+    }
+
+    internal fun pairWithCooldown(pin: String, deviceId: String, deviceName: String, remoteIp: String): PairResult {
+        synchronized(pairCooldownLock) {
+            val now = clockMs()
+            prunePairFailuresLocked(now)
+            val existingFail = pairFailuresByIp[remoteIp]
+            if (existingFail != null && now < existingFail.cooldownUntilMs) {
+                return PairResult.Error(MediaProtocol.ERR_INVALID_PIN)
             }
-            pairFailuresByIp[remoteIp] = PairFailureState(failures = count, cooldownUntilMs = now + cooldownMs)
+            val result = pairingManager.completePairing(pin, deviceId, deviceName)
+            if (result is PairResult.Success) {
+                pairFailuresByIp.remove(remoteIp)
+            } else {
+                val count = (existingFail?.failures ?: 0) + 1
+                val cooldownMs = when {
+                    count >= 6 -> 30_000L
+                    count >= 5 -> 20_000L
+                    count >= 4 -> 10_000L
+                    count >= 3 -> 5_000L
+                    else -> 0L
+                }
+                if (remoteIp !in pairFailuresByIp && pairFailuresByIp.size >= MAX_PAIR_FAILURE_ENTRIES) {
+                    evictOldestPairFailureLocked(now)
+                }
+                pairFailuresByIp[remoteIp] = PairFailureState(
+                    failures = count,
+                    cooldownUntilMs = now + cooldownMs,
+                    lastAttemptAtMs = now
+                )
+            }
+            return result
         }
-        return result
+    }
+
+    private fun prunePairFailuresLocked(now: Long) {
+        val it = pairFailuresByIp.entries.iterator()
+        while (it.hasNext()) {
+            val state = it.next().value
+            if (now >= state.cooldownUntilMs && now - state.lastAttemptAtMs >= PAIR_FAILURE_TTL_MS) {
+                it.remove()
+            }
+        }
+    }
+
+    private fun evictOldestPairFailureLocked(now: Long) {
+        val victim = pairFailuresByIp.entries
+            .filter { now >= it.value.cooldownUntilMs }
+            .minByOrNull { it.value.lastAttemptAtMs }
+            ?: pairFailuresByIp.entries.minByOrNull { it.value.lastAttemptAtMs }
+        if (victim != null) {
+            pairFailuresByIp.remove(victim.key)
+        }
     }
 
     /** İlk baytlar "GET "/"POST" ise tarayıcıdır; NDJSON satırları her zaman "{" ile başlar. */
     private fun serveIfBrowser(socket: Socket, input: BufferedInputStream): Boolean {
-        val zipSource = agentZip ?: return false
+        val setup = webSetup ?: return false
         input.mark(4)
         val head = ByteArray(4)
         var read = 0
@@ -617,8 +667,21 @@ class MediaReceiverServer(
         val lines = header.toString().split("\r\n")
         val request = lines.first().split(' ')
         if (request.size < 2) return true
-        val length = lines.firstOrNull { it.startsWith("content-length:", ignoreCase = true) }
-            ?.substringAfter(':')?.trim()?.toIntOrNull()?.coerceIn(0, MAX_HTTP_BODY) ?: 0
+        val headers = HashMap<String, String>()
+        for (i in 1 until lines.size) {
+            val line = lines[i]
+            val colon = line.indexOf(':')
+            if (colon <= 0) continue
+            val name = line.substring(0, colon).trim().lowercase(Locale.US)
+            val value = line.substring(colon + 1).trim()
+            if (name == "cookie") {
+                val prev = headers[name]
+                headers[name] = if (prev == null) value else "$prev; $value"
+            } else if (name !in headers) {
+                headers[name] = value
+            }
+        }
+        val length = headers["content-length"]?.toIntOrNull()?.coerceIn(0, MAX_HTTP_BODY) ?: 0
         val body = ByteArray(length)
         var got = 0
         while (got < length) {
@@ -627,21 +690,26 @@ class MediaReceiverServer(
             got += n
         }
         val remoteIp = socket.inetAddress?.hostAddress ?: "unknown"
-        val response = MediaWebSetup(zipSource, { pin, id, ip -> pairWithCooldown(pin, id, "PC", ip) })
-            .handle(
-                method = request[0],
-                path = request[1].substringBefore('?'),
-                body = String(body, 0, got, Charsets.UTF_8),
-                remoteIp = remoteIp,
-                tabletHost = socket.localAddress?.hostAddress ?: "127.0.0.1",
-                port = socket.localPort,
-                userAgent = lines.firstOrNull { it.startsWith("user-agent:", ignoreCase = true) }.orEmpty()
-            )
+        val response = setup.handle(
+            method = request[0],
+            path = request[1].substringBefore('?'),
+            body = String(body, 0, got, Charsets.UTF_8),
+            remoteIp = remoteIp,
+            tabletHost = socket.localAddress?.hostAddress ?: "127.0.0.1",
+            port = socket.localPort,
+            headers = headers
+        )
         val bytes = response.html.toByteArray(Charsets.UTF_8)
         val out = socket.getOutputStream()
         out.write(
-            ("HTTP/1.1 ${response.status}\r\nContent-Type: text/html; charset=utf-8\r\n" +
-                "Content-Length: ${bytes.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")
+            ("HTTP/1.1 ${response.status}\r\n" +
+                "Content-Type: text/html; charset=utf-8\r\n" +
+                "Content-Length: ${bytes.size}\r\n" +
+                "Cache-Control: no-store\r\n" +
+                "X-Frame-Options: DENY\r\n" +
+                "Content-Security-Policy: frame-ancestors 'none'\r\n" +
+                "X-Content-Type-Options: nosniff\r\n" +
+                "Connection: close\r\n\r\n")
                 .toByteArray(Charsets.US_ASCII)
         )
         out.write(bytes)
