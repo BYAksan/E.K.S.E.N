@@ -61,7 +61,11 @@ def get_state() -> HomelabState:
         host=get_host_metrics(),
         services=[
             ServiceItem(name=name, status=status)
-            for name, status in check_services(settings.monitored_services, settings.docker_timeout)
+            for name, status in check_services(
+                settings.monitored_services,
+                settings.docker_timeout,
+                ttl_seconds=settings.services_cache_ttl,
+            )
         ],
         actions=list_actions(),
         todos=todo_store.list(),

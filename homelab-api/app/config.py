@@ -23,6 +23,7 @@ class Settings:
     monitored_services: tuple[str, ...]
     enable_docker_actions: bool
     docker_timeout: int
+    services_cache_ttl: float = 5.0
     apps_json: str = ""
 
 
@@ -41,6 +42,7 @@ def get_settings() -> Settings:
         monitored_services=tuple(s.strip() for s in services.split(",") if s.strip()),
         enable_docker_actions=_parse_bool(os.environ.get("ENABLE_DOCKER_ACTIONS", "false")),
         docker_timeout=int(os.environ.get("DOCKER_TIMEOUT_SECONDS", "10")),
+        services_cache_ttl=float(os.environ.get("SERVICES_CACHE_TTL_SECONDS", "5.0")),
         apps_json=os.environ.get("HOMELAB_APPS_JSON", ""),
     )
 
