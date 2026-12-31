@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
-import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -346,7 +345,7 @@ class MainActivity : AppCompatActivity() {
         setupDashboard()
         setupGauges()
         applyResponsiveSizes()
-        applyMonospaceRecursive(binding.root)
+        ThemeRes.applyMonospaceIfNeeded(this, binding.root)
         applyMode(prefs.lastScreenMode, save = false, animate = false)
         renderAll()
         renderWeather()
@@ -1167,16 +1166,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyMonospaceRecursive(view: View) {
-        if (!ThemeRes.bool(this, R.attr.visionIsMonospace)) return
-        if (view is TextView) view.typeface = Typeface.MONOSPACE
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                applyMonospaceRecursive(view.getChildAt(i))
-            }
-        }
-    }
-
     // ------------------------------------------------------------- saat, eco & gece
 
     private val clockRunnable = object : Runnable {
@@ -1941,7 +1930,7 @@ class MainActivity : AppCompatActivity() {
             val hideBody = prefs.hideWorkNotificationText
             for (item in items) {
                 val row = ItemNotificationBinding.inflate(layoutInflater, n.notificationsList, false)
-                applyMonospaceRecursive(row.root)
+                ThemeRes.applyMonospaceIfNeeded(this, row.root)
                 row.notifTime.setTextColor(muted)
                 row.notifTime.text = shortTime(item.timestamp)
                 row.notifTitle.setTextColor(primary)
@@ -1971,7 +1960,7 @@ class MainActivity : AppCompatActivity() {
         addRowGroup(n.notificationsList, homelab, headerColor, R.drawable.ic_src_server)
         for ((item, level) in homelabItems.zip(levels)) {
             val row = ItemNotificationBinding.inflate(layoutInflater, n.notificationsList, false)
-            applyMonospaceRecursive(row.root)
+            ThemeRes.applyMonospaceIfNeeded(this, row.root)
             row.notifTime.text = shortTime(item.timestamp)
             row.notifTime.setTextColor(
                 when (level) {
@@ -1994,7 +1983,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun addRowGroup(list: LinearLayout, label: String, color: Int, icon: Int? = null) {
         val group = ItemRowGroupBinding.inflate(layoutInflater, list, false)
-        applyMonospaceRecursive(group.root)
+        ThemeRes.applyMonospaceIfNeeded(this, group.root)
         group.groupLabel.text = label
         group.groupLabel.setTextColor(color)
         if (icon != null) {
@@ -2084,7 +2073,7 @@ class MainActivity : AppCompatActivity() {
             addRowGroup(t.todoList, getString(label), accent)
             for (item in group) {
                 val row = ItemTodoBinding.inflate(layoutInflater, t.todoList, false)
-                applyMonospaceRecursive(row.root)
+                ThemeRes.applyMonospaceIfNeeded(this, row.root)
                 row.todoCheck.setBoxColor(if (item.done) muted else accent)
                 row.todoCheck.setFillColor(muted)
                 row.todoCheck.checked = item.done
@@ -2383,7 +2372,7 @@ class MainActivity : AppCompatActivity() {
         list.removeAllViews()
         for (a in actions) {
             val item = ItemActionBinding.inflate(layoutInflater, list, false)
-            applyMonospaceRecursive(item.root)
+            ThemeRes.applyMonospaceIfNeeded(this, item.root)
             item.actionLabel.text = a.label
             item.actionLabel.background = ContextCompat.getDrawable(
                 this,

@@ -6,7 +6,6 @@ import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Debug
 import android.provider.Settings
@@ -14,7 +13,6 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
@@ -175,7 +173,7 @@ class SettingsActivity : AppCompatActivity() {
 
         setupRail()
         render()
-        applyMonospaceRecursive(binding.root)
+        ThemeRes.applyMonospaceIfNeeded(this, binding.root)
         applyNightBrightness()
     }
 
@@ -293,7 +291,7 @@ class SettingsActivity : AppCompatActivity() {
             Section.PCS -> renderPcs()
             Section.SYSTEM -> renderSystem()
         }
-        applyMonospaceRecursive(binding.content)
+        ThemeRes.applyMonospaceIfNeeded(this, binding.content)
     }
 
     private fun renderSectionList() {
@@ -340,7 +338,7 @@ class SettingsActivity : AppCompatActivity() {
             row.addView(labels, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             binding.sectionList.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        applyMonospaceRecursive(binding.sectionList)
+        ThemeRes.applyMonospaceIfNeeded(this, binding.sectionList)
     }
 
     private fun summary(item: Section): String = when (item) {
@@ -968,7 +966,7 @@ class SettingsActivity : AppCompatActivity() {
                 }
             }
         }
-        applyMonospaceRecursive(results)
+        ThemeRes.applyMonospaceIfNeeded(this, results)
     }
 
     /** "TURK HAVA YOLLARI" -> "Turk Hava Yollari"; karışık harfli adlara dokunmaz. */
@@ -1816,16 +1814,6 @@ class SettingsActivity : AppCompatActivity() {
         lp.screenBrightness =
             if (fromMain || scheduled) NightModeHelper.NIGHT_BRIGHTNESS else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window.attributes = lp
-    }
-
-    private fun applyMonospaceRecursive(view: View) {
-        if (!ThemeRes.bool(this, R.attr.visionIsMonospace)) return
-        if (view is TextView) view.typeface = Typeface.MONOSPACE
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                applyMonospaceRecursive(view.getChildAt(i))
-            }
-        }
     }
 
     companion object {

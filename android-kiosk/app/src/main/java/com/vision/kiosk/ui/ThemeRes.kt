@@ -1,11 +1,15 @@
 package com.vision.kiosk.ui
 
 import android.content.Context
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.InsetDrawable
 import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.widget.TextView
+import com.vision.kiosk.R
 import kotlin.math.roundToInt
 
 /** Tema `?attr/vision...` değerlerini çalışma zamanında çözen yardımcı. */
@@ -79,5 +83,21 @@ object ThemeRes {
     fun resId(context: Context, attr: Int): Int {
         val tv = TypedValue()
         return if (context.theme.resolveAttribute(attr, tv, true)) tv.resourceId else 0
+    }
+
+    /** Aktif tema tek aralıklı yazı tipi kullanıyorsa görünüm ağacına uygular. */
+    fun applyMonospaceIfNeeded(context: Context, view: View) {
+        if (!bool(context, R.attr.visionIsMonospace)) return
+        applyMonospaceRecursive(view)
+    }
+
+    /** Görünüm ağacındaki tüm [TextView] bileşenlerine tek aralıklı yazı tipini uygular. */
+    fun applyMonospaceRecursive(view: View) {
+        if (view is TextView) view.typeface = Typeface.MONOSPACE
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                applyMonospaceRecursive(view.getChildAt(i))
+            }
+        }
     }
 }
