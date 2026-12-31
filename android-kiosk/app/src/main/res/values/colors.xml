@@ -81,11 +81,11 @@
     <color name="cyber_warning">#FFB000</color>
     <color name="cyber_danger">#FF4444</color>
 
-    <!-- Gece modu kehribar-loş -->
+    <!-- Gece modu kehribar-loş (WCAG 2.1 AA >= 4.5:1) -->
     <color name="night_root_black">#000000</color>
-    <color name="night_amber_primary">#D97706</color>
-    <color name="night_amber_secondary">#B45309</color>
-    <color name="night_amber_muted">#92400E</color>
+    <color name="night_amber_primary">#F59E0B</color>
+    <color name="night_amber_secondary">#D97706</color>
+    <color name="night_amber_muted">#C26A0A</color>
     <color name="night_amber_track">#451A03</color>
 
     <!-- Theme.Vision.Paper (gün ışığına göre tema) -->

@@ -14,11 +14,18 @@ object ThemeRes {
         return tv.data
     }
 
+    @androidx.annotation.ColorInt
+    fun color(context: Context, attr: Int, night: Boolean): Int =
+        if (night) NightPalette.color(context, attr) else color(context, attr)
+
     fun drawable(context: Context, attr: Int): Drawable? {
         val tv = TypedValue()
         if (!context.theme.resolveAttribute(attr, tv, true)) return null
         return if (tv.resourceId != 0) context.getDrawable(tv.resourceId) else null
     }
+
+    fun drawable(context: Context, attr: Int, night: Boolean): Drawable? =
+        if (night) NightPalette.drawable(context, attr) else drawable(context, attr)
 
     fun bool(context: Context, attr: Int): Boolean {
         val tv = TypedValue()

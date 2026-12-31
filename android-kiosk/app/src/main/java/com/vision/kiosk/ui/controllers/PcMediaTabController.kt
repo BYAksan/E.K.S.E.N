@@ -241,7 +241,7 @@ class PcMediaTabController(
 
         nightClock.visibility = if (nightActive) View.VISIBLE else View.GONE
         nightClock.setTextColor(nightPrimary())
-        nightClock.alpha = if (nightActive) 0.92f else 1.0f
+        nightClock.alpha = 1.0f
 
         renderPcChips()
         renderPresenceBadge()
@@ -264,7 +264,7 @@ class PcMediaTabController(
             artistText.gravity = Gravity.CENTER_HORIZONTAL
 
             sourceBadge.setBackgroundColor(rootBlack)
-            sourceBadge.alpha = 0.70f
+            sourceBadge.alpha = 1.0f
             sourceText.setTextColor(textSecondary)
             titleText.setTextColor(textPrimary)
             artistText.setTextColor(textSecondary)
@@ -275,11 +275,11 @@ class PcMediaTabController(
                     if (btn === btnPlayPause) R.drawable.bg_night_ring else R.drawable.bg_night_flat
                 )
                 btn.imageTintList = nightTint
-                btn.alpha = 0.45f
+                btn.alpha = 1.0f
             }
 
-            pairingCard.setBackgroundColor(rootBlack)
-            pairingCard.alpha = 0.35f
+            pairingCard.setBackgroundResource(R.drawable.bg_night_flat)
+            pairingCard.alpha = 1.0f
             pairingIcon.imageTintList = ColorStateList.valueOf(textSecondary)
             pairingTitle.setTextColor(textPrimary)
             pairingSubtitle.setTextColor(textSecondary)
