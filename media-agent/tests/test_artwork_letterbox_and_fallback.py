@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import http.server
 import io
-import threading
 
 from PIL import Image, ImageDraw
 
+from tests.helpers import (
+    FakeMediaProps,
+    FakePlaybackType,
+    FakeSmtcManager,
+    FakeSmtcSession,
+    FakeThumbRef,
+    bind_fake_winrt,
+    local_http_server,
+    make_png_handler,
+)
 from vision_media_agent.artwork import (
     ASPECT_MAX_BOXES,
     JPEG_QUALITY,
@@ -98,24 +106,8 @@ def test_artwork_processor_uses_youtube_fallback_when_art_url_missing(monkeypatc
     png_bytes = buf.getvalue()
     requested: list[str] = []
 
-    class _Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            requested.append(self.path)
-            self.send_response(200)
-            self.send_header("Content-Type", "image/png")
-            self.send_header("Content-Length", str(len(png_bytes)))
-            self.end_headers()
-            self.wfile.write(png_bytes)
-
-        def log_message(self, format: str, *args: object) -> None:
-            return None
-
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    port = server.server_address[1]
-
-    try:
+    handler = make_png_handler(png_bytes, on_get=lambda req: requested.append(req.path))
+    with local_http_server(handler) as port:
         monkeypatch.setattr(artwork_mod, "youtube_hires_thumbnail_urls", lambda url: ())
         monkeypatch.setattr(
             artwork_mod,
@@ -137,9 +129,6 @@ def test_artwork_processor_uses_youtube_fallback_when_art_url_missing(monkeypatc
         assert len(art_hash) == 64
         assert art_b64 is not None
         assert requested == ["/vi/dQw4w9WgXcQ/hqdefault.jpg"]
-    finally:
-        server.shutdown()
-        server.server_close()
 
 
 def test_linux_mpris_propagates_xesam_url_to_snapshot() -> None:
@@ -190,94 +179,19 @@ def test_linux_mpris_propagates_xesam_url_to_snapshot() -> None:
 
 
 def test_windows_smtc_retries_thumbnail_once_on_track_switch() -> None:
-    class _FakePlaybackType:
-        VIDEO = 2
-        MUSIC = 1
-
-    class _FakeStatus:
-        PLAYING = 4
-        PAUSED = 5
-        STOPPED = 2
-
-    class _FakeInputStreamOptions:
-        NONE = 0
-
-    class _FakeBuffer:
-        def __init__(self, capacity: int, length: int | None = None, data: bytes | None = None) -> None:
-            self._buf = bytearray(data if data is not None else b"\x00" * capacity)
-            self.length = capacity if length is None else length
-
-        def __buffer__(self, flags: int) -> memoryview:
-            return memoryview(self._buf)
-
-    class _FakeStream:
-        def __init__(self, payload: bytes) -> None:
-            self.size = len(payload)
-            self._payload = payload
-
-        async def read_async(self, _buf: _FakeBuffer, size: int, _opts: int) -> _FakeBuffer:
-            return _FakeBuffer(size, length=len(self._payload), data=self._payload)
-
-        def close(self) -> None:
-            return None
-
-    class _FakeThumbRef:
-        def __init__(self, payload: bytes) -> None:
-            self._payload = payload
-
-        async def open_read_async(self) -> _FakeStream:
-            return _FakeStream(self._payload)
-
-    class _FakeMediaProps:
-        def __init__(self, title: str, thumb: _FakeThumbRef | None) -> None:
-            self.title = title
-            self.artist = "Artist"
-            self.album_artist = ""
-            self.playback_type = _FakePlaybackType.VIDEO
-            self.thumbnail = thumb
-
-    class _FakePlaybackInfo:
-        playback_status = _FakeStatus.PLAYING
-        playback_type = _FakePlaybackType.VIDEO
-        controls = None
-
-    class _FakeSession:
-        source_app_user_model_id = "msedge.exe"
-
-        def __init__(self) -> None:
-            self.calls = 0
-
-        def get_playback_info(self) -> _FakePlaybackInfo:
-            return _FakePlaybackInfo()
-
-        async def try_get_media_properties_async(self) -> _FakeMediaProps:
-            self.calls += 1
-            # First call on switch has no thumbnail; retry call succeeds!
-            if self.calls == 1:
-                return _FakeMediaProps("New Video", thumb=None)
-            return _FakeMediaProps("New Video", thumb=_FakeThumbRef(b"THUMB_OK"))
-
-        def get_timeline_properties(self):
-            return None
-
-    class _FakeManager:
-        def __init__(self, session: _FakeSession) -> None:
-            self._session = session
-
-        def get_sessions(self) -> list[_FakeSession]:
-            return [self._session]
+    def _props_for_call(call_count: int) -> FakeMediaProps:
+        # First call on switch has no thumbnail; retry call succeeds!
+        thumb = None if call_count == 1 else FakeThumbRef(b"THUMB_OK")
+        return FakeMediaProps("New Video", playback_type=FakePlaybackType.VIDEO, thumbnail=thumb)
 
     async def _run() -> None:
-        session = _FakeSession()
-        backend = WindowsSmtcBackend(retry_delay_sec=0.01)
-        backend._manager = _FakeManager(session)
-        backend._import_winrt = lambda: (  # type: ignore[method-assign]
-            _FakePlaybackType,
-            None,
-            _FakeStatus,
-            _FakeBuffer,
-            _FakeInputStreamOptions,
+        session = FakeSmtcSession(
+            "msedge.exe",
+            playback_type=FakePlaybackType.VIDEO,
+            props_factory=_props_for_call,
         )
+        backend = WindowsSmtcBackend(retry_delay_sec=0.01)
+        bind_fake_winrt(backend, FakeSmtcManager([session]))
         snap = await backend.snapshot()
         assert snap.art_bytes == b"THUMB_OK"
         assert session.calls == 2

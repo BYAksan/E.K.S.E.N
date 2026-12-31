@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.helpers import run_test_session, tcp_server
 from vision_media_agent import client as client_mod
 from vision_media_agent.backends.base import MediaBackend, MediaSnapshot
 from vision_media_agent.client import run_session
@@ -127,24 +128,14 @@ def test_ping_pong_survives_three_second_slow_deck_exec_under_read_timeout(
                 writer.close()
                 await writer.wait_closed()
 
-        server = await asyncio.start_server(handle_client, "127.0.0.1", 0)
-        port = server.sockets[0].getsockname()[1]
-        cfg = AgentConfig(device_id="lin-slow-focus", device_name="Laptop", token="a" * 64)
-
-        try:
-            await run_session(
-                host="127.0.0.1",
-                port=port,
-                config=cfg,
-                backend=backend,
-                config_path=tmp_path / "cfg.json",
-                ping_interval=10.0,
-                read_timeout=1.0,
-                poll_interval=0.5,
-            )
-        finally:
-            server.close()
-            await server.wait_closed()
+        await run_test_session(
+            handle_client,
+            backend=backend,
+            config_path=tmp_path / "cfg.json",
+            device_id="lin-slow-focus",
+            token="a" * 64,
+            read_timeout=1.0,
+        )
 
         assert focused == ["focus_teams"]
         assert len(pong_latencies_ms) == 5
@@ -192,24 +183,13 @@ def test_ping_pong_responsive_during_slow_media_cmd_and_preserves_fifo(tmp_path:
                 writer.close()
                 await writer.wait_closed()
 
-        server = await asyncio.start_server(handle_client, "127.0.0.1", 0)
-        port = server.sockets[0].getsockname()[1]
-        cfg = AgentConfig(device_id="lin-slow-cmd", device_name="Laptop", token="b" * 64)
-
-        try:
-            await run_session(
-                host="127.0.0.1",
-                port=port,
-                config=cfg,
-                backend=backend,
-                config_path=tmp_path / "cfg.json",
-                ping_interval=10.0,
-                read_timeout=1.5,
-                poll_interval=0.5,
-            )
-        finally:
-            server.close()
-            await server.wait_closed()
+        await run_test_session(
+            handle_client,
+            backend=backend,
+            config_path=tmp_path / "cfg.json",
+            device_id="lin-slow-cmd",
+            token="b" * 64,
+        )
 
         assert len(pong_latency_ms) == 1
         assert pong_latency_ms[0] < 100.0
@@ -263,26 +243,15 @@ def test_command_queue_full_drops_excess_without_blocking_reader(
                 writer.close()
                 await writer.wait_closed()
 
-        server = await asyncio.start_server(handle_client, "127.0.0.1", 0)
-        port = server.sockets[0].getsockname()[1]
-        cfg = AgentConfig(device_id="lin-queue-full", device_name="Laptop", token="c" * 64)
-
-        try:
-            with caplog.at_level(logging.WARNING, logger="vision_media_agent.client"):
-                await run_session(
-                    host="127.0.0.1",
-                    port=port,
-                    config=cfg,
-                    backend=backend,
-                    config_path=tmp_path / "cfg.json",
-                    ping_interval=10.0,
-                    read_timeout=1.5,
-                    poll_interval=0.5,
-                    command_queue_maxsize=2,
-                )
-        finally:
-            server.close()
-            await server.wait_closed()
+        with caplog.at_level(logging.WARNING, logger="vision_media_agent.client"):
+            await run_test_session(
+                handle_client,
+                backend=backend,
+                config_path=tmp_path / "cfg.json",
+                device_id="lin-queue-full",
+                token="c" * 64,
+                command_queue_maxsize=2,
+            )
 
         assert pong_received is True
         assert backend.calls == [("seek", 1000), ("seek", 2000), ("seek", 3000)]
@@ -327,25 +296,14 @@ def test_command_worker_isolates_unexpected_exceptions(
                 writer.close()
                 await writer.wait_closed()
 
-        server = await asyncio.start_server(handle_client, "127.0.0.1", 0)
-        port = server.sockets[0].getsockname()[1]
-        cfg = AgentConfig(device_id="lin-worker-exc", device_name="Laptop", token="d" * 64)
-
-        try:
-            with caplog.at_level(logging.WARNING, logger="vision_media_agent.client"):
-                await run_session(
-                    host="127.0.0.1",
-                    port=port,
-                    config=cfg,
-                    backend=backend,
-                    config_path=tmp_path / "cfg.json",
-                    ping_interval=10.0,
-                    read_timeout=1.5,
-                    poll_interval=0.5,
-                )
-        finally:
-            server.close()
-            await server.wait_closed()
+        with caplog.at_level(logging.WARNING, logger="vision_media_agent.client"):
+            await run_test_session(
+                handle_client,
+                backend=backend,
+                config_path=tmp_path / "cfg.json",
+                device_id="lin-worker-exc",
+                token="d" * 64,
+            )
 
         assert calls == ["boom", "focus_mail"]
         assert backend.calls == [("next", None)]
@@ -372,23 +330,13 @@ def test_command_worker_cleaned_up_on_disconnect_and_cancellation(tmp_path: Path
                 writer.close()
                 await writer.wait_closed()
 
-        server = await asyncio.start_server(handle_close, "127.0.0.1", 0)
-        port = server.sockets[0].getsockname()[1]
-        cfg = AgentConfig(device_id="lin-cleanup-1", device_name="Laptop", token="e" * 64)
-        try:
-            await run_session(
-                host="127.0.0.1",
-                port=port,
-                config=cfg,
-                backend=backend_close,
-                config_path=tmp_path / "cfg1.json",
-                ping_interval=10.0,
-                read_timeout=1.5,
-                poll_interval=0.5,
-            )
-        finally:
-            server.close()
-            await server.wait_closed()
+        await run_test_session(
+            handle_close,
+            backend=backend_close,
+            config_path=tmp_path / "cfg1.json",
+            device_id="lin-cleanup-1",
+            token="e" * 64,
+        )
 
         assert backend_close.cancelled.is_set()
         assert not [t for t in asyncio.all_tasks() if t.get_name() == "vision-command-worker"]
@@ -408,30 +356,27 @@ def test_command_worker_cleaned_up_on_disconnect_and_cancellation(tmp_path: Path
                 writer.close()
                 await writer.wait_closed()
 
-        server2 = await asyncio.start_server(handle_cancel, "127.0.0.1", 0)
-        port2 = server2.sockets[0].getsockname()[1]
-        session_task = asyncio.create_task(
-            run_session(
-                host="127.0.0.1",
-                port=port2,
-                # Ayrı yapılandırma: ilk oturum kendi adresini cfg içine kaydetti.
-                config=AgentConfig(device_id="lin-cleanup-2", device_name="Laptop", token="e" * 64),
-                backend=backend_cancel,
-                config_path=tmp_path / "cfg2.json",
-                ping_interval=10.0,
-                read_timeout=1.5,
-                poll_interval=0.5,
+        async with tcp_server(handle_cancel) as port2:
+            session_task = asyncio.create_task(
+                run_session(
+                    host="127.0.0.1",
+                    port=port2,
+                    # Ayrı yapılandırma: ilk oturum kendi adresini cfg içine kaydetti.
+                    config=AgentConfig(device_id="lin-cleanup-2", device_name="Laptop", token="e" * 64),
+                    backend=backend_cancel,
+                    config_path=tmp_path / "cfg2.json",
+                    ping_interval=10.0,
+                    read_timeout=1.5,
+                    poll_interval=0.5,
+                )
             )
-        )
-        try:
-            await asyncio.wait_for(backend_cancel.first_started.wait(), timeout=2.0)
-            session_task.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await session_task
-        finally:
-            server_done.set()
-            server2.close()
-            await server2.wait_closed()
+            try:
+                await asyncio.wait_for(backend_cancel.first_started.wait(), timeout=2.0)
+                session_task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await session_task
+            finally:
+                server_done.set()
 
         assert backend_cancel.cancelled.is_set()
         assert not [t for t in asyncio.all_tasks() if t.get_name() == "vision-command-worker"]

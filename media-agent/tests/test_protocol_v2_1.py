@@ -7,6 +7,13 @@ import datetime as dt
 import json
 from pathlib import Path
 
+from tests.helpers import (
+    FakeMediaProps,
+    FakeSmtcManager,
+    FakeSmtcSession,
+    FakeTimeline,
+    bind_fake_winrt,
+)
 from vision_media_agent.backends.base import MediaBackend, MediaSnapshot
 from vision_media_agent.backends.linux_mpris import LinuxMprisBackend
 from vision_media_agent.backends.windows_smtc import WindowsSmtcBackend
@@ -182,41 +189,19 @@ def test_mpris_and_smtc_progress_and_seek() -> None:
     # Windows SMTC progress + seek
     smtc_seeks: list[int] = []
 
-    class _FakePlaybackType:
-        VIDEO = 2
-        MUSIC = 1
-
-    class _FakeStatus:
-        PLAYING = 4
-        PAUSED = 5
-        STOPPED = 2
-
-    class _FakeTimeline:
-        last_updated_time = None
-        position = dt.timedelta(seconds=25)
-        start_time = dt.timedelta(seconds=0)
-        end_time = dt.timedelta(seconds=120)
-
-    class _FakeSession:
-        source_app_user_model_id = "Spotify.exe"
-
-        def get_playback_info(self):
-            return type("I", (), {"playback_status": _FakeStatus.PLAYING, "playback_type": 1, "controls": None})()
-
-        async def try_get_media_properties_async(self):
-            return type("P", (), {"title": "Track", "artist": "Art", "album_artist": "", "playback_type": 1, "thumbnail": None})()
-
-        def get_timeline_properties(self):
-            return _FakeTimeline()
-
-        async def try_change_playback_position_async(self, ticks: int) -> bool:
-            smtc_seeks.append(ticks)
-            return True
+    def _record_seek(ticks: int) -> bool:
+        smtc_seeks.append(ticks)
+        return True
 
     async def _run_smtc() -> None:
+        session = FakeSmtcSession(
+            "Spotify.exe",
+            props=FakeMediaProps("Track", "Art"),
+            timeline=FakeTimeline(position=dt.timedelta(seconds=25), end_time=dt.timedelta(seconds=120)),
+            on_seek=_record_seek,
+        )
         backend = WindowsSmtcBackend(retry_delay_sec=0.0)
-        backend._manager = type("M", (), {"get_sessions": lambda self: [_FakeSession()]})()
-        backend._import_winrt = lambda: (_FakePlaybackType, None, _FakeStatus, None, None)  # type: ignore[method-assign]
+        bind_fake_winrt(backend, FakeSmtcManager([session]))
         snap = await backend.snapshot()
         assert snap.position_ms == 25_000
         assert snap.duration_ms == 120_000

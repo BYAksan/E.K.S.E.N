@@ -7,6 +7,15 @@ import sys
 
 import pytest
 
+from tests.helpers import (
+    FakeMediaProps,
+    FakeSmtcManager,
+    FakeSmtcSession,
+    FakeStatus,
+    FakeStream,
+    FakeThumbRef,
+    bind_fake_winrt,
+)
 from vision_media_agent.backends import (
     MediaSessionCandidate,
     UnsupportedPlatformError,
@@ -282,97 +291,17 @@ def test_linux_mpris_concurrent_playing_no_flap_prunes_and_fast_cmd() -> None:
 
 
 def test_windows_smtc_slices_returned_buffer_and_prunes_stale_sessions() -> None:
-    class _FakePlaybackType:
-        VIDEO = 2
-        MUSIC = 1
-
-    class _FakeStatus:
-        PLAYING = 4
-        PAUSED = 5
-        STOPPED = 2
-
-    class _FakeInputStreamOptions:
-        NONE = 0
-
-    class _FakeBuffer:
-        def __init__(self, capacity: int, length: int | None = None, data: bytes | None = None) -> None:
-            self._buf = bytearray(data if data is not None else b"\x00" * capacity)
-            self.length = capacity if length is None else length
-
-        def __buffer__(self, flags: int) -> memoryview:
-            return memoryview(self._buf)
-
-    class _FakeStream:
-        def __init__(self, total_cap: int, actual: bytes) -> None:
-            self.size = total_cap
-            self._actual = actual
-            self.closed = False
-
-        async def read_async(self, buf: _FakeBuffer, size: int, _opts: int) -> _FakeBuffer:
-            padded = self._actual + b"\x99" * (size - len(self._actual))
-            return _FakeBuffer(size, length=len(self._actual), data=padded)
-
-        def close(self) -> None:
-            self.closed = True
-
-    class _FakeThumbRef:
-        def __init__(self, stream: _FakeStream) -> None:
-            self._stream = stream
-
-        async def open_read_async(self) -> _FakeStream:
-            return self._stream
-
-    class _FakeMediaProps:
-        def __init__(self, title: str, artist: str, thumb: _FakeThumbRef | None = None) -> None:
-            self.title = title
-            self.artist = artist
-            self.album_artist = ""
-            self.playback_type = _FakePlaybackType.MUSIC
-            self.thumbnail = thumb
-
-    class _FakePlaybackInfo:
-        def __init__(self, status: int) -> None:
-            self.playback_status = status
-            self.playback_type = _FakePlaybackType.MUSIC
-            self.controls = None
-
-    class _FakeSession:
-        def __init__(self, aumid: str, status: int, title: str, artist: str, thumb: _FakeThumbRef | None = None) -> None:
-            self.source_app_user_model_id = aumid
-            self._status = status
-            self._props = _FakeMediaProps(title, artist, thumb=thumb)
-
-        def get_playback_info(self) -> _FakePlaybackInfo:
-            return _FakePlaybackInfo(self._status)
-
-        async def try_get_media_properties_async(self) -> _FakeMediaProps:
-            return self._props
-
-        def get_timeline_properties(self):
-            return None
-
-    class _FakeManager:
-        def __init__(self) -> None:
-            self.sessions: list[_FakeSession] = []
-
-        def get_sessions(self) -> list[_FakeSession]:
-            return list(self.sessions)
-
     async def _run() -> None:
         backend = WindowsSmtcBackend()
-        manager = _FakeManager()
-        backend._manager = manager
-        backend._import_winrt = lambda: (  # type: ignore[method-assign]
-            _FakePlaybackType,
-            None,
-            _FakeStatus,
-            _FakeBuffer,
-            _FakeInputStreamOptions,
-        )
+        manager = bind_fake_winrt(backend, FakeSmtcManager())
 
-        stream = _FakeStream(total_cap=16, actual=b"JPEGDATA")
+        stream = FakeStream(b"JPEGDATA", total_cap=16)
         manager.sessions = [
-            _FakeSession("Spotify.exe", _FakeStatus.PLAYING, "Track 1", "Artist 1", thumb=_FakeThumbRef(stream)),
+            FakeSmtcSession(
+                "Spotify.exe",
+                status=FakeStatus.PLAYING,
+                props=FakeMediaProps("Track 1", "Artist 1", thumbnail=FakeThumbRef(stream)),
+            ),
         ]
         snap = await backend.snapshot()
         assert snap.art_bytes == b"JPEGDATA"
