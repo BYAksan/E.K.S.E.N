@@ -10,6 +10,7 @@
     <string name="apps_web_back_cd">Geri</string>
     <string name="apps_web_reload_cd">Yenile</string>
     <string name="apps_web_close_cd">Kapat</string>
+    <string name="apps_web_fullscreen_exit_cd">Tam ekrandan çık</string>
     <string name="apps_web_night_bypass">Gece Karartmasını Geçici Bırak</string>
     <string name="apps_web_night_bypass_on">Karartma Bırakıldı</string>
     <string name="apps_web_error_title">Servis uyanıyor olabilir</string>

@@ -1,6 +1,7 @@
 package com.vision.kiosk.ui.controllers
 
 import android.util.TypedValue
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Drawable
 import android.app.AlertDialog
@@ -17,6 +18,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.webkit.WebChromeClient
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -33,8 +35,10 @@ import com.vision.kiosk.data.VisionPrefs
 import com.vision.kiosk.model.AppShortcut
 import com.vision.kiosk.model.HomelabState
 import com.vision.kiosk.ui.AppsCardRenderState
+import com.vision.kiosk.ui.FullscreenExitOverlayState
 import com.vision.kiosk.ui.PackageInstallCache
 import com.vision.kiosk.ui.ThemeRes
+import com.vision.kiosk.ui.TouchObservingFrameLayout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -87,7 +91,9 @@ class AppsTabController(
     private val webErrorSubtitle: TextView = root.findViewById(R.id.appsWebErrorSubtitle)
     private val webErrorDetail: TextView = root.findViewById(R.id.appsWebErrorDetail)
     private val btnWebRetry: TextView = root.findViewById(R.id.btnWebRetry)
-    private val webFullscreenContainer: FrameLayout = root.findViewById(R.id.appsWebFullscreenContainer)
+    private val webFullscreenContainer: TouchObservingFrameLayout = root.findViewById(R.id.appsWebFullscreenContainer)
+    private val webFullscreenVideoSlot: FrameLayout = root.findViewById(R.id.appsWebFullscreenVideoSlot)
+    private val btnWebFullscreenExit: ImageButton = root.findViewById(R.id.btnWebFullscreenExit)
 
     private var currentHost: String = AppShortcutsRegistry.normalizeHost(prefs.lowLevelHost)
     private var currentCustomJson: String = prefs.customAppShortcutsJson
@@ -116,6 +122,7 @@ class AppsTabController(
 
     private var customFullscreenView: View? = null
     private var customFullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private val fullscreenExitState = FullscreenExitOverlayState()
 
     private val webHost = KioskWebViewHost(
         context = context,
@@ -137,6 +144,12 @@ class AppsTabController(
 
     private val hideStatusRunnable = Runnable {
         statusBanner.visibility = View.GONE
+    }
+
+    private val hideFullscreenExitRunnable = Runnable {
+        applyFullscreenExitDecision(
+            fullscreenExitState.onAutoHideTimeout(isTouchExplorationEnabled())
+        )
     }
 
     /** Gece modu karartmasının WebView için geçici olarak bırakıldığını MainActivity'e bildirir. */
@@ -162,6 +175,16 @@ class AppsTabController(
         }
         btnWebNightBypass.setOnClickListener {
             setNightDimBypassed(!nightDimBypassed)
+        }
+        btnWebFullscreenExit.setOnClickListener {
+            hideFullscreenView()
+        }
+        webFullscreenContainer.onTouchObserved = {
+            if (customFullscreenView != null) {
+                applyFullscreenExitDecision(
+                    fullscreenExitState.onUserInteraction(isTouchExplorationEnabled())
+                )
+            }
         }
         applyTheme()
     }
@@ -283,6 +306,7 @@ class AppsTabController(
         scanJob = null
         scope.cancel()
         root.removeCallbacks(hideStatusRunnable)
+        root.removeCallbacks(hideFullscreenExitRunnable)
         destroyWebView()
     }
 
@@ -368,6 +392,14 @@ class AppsTabController(
         btnWebReload.imageTintList = ColorStateList.valueOf(textPrimary)
         btnWebClose.background = ThemeRes.drawable(context, R.attr.visionDangerButtonDrawable)
         btnWebClose.imageTintList = ColorStateList.valueOf(danger)
+
+        if (nightActive) {
+            btnWebFullscreenExit.background = ContextCompat.getDrawable(context, R.drawable.bg_night_line_strong)
+            btnWebFullscreenExit.imageTintList = ColorStateList.valueOf(nightPrimary())
+        } else {
+            btnWebFullscreenExit.background = ContextCompat.getDrawable(context, R.drawable.bg_fullscreen_exit_button)
+            btnWebFullscreenExit.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        }
 
         webErrorOverlay.setBackgroundColor(bg)
         webErrorIcon.imageTintList = ColorStateList.valueOf(if (nightActive) nightPrimary() else warning)
@@ -721,8 +753,8 @@ class AppsTabController(
         customFullscreenView = view
         customFullscreenCallback = callback
         webFullscreenContainer.keepScreenOn = true
-        webFullscreenContainer.removeAllViews()
-        webFullscreenContainer.addView(
+        webFullscreenVideoSlot.removeAllViews()
+        webFullscreenVideoSlot.addView(
             view,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -730,19 +762,40 @@ class AppsTabController(
             )
         )
         webFullscreenContainer.visibility = View.VISIBLE
+        applyFullscreenExitDecision(
+            fullscreenExitState.onFullscreenEntered(isTouchExplorationEnabled())
+        )
     }
 
     private fun hideFullscreenView() {
         webFullscreenContainer.keepScreenOn = false
+        applyFullscreenExitDecision(fullscreenExitState.onFullscreenExited())
         val view = customFullscreenView ?: return
         val callback = customFullscreenCallback
         customFullscreenView = null
         customFullscreenCallback = null
-        webFullscreenContainer.removeView(view)
+        webFullscreenVideoSlot.removeView(view)
+        webFullscreenVideoSlot.removeAllViews()
         webFullscreenContainer.visibility = View.GONE
         try {
             callback?.onCustomViewHidden()
         } catch (_: Throwable) {
+        }
+    }
+
+    private fun isTouchExplorationEnabled(): Boolean {
+        val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        return am?.isTouchExplorationEnabled == true
+    }
+
+    private fun applyFullscreenExitDecision(decision: FullscreenExitOverlayState.OverlayDecision) {
+        if (decision.cancelPendingAutoHide) {
+            root.removeCallbacks(hideFullscreenExitRunnable)
+        }
+        btnWebFullscreenExit.visibility = if (decision.buttonVisible) View.VISIBLE else View.GONE
+        val delayMs = decision.scheduleAutoHideDelayMs
+        if (delayMs != null) {
+            root.postDelayed(hideFullscreenExitRunnable, delayMs)
         }
     }
 
