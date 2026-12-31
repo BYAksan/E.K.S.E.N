@@ -14,8 +14,10 @@ import android.os.SystemClock
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -54,6 +56,7 @@ import com.vision.kiosk.model.WeatherData
 import com.vision.kiosk.model.WorkNotificationItem
 import com.vision.kiosk.ui.MetricGaugeMath
 import com.vision.kiosk.ui.ResponsiveMetrics
+import com.vision.kiosk.ui.SideRailGestureDetector
 import com.vision.kiosk.ui.SystemUi
 import com.vision.kiosk.model.VisionTheme
 import com.vision.kiosk.ui.ActiveTheme
@@ -158,6 +161,10 @@ class MainActivity : AppCompatActivity() {
     private var nightActive = false
     private var lastTouchMs = -60_000L
     private var imeVisible = false
+    private var isRailOpen = true
+    private lateinit var edgeSwipeDetector: SideRailGestureDetector
+    private val railInterpolator = DecelerateInterpolator()
+    private val edgeHandlePillDrawable = GradientDrawable()
     private var currentMode = ScreenMode.MAGIC_MIRROR
     private var notifFilter = NotifFilter.ALL
     private var hasUnreadWorkNotif = false
@@ -270,6 +277,10 @@ class MainActivity : AppCompatActivity() {
             renderBatteryBadge()
         }
         idleEcoController = IdleEcoController(prefs.idleEcoTimeoutMin, SystemClock.elapsedRealtime())
+        edgeSwipeDetector = SideRailGestureDetector.create(
+            density = resources.displayMetrics.density,
+            touchSlopPx = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+        )
         lastMarketWatchlistJson = prefs.marketWatchlistJson
 
         initControllers()
@@ -401,7 +412,8 @@ class MainActivity : AppCompatActivity() {
         applyResponsiveSizes()
         requestedMode?.let { applyMode(it, save = true, animate = false) }
         requestedMode = null
-        showTopBarAndScheduleHide()
+        openRail(animate = false)
+        if (currentMode == ScreenMode.PC_MEDIA) showMediaToolsAndScheduleHide()
 
         idleEcoController.setTimeoutMinutes(prefs.idleEcoTimeoutMin)
         idleEcoController.recordInteraction(SystemClock.elapsedRealtime())
@@ -451,6 +463,10 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(feedbackRunnable)
         handler.removeCallbacks(notifFeedbackRunnable)
         handler.removeCallbacks(hideTopBarRunnable)
+        handler.removeCallbacks(hideMediaToolsRunnable)
+        binding.topBar.animate().cancel()
+        binding.railScrim.animate().cancel()
+        binding.railEdgeHandle.animate().cancel()
     }
 
     override fun onDestroy() {
@@ -458,6 +474,7 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(feedbackRunnable)
         handler.removeCallbacks(notifFeedbackRunnable)
         handler.removeCallbacks(hideTopBarRunnable)
+        handler.removeCallbacks(hideMediaToolsRunnable)
         batteryMonitor.stop()
         MediaHostRuntime.detach(mediaHostListener)
         aiController.release()
@@ -471,6 +488,10 @@ class MainActivity : AppCompatActivity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        if (isRailOpen) {
+            closeRail(animate = true)
+            return
+        }
         if (currentMode == ScreenMode.APPS && appsController.handleBackPressed()) {
             return
         }
@@ -524,41 +545,199 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ üst bar
 
-    private val hideTopBarRunnable = Runnable { hideTopBar() }
+    private val hideTopBarRunnable = Runnable { closeRail(animate = true) }
 
-    private fun showTopBarAndScheduleHide() {
-        binding.topBar.visibility = View.VISIBLE
-        if (::pcMediaController.isInitialized) pcMediaController.setToolsVisible(true)
+    private val hideMediaToolsRunnable = Runnable {
+        if (::pcMediaController.isInitialized) pcMediaController.setToolsVisible(false)
+    }
+
+    private fun railWidthPx(): Float = RAIL_WIDTH_DP * resources.displayMetrics.density
+
+    private fun edgeHandleTargetAlpha(): Float =
+        if (isNightOrEcoVisual()) EDGE_HANDLE_ALPHA_NIGHT else EDGE_HANDLE_ALPHA_DAY
+
+    private fun scheduleRailAutoHide() {
         handler.removeCallbacks(hideTopBarRunnable)
         handler.postDelayed(hideTopBarRunnable, TOP_BAR_AUTO_HIDE_MS)
     }
 
-    private fun hideTopBar() {
-        binding.topBar.visibility = View.GONE
-        if (::pcMediaController.isInitialized) pcMediaController.setToolsVisible(false)
+    private fun showMediaToolsAndScheduleHide() {
+        if (::pcMediaController.isInitialized) pcMediaController.setToolsVisible(true)
+        handler.removeCallbacks(hideMediaToolsRunnable)
+        handler.postDelayed(hideMediaToolsRunnable, TOP_BAR_AUTO_HIDE_MS)
+    }
+
+    private fun showTopBarAndScheduleHide() {
+        openRail(animate = true)
+    }
+
+    private fun openRail(animate: Boolean) {
+        isRailOpen = true
+        edgeSwipeDetector.reset()
+
+        val rail = binding.topBar
+        val scrim = binding.railScrim
+        val handle = binding.railEdgeHandle
+
+        rail.animate().cancel()
+        scrim.animate().cancel()
+        handle.animate().cancel()
+
+        rail.visibility = View.VISIBLE
+        rail.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        rail.isClickable = true
+        rail.isFocusable = true
+        rail.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+
+        scrim.visibility = View.VISIBLE
+        scrim.isClickable = true
+
+        handle.isClickable = false
+        handle.isFocusable = false
+
+        if (animate) {
+            rail.animate()
+                .translationX(0f)
+                .setDuration(RAIL_ANIM_MS)
+                .setInterpolator(railInterpolator)
+                .start()
+            scrim.animate()
+                .alpha(1f)
+                .setDuration(RAIL_ANIM_MS)
+                .setInterpolator(railInterpolator)
+                .start()
+            handle.animate()
+                .alpha(0f)
+                .setDuration(RAIL_ANIM_MS / 2)
+                .withEndAction {
+                    if (isRailOpen) handle.visibility = View.GONE
+                }
+                .start()
+        } else {
+            rail.translationX = 0f
+            scrim.alpha = 1f
+            handle.alpha = 0f
+            handle.visibility = View.GONE
+        }
+
+        scheduleRailAutoHide()
+    }
+
+    private fun closeRail(animate: Boolean) {
+        isRailOpen = false
+        handler.removeCallbacks(hideTopBarRunnable)
+
+        val rail = binding.topBar
+        val scrim = binding.railScrim
+        val handle = binding.railEdgeHandle
+        val closedX = -railWidthPx()
+        val targetHandleAlpha = edgeHandleTargetAlpha()
+
+        rail.animate().cancel()
+        scrim.animate().cancel()
+        handle.animate().cancel()
+
+        rail.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        rail.isClickable = false
+        rail.isFocusable = false
+        rail.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+
+        scrim.isClickable = false
+
+        handle.visibility = View.VISIBLE
+        handle.isClickable = true
+        handle.isFocusable = true
+
+        if (animate) {
+            rail.animate()
+                .translationX(closedX)
+                .setDuration(RAIL_ANIM_MS)
+                .setInterpolator(railInterpolator)
+                .withEndAction {
+                    if (!isRailOpen) rail.visibility = View.INVISIBLE
+                }
+                .start()
+            scrim.animate()
+                .alpha(0f)
+                .setDuration(RAIL_ANIM_MS)
+                .setInterpolator(railInterpolator)
+                .withEndAction {
+                    if (!isRailOpen) scrim.visibility = View.GONE
+                }
+                .start()
+            handle.animate()
+                .alpha(targetHandleAlpha)
+                .setDuration(RAIL_ANIM_MS)
+                .setInterpolator(railInterpolator)
+                .start()
+        } else {
+            rail.translationX = closedX
+            rail.visibility = View.INVISIBLE
+            scrim.alpha = 0f
+            scrim.visibility = View.GONE
+            handle.alpha = targetHandleAlpha
+        }
+    }
+
+    private fun isTouchInsideView(view: View, rawX: Float, rawY: Float): Boolean {
+        if (view.visibility != View.VISIBLE) return false
+        val loc = IntArray(2)
+        view.getLocationOnScreen(loc)
+        return rawX >= loc[0] && rawX <= loc[0] + view.width &&
+            rawY >= loc[1] && rawY <= loc[1] + view.height
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.action == MotionEvent.ACTION_DOWN) {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             lastTouchMs = SystemClock.elapsedRealtime()
-            val exitedEco = idleEcoController.recordInteraction(SystemClock.elapsedRealtime())
+            val exitedEco = idleEcoController.recordInteraction(lastTouchMs)
             if (exitedEco) {
+                edgeSwipeDetector.reset()
                 applyVisualState()
                 updatePollerRelaxedState()
-                showTopBarAndScheduleHide()
+                if (currentMode == ScreenMode.PC_MEDIA) showMediaToolsAndScheduleHide()
                 return true
             }
-            if (binding.topBar.visibility != View.VISIBLE) {
-                showTopBarAndScheduleHide()
-                if (ev.x <= RAIL_WIDTH_DP * resources.displayMetrics.density) return true
-                return super.dispatchTouchEvent(ev)
-            }
-            showTopBarAndScheduleHide()
         }
+
+        if (isRailOpen) {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN && ev.x <= railWidthPx()) {
+                scheduleRailAutoHide()
+            }
+            return super.dispatchTouchEvent(ev)
+        }
+
+        when (edgeSwipeDetector.onTouchEvent(ev.actionMasked, ev.x, ev.y, railOpen = false)) {
+            SideRailGestureDetector.Result.TRIGGER_OPEN -> {
+                val cancelEvent = MotionEvent.obtain(ev)
+                cancelEvent.action = MotionEvent.ACTION_CANCEL
+                super.dispatchTouchEvent(cancelEvent)
+                cancelEvent.recycle()
+                openRail(animate = true)
+                return true
+            }
+            SideRailGestureDetector.Result.CONSUME -> return true
+            SideRailGestureDetector.Result.PASS_THROUGH -> Unit
+        }
+
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN &&
+            currentMode == ScreenMode.PC_MEDIA &&
+            !isTouchInsideView(binding.railEdgeHandle, ev.rawX, ev.rawY)
+        ) {
+            showMediaToolsAndScheduleHide()
+        }
+
         return super.dispatchTouchEvent(ev)
     }
 
     private fun setupTopBar() {
+        binding.railEdgeHandle.setOnClickListener { openRail(animate = true) }
+        binding.railScrim.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && isRailOpen) {
+                closeRail(animate = true)
+            }
+            true
+        }
         binding.btnModeMagicMirror.setOnClickListener { applyMode(ScreenMode.MAGIC_MIRROR, save = true) }
         binding.btnModeInfoPanel.setOnClickListener { applyMode(ScreenMode.INFO_PANEL, save = true) }
         binding.btnModeDashboard.setOnClickListener { applyMode(ScreenMode.DASHBOARD, save = true) }
@@ -671,6 +850,7 @@ class MainActivity : AppCompatActivity() {
                 MediaHostRuntime.refreshLocalIp()
                 pcMediaController.onTabShown()
                 pushPcMediaState()
+                showMediaToolsAndScheduleHide()
             }
             ScreenMode.APPS -> appsController.onTabShown()
             ScreenMode.INFO_PANEL -> marketController.refresh(force = false)
@@ -1055,6 +1235,14 @@ class MainActivity : AppCompatActivity() {
         val amberPrimary = ContextCompat.getColor(this, R.color.night_amber_primary)
         val amberSecondary = ContextCompat.getColor(this, R.color.night_amber_secondary)
         val amberMuted = ContextCompat.getColor(this, R.color.night_amber_muted)
+        edgeHandlePillDrawable.cornerRadius = 2f * resources.displayMetrics.density
+        edgeHandlePillDrawable.setColor(
+            if (active) amberSecondary else ThemeRes.color(this, R.attr.visionTextMuted)
+        )
+        binding.railEdgeHandlePill.background = edgeHandlePillDrawable
+        if (!isRailOpen) {
+            binding.railEdgeHandle.alpha = edgeHandleTargetAlpha()
+        }
         val toggleColor = if (nightActive) amberPrimary else if (active) amberSecondary else ThemeRes.color(this, R.attr.visionTextSecondary)
         binding.nightLabel.text = getString(if (nightActive) R.string.night_label_on else R.string.night_label)
         binding.nightLabel.setTextColor(toggleColor)
@@ -1889,6 +2077,9 @@ class MainActivity : AppCompatActivity() {
         const val FEEDBACK_TIMEOUT_MS = 5000L
         const val TOP_BAR_AUTO_HIDE_MS = 6000L
         private const val RAIL_WIDTH_DP = 88
+        private const val RAIL_ANIM_MS = 200L
+        private const val EDGE_HANDLE_ALPHA_DAY = 0.55f
+        private const val EDGE_HANDLE_ALPHA_NIGHT = 0.40f
         private const val REQ_RECORD_AUDIO = 2001
     }
 }
