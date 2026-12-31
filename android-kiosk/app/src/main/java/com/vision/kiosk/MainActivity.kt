@@ -19,6 +19,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -282,6 +283,22 @@ class MainActivity : AppCompatActivity() {
         lastMarketWatchlistJson = prefs.marketWatchlistJson
 
         initControllers()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (currentMode == ScreenMode.APPS && appsController.handleBackPressed()) {
+                    return
+                }
+                if (currentMode == ScreenMode.AI && aiController.handleBackPressed()) {
+                    return
+                }
+                isEnabled = false
+                try {
+                    onBackPressedDispatcher.onBackPressed()
+                } finally {
+                    isEnabled = true
+                }
+            }
+        })
         setupTopBar()
         setupInfoPanel()
         setupDashboard()
@@ -484,17 +501,6 @@ class MainActivity : AppCompatActivity() {
         runtimeScope?.cancel()
         activityScope.cancel()
         super.onDestroy()
-    }
-
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        if (currentMode == ScreenMode.APPS && appsController.handleBackPressed()) {
-            return
-        }
-        if (currentMode == ScreenMode.AI && aiController.handleBackPressed()) {
-            return
-        }
-        super.onBackPressed()
     }
 
     override fun onRequestPermissionsResult(
