@@ -45,7 +45,7 @@
         android:layout_marginStart="6dp"
         android:fontFeatureSettings="tnum"
         android:gravity="end"
-        android:singleLine="true"
+        android:maxLines="1"
         android:textColor="?attr/visionTextPrimary"
         android:textAppearance="@style/TextAppearance.Vision.Label"
         android:textStyle="bold" />
@@ -58,7 +58,7 @@
         android:fontFeatureSettings="tnum"
         android:gravity="end"
         android:minWidth="52dp"
-        android:singleLine="true"
+        android:maxLines="1"
         android:textColor="?attr/visionTextMuted"
         android:textAppearance="@style/TextAppearance.Vision.Caption"
         android:textStyle="bold" />
