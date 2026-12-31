@@ -4,7 +4,7 @@ import kotlin.math.abs
 
 /**
  * Pure-Kotlin gesture detector for opening the overlay side rail: a swipe right from the left
- * edge, or a sideways swipe in either direction from anywhere that has nothing to scroll sideways.
+ * edge, or a longer swipe right from anywhere that has nothing to scroll sideways.
  * Such a swipe is claimed early, so a half-finished one never turns into a tap on a row.
  *
  * Keeps the active edge zone narrow ([EDGE_SWIPE_ZONE_DP]) so horizontal gestures on cards
@@ -79,9 +79,9 @@ class SideRailGestureDetector(
 
                 val dx = x - startX
                 val dy = abs(y - startY)
-                val sideways = abs(dx) > dy * HORIZONTAL_DOMINANCE_RATIO
+                val sideways = dx > dy * HORIZONTAL_DOMINANCE_RATIO
                 val fromEdge = tracking && sideways && dx >= triggerDistancePx
-                val anywhere = trackingAnywhere && sideways && abs(dx) >= swipeDistancePx
+                val anywhere = trackingAnywhere && sideways && dx >= swipeDistancePx
                 if (fromEdge || anywhere) {
                     tracking = false
                     trackingAnywhere = false
@@ -91,7 +91,7 @@ class SideRailGestureDetector(
                 // Dikey kaydırma: kenar hareketi erken, ortadan çekme daha geç vazgeçer (parmak titremesi).
                 if (dy > cancelVerticalPx && dy > abs(dx)) tracking = false
                 if (dy > cancelVerticalPx * 2 && dy > abs(dx)) trackingAnywhere = false
-                if (trackingAnywhere && !claimed && sideways && abs(dx) >= triggerDistancePx) {
+                if (trackingAnywhere && !claimed && sideways && dx >= triggerDistancePx) {
                     claimed = true
                     return Result.CLAIM
                 }

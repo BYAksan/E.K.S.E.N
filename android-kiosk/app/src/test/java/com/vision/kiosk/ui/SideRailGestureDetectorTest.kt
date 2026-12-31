@@ -86,12 +86,16 @@ class SideRailGestureDetectorTest {
     }
 
     @Test
-    fun shortSwipeFromAnywhereOpensInBothDirections() {
-        for (end in listOf(720f, 880f)) {
-            val results = swipe(true, (800f + (end - 800f) / 2) to 404f, end to 420f)
-            assertEquals(SideRailGestureDetector.Result.CLAIM, results[0])
-            assertEquals(SideRailGestureDetector.Result.TRIGGER_OPEN, results[1])
-        }
+    fun shortRightSwipeFromAnywhereOpens() {
+        val results = swipe(true, 840f to 404f, 880f to 420f)
+        assertEquals(SideRailGestureDetector.Result.CLAIM, results[0])
+        assertEquals(SideRailGestureDetector.Result.TRIGGER_OPEN, results[1])
+    }
+
+    @Test
+    fun leftSwipeDoesNotOpen() {
+        val pass = SideRailGestureDetector.Result.PASS_THROUGH
+        assertEquals(listOf(pass, pass), swipe(true, 760f to 400f, 500f to 400f))
     }
 
     @Test
@@ -100,18 +104,18 @@ class SideRailGestureDetectorTest {
         d.onTouchEvent(SideRailGestureDetector.ACTION_DOWN, 800f, 400f, false, true)
         assertEquals(
             SideRailGestureDetector.Result.CLAIM,
-            d.onTouchEvent(SideRailGestureDetector.ACTION_MOVE, 760f, 400f, false)
+            d.onTouchEvent(SideRailGestureDetector.ACTION_MOVE, 840f, 400f, false)
         )
         assertEquals(
             SideRailGestureDetector.Result.CONSUME,
-            d.onTouchEvent(SideRailGestureDetector.ACTION_UP, 760f, 400f, false)
+            d.onTouchEvent(SideRailGestureDetector.ACTION_UP, 840f, 400f, false)
         )
     }
 
     @Test
     fun sidewaysContentAndVerticalScrollAreLeftAlone() {
         val pass = SideRailGestureDetector.Result.PASS_THROUGH
-        assertEquals(listOf(pass), swipe(false, 500f to 400f))
-        assertEquals(listOf(pass, pass), swipe(true, 790f to 460f, 650f to 480f))
+        assertEquals(listOf(pass), swipe(false, 1100f to 400f))
+        assertEquals(listOf(pass, pass), swipe(true, 810f to 460f, 950f to 480f))
     }
 }

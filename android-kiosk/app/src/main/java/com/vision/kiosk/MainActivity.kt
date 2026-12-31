@@ -740,7 +740,7 @@ class MainActivity : AppCompatActivity() {
             rawY >= loc[1] && rawY <= loc[1] + view.height
     }
 
-    /** Dokunulan yerde yana sürüklenen bir şey (çubuk, kayan sıra, web sayfası) varsa yana çekme ona kalır. */
+    /** Dokunulan yerde yana sürüklenen bir şey (çubuk, kayan sıra, web sayfası) varsa sağa çekme ona kalır. */
     private fun hasSidewaysContent(view: View, rawX: Float, rawY: Float): Boolean {
         if (!isTouchInsideView(view, rawX, rawY)) return false
         if (view is AbsSeekBar || view is WebView) return true

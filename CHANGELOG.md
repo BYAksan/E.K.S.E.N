@@ -3,7 +3,7 @@
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
 ## 3.0.2 (2026-12-31)
-- Yan menü artık ekranın ortasından sağa ya da sola kısa bir çekmeyle açılıyor; yarım kalan çekme alttaki satıra dokunma sayılmıyor (Teams satırı bilgisayarda Teams'i öne getiriyordu).
+- Yan menü artık ekranın herhangi bir yerinden soldan sağa kısa bir çekmeyle açılıyor; sola çekme kaldırıldı; yarım kalan çekme alttaki satıra dokunma sayılmıyor (Teams satırı bilgisayarda Teams'i öne getiriyordu).
 
 ## 3.0.1 (2026-12-31)
 - Gece ve eko modunda ekran artık o kadar kısılmıyor (gece %2 yerine %15, eko %6 yerine %20).
