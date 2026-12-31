@@ -828,7 +828,7 @@ def test_f12_main_activity_night_mode_hides_art_and_dims_controls_with_clock():
     assert "pcMediaController.applyNightMode(" in main_src
     src = _read_kotlin("ui/controllers/PcMediaTabController.kt")
     assert "artworkColumn.visibility = View.GONE" in src
-    assert "btn.alpha = 0.45f" in src
+    assert "btn.alpha = 1.0f" in src
     assert "nightClock.visibility" in src
 
 

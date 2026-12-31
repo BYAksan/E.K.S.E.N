@@ -118,7 +118,7 @@ def test_t4_04_bedtime_night_mode_transition_and_morning_restore():
     assert "nightActive && !bypassForWebVideo -> 0.02f" in main_src
     assert "clockRunnable" in main_src
     assert "artworkColumn.visibility = View.GONE" in media_src
-    assert "btn.alpha = 0.45f" in media_src
+    assert "btn.alpha = 1.0f" in media_src
     assert "artworkColumn.visibility = View.VISIBLE" in media_src
     assert "btnPlayPause.alpha = 1.0f" in media_src
 

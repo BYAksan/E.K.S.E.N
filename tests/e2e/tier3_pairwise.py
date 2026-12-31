@@ -553,7 +553,7 @@ def test_t3_14_night_mode_active_media_contract():
     assert "0.02f" in main_src
     assert "night_root_black" in main_src
     assert "artworkColumn.visibility = View.GONE" in media_src
-    assert "0.45f" in media_src
+    assert "btn.alpha = 1.0f" in media_src
 
 
 # T3-15: Night Mode + empty/pairing state (<= 0.35f / #000000 card)

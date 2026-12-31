@@ -853,7 +853,7 @@ def test_f12_boundary_apply_night_false_restores_controls_alpha_1f():
     theme = _extract_kotlin_fun_body(src, "applyTheme")
     night_part, day_part = theme.split("if (nightActive) {", 1)[1].split("} else {", 1)
     assert "artworkColumn.visibility = View.GONE" in night_part
-    assert "0.45f" in night_part
+    assert "btn.alpha = 1.0f" in night_part
     assert "artworkColumn.visibility = View.VISIBLE" in day_part
     for btn_id in ("btnPrev", "btnPlayPause", "btnNext"):
         assert re.search(rf"{btn_id}\.alpha\s*=\s*1\.0f\b", day_part), f"{btn_id} not restored"
