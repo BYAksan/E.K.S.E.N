@@ -4,6 +4,9 @@ import com.vision.kiosk.model.MediaCommand
 import com.vision.kiosk.model.MediaDisplaySnapshot
 import com.vision.kiosk.model.MediaPlaybackStatus
 import com.vision.kiosk.model.PairResult
+import com.vision.kiosk.model.PcAgent
+import com.vision.kiosk.model.PcFeature
+import com.vision.kiosk.model.PcHostStats
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -1693,6 +1696,164 @@ class MediaReceiverServerTest {
                 (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason
             )
             assertNull("Expected server to close socket after authenticated AuthRequest", readerAuth.readLine())
+        }
+    }
+
+    @Test
+    fun preAuthMessages_rejectAllAuthenticatedTypesWithUnauthorizedAndClose() = runBlocking {
+        val srv = MediaReceiverServer(port = 0, pairingManager = pairingManager)
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val authRequiredFrames = listOf(
+            """{"type":"state","status":"playing","media_kind":"music","aspect":"1:1","app":"Sp","title":"T","artist":"A","art_hash":""}""",
+            """{"type":"deck_config"}""",
+            """{"type":"host_stats","cpu_percent":12.5,"ram_used_mb":4096,"ram_total_mb":16384,"disk_used_percent":45.0}""",
+            """{"type":"agents","items":[{"app":"Claude","title":"Task","state":"working"}]}""",
+            """{"type":"presence","in_meeting":true,"mic_active":true,"app":"Teams"}""",
+            """{"type":"teams_unread","count":2,"read":false}""",
+            """{"type":"work_notifications","items":[{"id":"n1","app":"Teams","title":"Hi","body":"Msg","timestamp":"10:00"}]}""",
+            """{"type":"ping"}""",
+            """{"type":"pong"}"""
+        )
+
+        for (frame in authRequiredFrames) {
+            Socket("127.0.0.1", port).use { sock ->
+                sock.soTimeout = 3_000
+                sock.getOutputStream().write((frame + "\n").toByteArray(Charsets.UTF_8))
+                sock.getOutputStream().flush()
+                val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+                val line = reader.readLine()
+                assertNotNull("Expected ERR_UNAUTHORIZED for pre-auth frame: $frame", line)
+                val parsed = MediaProtocol.parseLine(line!!) as MediaProtocol.ParseResult.Ok
+                assertEquals(
+                    "Expected ERR_UNAUTHORIZED for pre-auth frame: $frame",
+                    MediaProtocol.ERR_UNAUTHORIZED,
+                    (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason
+                )
+                assertNull("Expected socket to close after pre-auth frame: $frame", reader.readLine())
+            }
+        }
+    }
+
+    @Test
+    fun serverOnlyMessages_rejectWithBadRequestBeforeAndAfterAuth() = runBlocking {
+        val srv = MediaReceiverServer(port = 0, pairingManager = pairingManager)
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val pin = pairingManager.generatePin()
+        val token = ((MediaProtocol.parseLine(pairOverTcp(port, pin, "pc-srv-only", "PC-SrvOnly")) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.PairedResponse).token
+
+        val serverOnlyFrames = listOf(
+            """{"type":"cmd","action":"next"}""",
+            """{"type":"cmd","action":"seek","position_ms":1000}""",
+            """{"type":"cmd","action":"select_source","source":"Spotify"}""",
+            """{"type":"deck_exec","button_id":"lock"}""",
+            """{"type":"paired","token":"${"a".repeat(64)}"}""",
+            """{"type":"auth_ok","nonce":"0123456789abcdef","proof":"fedcba9876543210"}""",
+            """{"type":"error","reason":"bad_request"}"""
+        )
+
+        for (frame in serverOnlyFrames) {
+            // 1) Pre-auth -> ERR_BAD_REQUEST (not ERR_UNAUTHORIZED) + close
+            Socket("127.0.0.1", port).use { sock ->
+                sock.soTimeout = 3_000
+                sock.getOutputStream().write((frame + "\n").toByteArray(Charsets.UTF_8))
+                sock.getOutputStream().flush()
+                val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+                val line = reader.readLine()
+                assertNotNull("Expected ERR_BAD_REQUEST for pre-auth server-only frame: $frame", line)
+                val parsed = MediaProtocol.parseLine(line!!) as MediaProtocol.ParseResult.Ok
+                assertEquals(
+                    "Expected ERR_BAD_REQUEST for pre-auth server-only frame: $frame",
+                    MediaProtocol.ERR_BAD_REQUEST,
+                    (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason
+                )
+                assertNull("Expected socket to close after pre-auth server-only frame: $frame", reader.readLine())
+            }
+
+            // 2) Post-auth -> ERR_BAD_REQUEST + close
+            val (authSock, authReader) = connectAndAuth(port, "pc-srv-only", "PC-SrvOnly", token)
+            authSock.use { sock ->
+                pingAndExpectPong(sock, authReader)
+                sock.getOutputStream().write((frame + "\n").toByteArray(Charsets.UTF_8))
+                sock.getOutputStream().flush()
+                val line = authReader.readLine()
+                assertNotNull("Expected ERR_BAD_REQUEST for post-auth server-only frame: $frame", line)
+                val parsed = MediaProtocol.parseLine(line!!) as MediaProtocol.ParseResult.Ok
+                assertEquals(
+                    "Expected ERR_BAD_REQUEST for post-auth server-only frame: $frame",
+                    MediaProtocol.ERR_BAD_REQUEST,
+                    (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason
+                )
+                assertNull("Expected socket to close after post-auth server-only frame: $frame", authReader.readLine())
+            }
+        }
+    }
+
+    @Test
+    fun homelabFeatureGate_ignoresHostStatsAndAgentsWhenDisabledAndForwardsWhenEnabled() = runBlocking {
+        val hostStatsReceived = CopyOnWriteArrayList<Pair<String, PcHostStats>>()
+        val agentsReceived = CopyOnWriteArrayList<Pair<String, List<PcAgent>>>()
+        val hostStatsLatch = CountDownLatch(1)
+        val agentsLatch = CountDownLatch(1)
+
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            onHostStats = { deviceId, stats ->
+                hostStatsReceived.add(deviceId to stats)
+                hostStatsLatch.countDown()
+            },
+            onAgents = { deviceId, items ->
+                agentsReceived.add(deviceId to items)
+                agentsLatch.countDown()
+            }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val pin = pairingManager.generatePin()
+        val token = ((MediaProtocol.parseLine(pairOverTcp(port, pin, "pc-hl", "PC-HL")) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.PairedResponse).token
+
+        val hostStatsFrame = """{"type":"host_stats","cpu_percent":42.5,"ram_used_mb":8192,"ram_total_mb":16384,"disk_used_percent":55.0}""" + "\n"
+        val agentsFrame = """{"type":"agents","items":[{"app":"Claude","title":"Refactor","state":"working"}]}""" + "\n"
+
+        // 1) HOMELAB kapalıyken mesajlar yok sayılır ve bağlantı açık kalır
+        pairingManager.setFeature("pc-hl", PcFeature.HOMELAB, false)
+        val (sock, reader) = connectAndAuth(port, "pc-hl", "PC-HL", token)
+        sock.use { clientSock ->
+            val out = clientSock.getOutputStream()
+            out.write(hostStatsFrame.toByteArray(Charsets.UTF_8))
+            out.write(agentsFrame.toByteArray(Charsets.UTF_8))
+            out.flush()
+            // Sunucunun önceki iki kareyi işlediğini ve bağlantıyı kapatmadığını ping/pong ile doğrula
+            pingAndExpectPong(clientSock, reader)
+
+            assertTrue("Expected host_stats to be ignored when HOMELAB is disabled", hostStatsReceived.isEmpty())
+            assertTrue("Expected agents to be ignored when HOMELAB is disabled", agentsReceived.isEmpty())
+
+            // 2) HOMELAB açıldığında aynı oturumda her iki geri çağrı da tetiklenir
+            pairingManager.setFeature("pc-hl", PcFeature.HOMELAB, true)
+            out.write(hostStatsFrame.toByteArray(Charsets.UTF_8))
+            out.write(agentsFrame.toByteArray(Charsets.UTF_8))
+            out.flush()
+
+            assertTrue("Expected onHostStats callback when HOMELAB is enabled", hostStatsLatch.await(3, TimeUnit.SECONDS))
+            assertTrue("Expected onAgents callback when HOMELAB is enabled", agentsLatch.await(3, TimeUnit.SECONDS))
+            assertEquals(1, hostStatsReceived.size)
+            assertEquals("pc-hl", hostStatsReceived[0].first)
+            assertEquals(42.5, hostStatsReceived[0].second.cpuPercent, 0.01)
+            assertEquals(1, agentsReceived.size)
+            assertEquals("pc-hl", agentsReceived[0].first)
+            assertEquals(1, agentsReceived[0].second.size)
+            assertEquals("Refactor", agentsReceived[0].second[0].title)
         }
     }
 }
