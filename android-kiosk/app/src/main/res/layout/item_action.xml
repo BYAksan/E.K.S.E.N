@@ -7,6 +7,8 @@
     android:layout_marginEnd="8dp"
     android:background="@drawable/bg_flat_action"
     android:gravity="center"
+    android:minWidth="48dp"
+    android:minHeight="48dp"
     android:paddingHorizontal="18dp"
     android:textColor="?attr/visionTextPrimary"
     android:textAppearance="@style/TextAppearance.Vision.Label" />

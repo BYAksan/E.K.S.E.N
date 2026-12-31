@@ -49,6 +49,13 @@ object ThemeRes {
         return if (tv.resourceId != 0) context.getDrawable(tv.resourceId) else null
     }
 
+    /** Aktif tema rengine uyumlu sınırsız ön plan dalga/odak drawable'ını döner. */
+    fun selectableBorderlessForeground(context: Context): Drawable? {
+        val tv = TypedValue()
+        if (!context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)) return null
+        return if (tv.resourceId != 0) context.getDrawable(tv.resourceId) else null
+    }
+
     /**
      * Programatik oluşturulan etkileşimli görünümlere tema uyumlu ön plan dalga geri bildirimi ekler.
      * [clipToBackgroundOutline] true ise dalga efekti arka planın yuvarlatılmış köşelerine kırpılır.

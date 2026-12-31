@@ -26,6 +26,7 @@
     <string name="apps_delete_shortcut_title">Kısayolu Sil</string>
     <string name="apps_delete_shortcut_msg_fmt">%1$s kısayolu silinsin mi?</string>
     <string name="apps_delete_shortcut_confirm">Sil</string>
+    <string name="apps_delete_shortcut_cd_fmt">%1$s kısayolunu sil</string>
 
     <!-- PC & Medya Sekmesi -->
     <string name="pc_media_no_pc">Bağlı PC yok</string>

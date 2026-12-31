@@ -41,6 +41,7 @@
     <string name="dash_offline_no_url">Henüz Homelab sunucu adresi girilmedi.</string>
     <string name="dash_offline_set_url_hint">Ayarlar\'dan sunucu adresini tanımlayın.</string>
     <string name="dash_retry">Şimdi Dene</string>
+    <string name="dash_retrying">Deneniyor...</string>
     <string name="dash_open_settings">Ayarları Aç</string>
     <string name="dash_back_cd">Monitör listesine dön</string>
     <string name="metric_temp">Sıcaklık</string>
@@ -102,6 +103,8 @@
     <string name="notif_work_empty">Teams/Mail bildirimi yok.</string>
     <string name="notif_work_focus_sent">%1$s öne getiriliyor…</string>
     <string name="notif_work_focus_unavailable">Bu bildirim için PC kısayolu yok.</string>
+    <string name="notif_work_focus_action">Öne getir</string>
+    <string name="notif_work_open_action">Uygulamayı aç</string>
 
     <!-- Ayarlar v2 -->
     <string name="ai_profile_add">Yeni Profil</string>
@@ -147,6 +150,8 @@
     <string name="monitor_add_info">Eklenecek bilgisayarın tarayıcısında %1$s adresini açıp %2$s PIN\'ini yazın. Medya’nın hangi bilgisayarda çalışacağını bilgisayarın adının altından seçersiniz.</string>
     <string name="monitor_remove_title">%1$s listeden çıkarılsın mı?</string>
     <string name="monitor_remove">Çıkar</string>
+    <string name="monitor_remove_cd">Bilgisayarı listeden çıkar</string>
+    <string name="monitor_remove_pc_cd_fmt">%1$s bilgisayarını listeden çıkar</string>
     <string name="ai_tab_apps">Uygulamalar</string>
     <string name="ai_tab_agents">Ajanlar</string>
     <string name="ai_agent_working">çalışıyor</string>

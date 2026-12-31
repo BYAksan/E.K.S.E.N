@@ -96,7 +96,17 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
+
+                <ProgressBar
+                    android:id="@+id/retryProgress"
+                    style="?android:attr/progressBarStyleSmall"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_marginEnd="8dp"
+                    android:indeterminate="true"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/btnRetry"
@@ -105,6 +115,7 @@
                     android:layout_height="wrap_content"
                     android:background="?attr/visionButtonDrawable"
                     android:gravity="center"
+                    android:minWidth="48dp"
                     android:minHeight="48dp"
                     android:paddingHorizontal="20dp"
                     android:text="@string/dash_retry"
