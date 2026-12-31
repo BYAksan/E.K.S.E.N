@@ -3,7 +3,6 @@ package com.vision.kiosk.ui.controllers
 import android.util.TypedValue
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Drawable
-import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
@@ -17,12 +16,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -105,10 +98,26 @@ class AppsTabController(
     private var nightDimBypassed: Boolean = false
     private var isTabVisible: Boolean = false
 
-    private var activeWebView: WebView? = null
-    private var activeShortcutUrl: String = ""
     private var customFullscreenView: View? = null
     private var customFullscreenCallback: WebChromeClient.CustomViewCallback? = null
+
+    private val webHost = KioskWebViewHost(
+        context = context,
+        container = webContainer,
+        progressBar = webProgressBar,
+        backButton = btnWebBack,
+        errorOverlay = webErrorOverlay,
+        errorDetail = webErrorDetail,
+        mediaPlaybackRequiresUserGesture = false,
+        enableThirdPartyCookies = false,
+        darkBackgroundHex = "#09090b",
+        isDarkModeEnabled = { nightActive && !nightDimBypassed },
+        formatErrorDetail = { detail -> context.getString(R.string.apps_web_error_detail_fmt, detail) },
+        onPageUrlChanged = { url -> webUrl.text = url },
+        onTitleChanged = { title -> webTitle.text = title },
+        onShowCustomView = ::showFullscreenView,
+        onHideCustomView = ::hideFullscreenView
+    )
 
     private val hideStatusRunnable = Runnable {
         statusBanner.visibility = View.GONE
@@ -121,19 +130,16 @@ class AppsTabController(
         btnAddShortcut.setOnClickListener { showAddShortcutDialog() }
         btnScanHomelab.setOnClickListener { triggerDiscovery(force = true) }
         btnWebBack.setOnClickListener {
-            val wv = activeWebView ?: return@setOnClickListener
-            if (wv.canGoBack()) {
-                hideWebError()
-                wv.goBack()
-            } else {
+            if (!webHost.isAttached) return@setOnClickListener
+            if (!webHost.goBackIfPossible()) {
                 destroyWebView()
             }
         }
         btnWebReload.setOnClickListener {
-            reloadActiveWebView()
+            webHost.reload()
         }
         btnWebRetry.setOnClickListener {
-            reloadActiveWebView()
+            webHost.reload()
         }
         btnWebClose.setOnClickListener {
             destroyWebView()
@@ -231,20 +237,17 @@ class AppsTabController(
         destroyWebView()
     }
 
-    fun isWebViewOpen(): Boolean = activeWebView != null || webOverlay.visibility == View.VISIBLE
+    fun isWebViewOpen(): Boolean = webHost.isAttached || webOverlay.visibility == View.VISIBLE
 
-    fun isNightDimBypassed(): Boolean = nightDimBypassed && activeWebView != null && nightActive
+    fun isNightDimBypassed(): Boolean = nightDimBypassed && webHost.isAttached && nightActive
 
     fun handleBackPressed(): Boolean {
         if (customFullscreenView != null) {
             hideFullscreenView()
             return true
         }
-        val wv = activeWebView ?: return false
-        if (wv.canGoBack()) {
-            hideWebError()
-            wv.goBack()
-        } else {
+        if (!webHost.isAttached) return false
+        if (!webHost.goBackIfPossible()) {
             destroyWebView()
         }
         return true
@@ -319,16 +322,16 @@ class AppsTabController(
         if (changed) {
             applyTheme()
         }
-        activeWebView?.let { injectColorSchemeHint(it) }
+        webHost.applyColorSchemeHint()
         contentColumn.alpha = if (enabled) 0.72f else 1.0f
     }
 
     private fun setNightDimBypassed(bypassed: Boolean) {
-        val effective = bypassed && nightActive && activeWebView != null
+        val effective = bypassed && nightActive && webHost.isAttached
         val changed = effective != nightDimBypassed
         nightDimBypassed = effective
         updateNightBypassButtonUi()
-        activeWebView?.let { injectColorSchemeHint(it) }
+        webHost.applyColorSchemeHint()
         if (changed) {
             onNightDimBypassChanged?.invoke(effective)
         }
@@ -613,171 +616,37 @@ class AppsTabController(
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     private fun openWebView(shortcut: AppShortcut) {
         if (!AppShortcutsRegistry.isAllowedUrl(shortcut.url)) {
             showStatus(context.getString(R.string.apps_invalid_url))
             return
         }
         destroyWebView()
-        activeShortcutUrl = shortcut.url
-        hideWebError()
+        webTitle.text = shortcut.title
+        webUrl.text = shortcut.url
+        webOverlay.visibility = View.VISIBLE
+        updateNightBypassButtonUi()
+        webHost.open(shortcut.url)
+    }
 
-        val wv = WebView(context).apply {
-            layoutParams = FrameLayout.LayoutParams(
+    private fun showFullscreenView(view: View?, callback: WebChromeClient.CustomViewCallback?) {
+        if (view == null) return
+        if (customFullscreenView != null) {
+            callback?.onCustomViewHidden()
+            return
+        }
+        customFullscreenView = view
+        customFullscreenCallback = callback
+        webFullscreenContainer.keepScreenOn = true
+        webFullscreenContainer.removeAllViews()
+        webFullscreenContainer.addView(
+            view,
+            FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(ThemeRes.color(context, R.attr.visionBackground))
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                mediaPlaybackRequiresUserGesture = false
-                allowFileAccess = false
-                allowContentAccess = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                setSupportZoom(true)
-                builtInZoomControls = true
-                displayZoomControls = false
-                loadWithOverviewMode = true
-                useWideViewPort = true
-            }
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(
-                    view: WebView?,
-                    request: WebResourceRequest?
-                ): Boolean {
-                    val urlStr = request?.url?.toString().orEmpty()
-                    return !AppShortcutsRegistry.isAllowedUrl(urlStr)
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    webUrl.text = url.orEmpty()
-                    btnWebBack.alpha = if (view?.canGoBack() == true) 1.0f else 0.45f
-                    if (view != null) {
-                        injectColorSchemeHint(view)
-                    }
-                }
-
-                override fun onReceivedError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    error: WebResourceError?
-                ) {
-                    if (request?.isForMainFrame == true) {
-                        val desc = error?.description?.toString().orEmpty()
-                        showWebError(desc)
-                    }
-                }
-
-                override fun onReceivedHttpError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    errorResponse: WebResourceResponse?
-                ) {
-                    if (request?.isForMainFrame == true) {
-                        val code = errorResponse?.statusCode ?: return
-                        if (code >= 500) {
-                            showWebError("HTTP $code")
-                        }
-                    }
-                }
-            }
-            webChromeClient = object : WebChromeClient() {
-                override fun onReceivedTitle(view: WebView?, title: String?) {
-                    if (!title.isNullOrBlank()) {
-                        webTitle.text = title
-                    }
-                }
-
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    if (newProgress in 1..99) {
-                        webProgressBar.visibility = View.VISIBLE
-                        webProgressBar.progress = newProgress
-                    } else {
-                        webProgressBar.visibility = View.GONE
-                    }
-                }
-
-                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                    if (view == null) return
-                    if (customFullscreenView != null) {
-                        callback?.onCustomViewHidden()
-                        return
-                    }
-                    customFullscreenView = view
-                    customFullscreenCallback = callback
-                    webFullscreenContainer.keepScreenOn = true
-                    webFullscreenContainer.removeAllViews()
-                    webFullscreenContainer.addView(
-                        view,
-                        FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                    )
-                    webFullscreenContainer.visibility = View.VISIBLE
-                }
-
-                override fun onHideCustomView() {
-                    hideFullscreenView()
-                }
-            }
-        }
-
-        activeWebView = wv
-        webTitle.text = shortcut.title
-        webUrl.text = shortcut.url
-        btnWebBack.alpha = 0.45f
-        webProgressBar.progress = 0
-        webProgressBar.visibility = View.VISIBLE
-        webContainer.removeAllViews()
-        webContainer.addView(wv)
-        webOverlay.visibility = View.VISIBLE
-        updateNightBypassButtonUi()
-        wv.loadUrl(shortcut.url)
-    }
-
-    private fun reloadActiveWebView() {
-        val wv = activeWebView ?: return
-        hideWebError()
-        if (wv.url.isNullOrBlank() || wv.url == "about:blank") {
-            if (AppShortcutsRegistry.isAllowedUrl(activeShortcutUrl)) {
-                wv.loadUrl(activeShortcutUrl)
-            }
-        } else {
-            wv.reload()
-        }
-    }
-
-    private fun showWebError(detail: String) {
-        webProgressBar.visibility = View.GONE
-        if (detail.isNotBlank()) {
-            webErrorDetail.text = context.getString(R.string.apps_web_error_detail_fmt, detail)
-            webErrorDetail.visibility = View.VISIBLE
-        } else {
-            webErrorDetail.visibility = View.GONE
-        }
-        webErrorOverlay.visibility = View.VISIBLE
-    }
-
-    private fun hideWebError() {
-        webErrorOverlay.visibility = View.GONE
-        webErrorDetail.text = ""
-    }
-
-    private fun injectColorSchemeHint(wv: WebView) {
-        val enableDark = nightActive && !nightDimBypassed
-        val js = if (enableDark) {
-            "(function(){try{var d=document.documentElement;d.style.colorScheme='dark';if(!document.getElementById('__vision_night')){var s=document.createElement('style');s.id='__vision_night';s.textContent='html,body{background:#09090b!important;color-scheme:dark!important;}';document.head.appendChild(s);}}catch(e){}})();"
-        } else {
-            "(function(){try{var s=document.getElementById('__vision_night');if(s)s.remove();document.documentElement.style.colorScheme='';}catch(e){}})();"
-        }
-        try {
-            wv.evaluateJavascript(js, null)
-        } catch (_: Throwable) {
-        }
+        )
+        webFullscreenContainer.visibility = View.VISIBLE
     }
 
     private fun hideFullscreenView() {
@@ -800,26 +669,7 @@ class AppsTabController(
      */
     fun destroyWebView() {
         hideFullscreenView()
-        hideWebError()
-        activeShortcutUrl = ""
-        val wv = activeWebView
-        activeWebView = null
-        if (wv != null) {
-            try {
-                wv.stopLoading()
-                wv.loadUrl("about:blank")
-                wv.clearHistory()
-            } catch (_: Throwable) {
-            }
-            webContainer.removeAllViews()
-            try {
-                wv.destroy()
-            } catch (_: Throwable) {
-            }
-        } else {
-            webContainer.removeAllViews()
-        }
-        webProgressBar.visibility = View.GONE
+        webHost.destroy()
         webOverlay.visibility = View.GONE
         if (nightDimBypassed) {
             nightDimBypassed = false

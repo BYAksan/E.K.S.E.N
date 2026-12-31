@@ -3,7 +3,6 @@ package com.vision.kiosk.ui.controllers
 import android.net.Uri
 import android.content.ActivityNotFoundException
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -25,14 +24,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
@@ -165,8 +156,18 @@ class AiTabController(
     private var isTabVisible = false
     private var detailOpen = false
     private var hermesMode = prefs.aiSubMode != "native"
-    private var hermesWebView: WebView? = null
-    private var loadedHermesUrl = ""
+    private val hermesHost = KioskWebViewHost(
+        context = context,
+        container = hermesWebHost,
+        progressBar = hermesProgressBar,
+        backButton = btnHermesBack,
+        errorOverlay = hermesErrorOverlay,
+        errorDetail = hermesErrorDetail,
+        mediaPlaybackRequiresUserGesture = true,
+        enableThirdPartyCookies = true,
+        darkBackgroundHex = "#000",
+        isDarkModeEnabled = { isNightMode }
+    )
     private var pendingMicAfterPermission = false
 
     private var speechRecognizer: SpeechRecognizer? = null
@@ -222,11 +223,7 @@ class AiTabController(
 
     fun handleBackPressed(): Boolean {
         if (!detailOpen) return false
-        val wv = hermesWebView
-        if (hermesMode && wv != null && wv.canGoBack()) {
-            hideHermesError()
-            wv.goBack()
-        } else {
+        if (!hermesMode || !hermesHost.goBackIfPossible()) {
             showHub()
         }
         return true
@@ -235,8 +232,8 @@ class AiTabController(
     fun onHermesUrlChanged() {
         val target = currentHermesUrl()
         hermesUrlChip.text = target
-        if (isTabVisible && detailOpen && hermesMode && target != loadedHermesUrl) {
-            destroyHermesWebView()
+        if (isTabVisible && detailOpen && hermesMode && target != hermesHost.loadedUrl) {
+            hermesHost.destroy()
             ensureHermesWebView()
         }
     }
@@ -265,7 +262,7 @@ class AiTabController(
     }
 
     fun onStop() {
-        destroyHermesWebView()
+        hermesHost.destroy()
     }
 
     fun onProfilesChanged() {
@@ -319,7 +316,7 @@ class AiTabController(
         btnHermesChangeUrl.background = themeRes.drawable(context, R.attr.visionButtonDrawable)
         btnHermesChangeUrl.setTextColor(textPrimary)
         updateModePillsUi(themeRes)
-        hermesWebView?.let { injectHermesColorScheme(it) }
+        hermesHost.applyColorSchemeHint()
 
         emptyTitle.setTextColor(textPrimary)
         emptySubtitle.setTextColor(textMuted)
@@ -396,7 +393,7 @@ class AiTabController(
         btnHermesChangeUrl.background = ContextCompat.getDrawable(context, R.drawable.bg_night_flat)
         btnHermesChangeUrl.setTextColor(amberSecondary)
         updateModePillsUi(ThemeRes)
-        hermesWebView?.let { injectHermesColorScheme(it) }
+        hermesHost.applyColorSchemeHint()
         topControlsScroll.background = ContextCompat.getDrawable(context, R.drawable.bg_night_flat)
         inputBar.background = ContextCompat.getDrawable(context, R.drawable.bg_night_flat)
         profileSpinner.background = ContextCompat.getDrawable(context, R.drawable.bg_night_flat)
@@ -443,7 +440,7 @@ class AiTabController(
     }
 
     fun release() {
-        destroyHermesWebView()
+        hermesHost.destroy()
         stopStream(showStoppedMessage = false)
         activeModelsJob?.cancel()
         mainHandler.removeCallbacksAndMessages(null)
@@ -477,7 +474,7 @@ class AiTabController(
         detailOpen = false
         stopSpeaking()
         stopListening(clearBanner = true)
-        destroyHermesWebView()
+        hermesHost.destroy()
         content.visibility = View.GONE
         hub.visibility = View.VISIBLE
     }
@@ -519,13 +516,7 @@ class AiTabController(
         btnModeNative.setOnClickListener { setHermesMode(false, save = true) }
         hermesUrlChip.setOnClickListener { showEditHermesUrlDialog() }
         btnHermesChangeUrl.setOnClickListener { showEditHermesUrlDialog() }
-        btnHermesBack.setOnClickListener {
-            val wv = hermesWebView ?: return@setOnClickListener
-            if (wv.canGoBack()) {
-                hideHermesError()
-                wv.goBack()
-            }
-        }
+        btnHermesBack.setOnClickListener { hermesHost.goBackIfPossible() }
         btnHermesReload.setOnClickListener { reloadHermesWebView() }
         btnHermesRetry.setOnClickListener { reloadHermesWebView() }
     }
@@ -547,7 +538,7 @@ class AiTabController(
                 ensureHermesWebView()
             }
         } else {
-            destroyHermesWebView()
+            hermesHost.destroy()
             if (isTabVisible && models.isEmpty()) {
                 refreshModels()
             }
@@ -578,178 +569,27 @@ class AiTabController(
         btnModeNative.setTextColor(if (!hermesMode) activeText else inactiveText)
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     private fun ensureHermesWebView() {
         val url = currentHermesUrl()
         hermesUrlChip.text = url
         if (!AppShortcutsRegistry.isAllowedUrl(url)) {
-            showHermesError(context.getString(R.string.ai_hermes_invalid_url))
+            hermesHost.showError(context.getString(R.string.ai_hermes_invalid_url))
             return
         }
-        val existing = hermesWebView
-        if (existing != null) {
-            if (loadedHermesUrl != url) {
-                hideHermesError()
-                loadedHermesUrl = url
-                existing.loadUrl(url)
-            }
-            return
-        }
-        hideHermesError()
-        loadedHermesUrl = url
-        val wv = WebView(context).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            setBackgroundColor(ThemeRes.color(context, R.attr.visionBackground))
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                allowFileAccess = false
-                allowContentAccess = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                setSupportZoom(true)
-                builtInZoomControls = true
-                displayZoomControls = false
-                loadWithOverviewMode = true
-                useWideViewPort = true
-            }
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(
-                    view: WebView?,
-                    request: WebResourceRequest?
-                ): Boolean {
-                    val target = request?.url?.toString().orEmpty()
-                    return !AppShortcutsRegistry.isAllowedUrl(target)
-                }
-
-                override fun onPageFinished(view: WebView?, pageUrl: String?) {
-                    btnHermesBack.alpha = if (view?.canGoBack() == true) 1.0f else 0.45f
-                    if (view != null) {
-                        injectHermesColorScheme(view)
-                    }
-                }
-
-                override fun onReceivedError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    error: WebResourceError?
-                ) {
-                    if (request?.isForMainFrame == true) {
-                        showHermesError(error?.description?.toString().orEmpty())
-                    }
-                }
-
-                override fun onReceivedHttpError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    errorResponse: WebResourceResponse?
-                ) {
-                    if (request?.isForMainFrame == true) {
-                        val code = errorResponse?.statusCode ?: return
-                        if (code >= 500) {
-                            showHermesError("HTTP $code")
-                        }
-                    }
-                }
-            }
-            webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    if (newProgress in 1..99) {
-                        hermesProgressBar.visibility = View.VISIBLE
-                        hermesProgressBar.progress = newProgress
-                    } else {
-                        hermesProgressBar.visibility = View.GONE
-                    }
-                }
-            }
-        }
-        try {
-            val cm = CookieManager.getInstance()
-            cm.setAcceptCookie(true)
-            cm.setAcceptThirdPartyCookies(wv, true)
-        } catch (_: Throwable) {
-        }
-        hermesWebView = wv
-        btnHermesBack.alpha = 0.45f
-        hermesProgressBar.progress = 0
-        hermesProgressBar.visibility = View.VISIBLE
-        hermesWebHost.removeAllViews()
-        hermesWebHost.addView(wv)
-        wv.loadUrl(url)
+        hermesHost.ensureLoaded(url)
     }
 
     private fun reloadHermesWebView() {
         val url = currentHermesUrl()
         if (!AppShortcutsRegistry.isAllowedUrl(url)) {
-            showHermesError(context.getString(R.string.ai_hermes_invalid_url))
+            hermesHost.showError(context.getString(R.string.ai_hermes_invalid_url))
             return
         }
-        hideHermesError()
-        val wv = hermesWebView
-        if (wv == null) {
+        if (!hermesHost.isAttached) {
             ensureHermesWebView()
             return
         }
-        if (wv.url.isNullOrBlank() || wv.url == "about:blank" || loadedHermesUrl != url) {
-            loadedHermesUrl = url
-            wv.loadUrl(url)
-        } else {
-            wv.reload()
-        }
-    }
-
-    private fun destroyHermesWebView() {
-        hideHermesError()
-        loadedHermesUrl = ""
-        val wv = hermesWebView
-        hermesWebView = null
-        if (wv != null) {
-            try {
-                wv.stopLoading()
-                wv.loadUrl("about:blank")
-                wv.clearHistory()
-            } catch (_: Throwable) {
-            }
-            hermesWebHost.removeAllViews()
-            try {
-                wv.destroy()
-            } catch (_: Throwable) {
-            }
-        } else {
-            hermesWebHost.removeAllViews()
-        }
-        hermesProgressBar.visibility = View.GONE
-    }
-
-    private fun showHermesError(detail: String) {
-        hermesProgressBar.visibility = View.GONE
-        if (detail.isNotBlank()) {
-            hermesErrorDetail.text = detail
-            hermesErrorDetail.visibility = View.VISIBLE
-        } else {
-            hermesErrorDetail.visibility = View.GONE
-        }
-        hermesErrorOverlay.visibility = View.VISIBLE
-    }
-
-    private fun hideHermesError() {
-        hermesErrorOverlay.visibility = View.GONE
-        hermesErrorDetail.text = ""
-    }
-
-    private fun injectHermesColorScheme(wv: WebView) {
-        val js = if (isNightMode) {
-            "(function(){try{var d=document.documentElement;d.style.colorScheme='dark';if(!document.getElementById('__vision_night')){var s=document.createElement('style');s.id='__vision_night';s.textContent='html,body{background:#000!important;color-scheme:dark!important;}';document.head.appendChild(s);}}catch(e){}})();"
-        } else {
-            "(function(){try{var s=document.getElementById('__vision_night');if(s)s.remove();document.documentElement.style.colorScheme='';}catch(e){}})();"
-        }
-        try {
-            wv.evaluateJavascript(js, null)
-        } catch (_: Throwable) {
-        }
+        hermesHost.reload(url)
     }
 
     private fun showEditHermesUrlDialog() {
@@ -772,7 +612,7 @@ class AiTabController(
                 }
                 prefs.hermesWebUrl = raw
                 hermesUrlChip.text = raw
-                destroyHermesWebView()
+                hermesHost.destroy()
                 if (isTabVisible && hermesMode) {
                     ensureHermesWebView()
                 }
