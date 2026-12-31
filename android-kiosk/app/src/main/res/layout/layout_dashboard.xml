@@ -5,6 +5,50 @@
     android:layout_height="match_parent"
     android:padding="16dp">
 
+    <!-- Sunucu ayrıntısı (çevrimiçi / çevrimdışı) + üstte Monitör listesine geri şeridi -->
+    <LinearLayout
+        android:id="@+id/dashboardDetailWrapper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/btnDashBack"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="12dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:contentDescription="@string/dash_back_cd"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_arrow_back"
+                app:tint="?attr/visionTextPrimary" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/mode_homelab_short"
+                android:textColor="?attr/visionTextPrimary"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
     <!-- Durum A: çevrimdışı / bekleniyor -->
     <FrameLayout
         android:id="@+id/dashboardOfflineContainer"
@@ -360,6 +404,8 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal" />
         </HorizontalScrollView>
+    </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 
     <!-- Durum C: Monitör. Sunucu ve bilgisayarlar alt alta, kutu yok. -->

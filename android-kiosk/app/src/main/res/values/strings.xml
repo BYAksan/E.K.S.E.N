@@ -40,6 +40,7 @@
     <string name="dash_offline_set_url_hint">Ayarlar\'dan sunucu adresini tanımlayın.</string>
     <string name="dash_retry">Şimdi Dene</string>
     <string name="dash_open_settings">Ayarları Aç</string>
+    <string name="dash_back_cd">Monitör listesine dön</string>
     <string name="metric_temp">Sıcaklık</string>
     <string name="temp_normal">Normal</string>
     <string name="temp_high">Yüksek</string>
