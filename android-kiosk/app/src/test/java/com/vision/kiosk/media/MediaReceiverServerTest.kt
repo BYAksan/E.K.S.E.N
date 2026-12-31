@@ -764,4 +764,277 @@ class MediaReceiverServerTest {
             srv1.stop()
         }
     }
+
+    @Test
+    fun chunkedReader_multipleLinesInSinglePacketAndNextLineCrDoesNotCorruptCurrent() = runBlocking {
+        val observedTitles = CopyOnWriteArrayList<String>()
+        val track2Latch = CountDownLatch(1)
+        val beforeCrLatch = CountDownLatch(1)
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            onSnapshot = { snap ->
+                val title = snap.activeState?.title ?: return@MediaReceiverServer
+                observedTitles.add(title)
+                if (title == "Track-2") track2Latch.countDown()
+                if (title == "Before-CR") beforeCrLatch.countDown()
+            }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val pin = pairingManager.generatePin()
+        val token = ((MediaProtocol.parseLine(pairOverTcp(port, pin, "pc-multi", "PC-Multi")) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.PairedResponse).token
+
+        val (sock, reader) = connectAndAuth(port, "pc-multi", "PC-Multi", token)
+        sock.use { clientSock ->
+            val out = clientSock.getOutputStream()
+            // Tek TCP yazımında art arda 3 NDJSON satırı
+            val batch = buildString {
+                append("""{"type":"state","status":"playing","media_kind":"music","aspect":"1:1","app":"Sp","title":"Track-1","artist":"A","art_hash":""}""").append('\n')
+                append("""{"type":"state","status":"playing","media_kind":"music","aspect":"1:1","app":"Sp","title":"Track-2","artist":"A","art_hash":""}""").append('\n')
+                append("""{"type":"ping"}""").append('\n')
+            }
+            out.write(batch.toByteArray(Charsets.UTF_8))
+            out.flush()
+
+            val pongLine = reader.readLine()
+            assertNotNull("Expected pong after pipelined NDJSON lines", pongLine)
+            assertEquals(
+                MediaProtocol.MediaMessage.Pong,
+                (MediaProtocol.parseLine(pongLine!!) as MediaProtocol.ParseResult.Ok).message
+            )
+            assertTrue("Expected Track-2 snapshot", track2Latch.await(3, TimeUnit.SECONDS))
+            assertTrue("Expected Track-1 to be observed before Track-2: $observedTitles", observedTitles.contains("Track-1"))
+
+            // Geçerli satır + hemen ardından \r\n içeren bozuk satır aynı pakette:
+            // sonraki satırın \r karakteri geçerli satırı bozmamalı, ancak ikinci satır bad_request ile reddedilmeli.
+            val mixedBatch =
+                """{"type":"state","status":"playing","media_kind":"music","aspect":"1:1","app":"Sp","title":"Before-CR","artist":"A","art_hash":""}""" +
+                    "\n" +
+                    """{"type":"ping"}""" +
+                    "\r\n"
+            out.write(mixedBatch.toByteArray(Charsets.UTF_8))
+            out.flush()
+
+            assertTrue("Valid line before CR line must still be processed", beforeCrLatch.await(3, TimeUnit.SECONDS))
+            val errLine = reader.readLine()
+            assertNotNull("Expected bad_request for CR line", errLine)
+            val parsed = MediaProtocol.parseLine(errLine!!) as MediaProtocol.ParseResult.Ok
+            assertEquals(MediaProtocol.ERR_BAD_REQUEST, (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason)
+        }
+    }
+
+    @Test
+    fun chunkedReader_multiChunkUtf8FrameAcross8KiBBoundary() = runBlocking {
+        val receivedTitle = CopyOnWriteArrayList<String>()
+        val latch = CountDownLatch(1)
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            onSnapshot = { snap ->
+                val title = snap.activeState?.title ?: return@MediaReceiverServer
+                if (title.length > 8192) {
+                    receivedTitle.add(title)
+                    latch.countDown()
+                }
+            }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val pin = pairingManager.generatePin()
+        val token = ((MediaProtocol.parseLine(pairOverTcp(port, pin, "pc-utf8", "PC-UTF8")) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.PairedResponse).token
+
+        // 8192 bayt sınırını çok baytlı UTF-8 karakterlerle (2, 3 ve 4 bayt) aşan başlık
+        val multiByteChunk = "Şarkı-ğüşöçıİ-🎵-"
+        val longTitle = "A".repeat(8100) + multiByteChunk.repeat(300) + "B".repeat(4000)
+        assertTrue("Expected multi-chunk UTF-8 payload > 16 KiB", longTitle.toByteArray(Charsets.UTF_8).size > 16_384)
+
+        val (sock, _) = connectAndAuth(port, "pc-utf8", "PC-UTF8", token)
+        sock.use { clientSock ->
+            val msg = """{"type":"state","status":"playing","media_kind":"music","aspect":"1:1","app":"Sp","title":"$longTitle","artist":"Sanatçı","art_hash":""}""" + "\n"
+            clientSock.getOutputStream().write(msg.toByteArray(Charsets.UTF_8))
+            clientSock.getOutputStream().flush()
+            assertTrue("Expected multi-chunk UTF-8 frame to be decoded", latch.await(3, TimeUnit.SECONDS))
+            assertEquals(longTitle, receivedTitle.first())
+        }
+    }
+
+    @Test
+    fun chunkedReader_exactMaxLineBytesAcceptedAndPlusOneRejected() = runBlocking {
+        val customMaxLineBytes = 10_000
+        val exactLatch = CountDownLatch(1)
+        val receivedTitles = CopyOnWriteArrayList<String>()
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            maxLineBytes = customMaxLineBytes,
+            onSnapshot = { snap ->
+                val title = snap.activeState?.title ?: return@MediaReceiverServer
+                receivedTitles.add(title)
+                exactLatch.countDown()
+            }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val pin = pairingManager.generatePin()
+        val token = ((MediaProtocol.parseLine(pairOverTcp(port, pin, "pc-bound", "PC-Bound")) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.PairedResponse).token
+
+        val prefix = """{"type":"state","status":"playing","media_kind":"music","aspect":"1:1","app":"Sp","title":""""
+        val suffix = """","artist":"A","art_hash":""}"""
+        val overhead = prefix.toByteArray(Charsets.UTF_8).size + suffix.toByteArray(Charsets.UTF_8).size
+        val exactPad = "x".repeat(customMaxLineBytes - overhead)
+        val exactLine = "$prefix$exactPad$suffix"
+        assertEquals(customMaxLineBytes, exactLine.toByteArray(Charsets.UTF_8).size)
+
+        val (sock, reader) = connectAndAuth(port, "pc-bound", "PC-Bound", token)
+        sock.use { clientSock ->
+            val out = clientSock.getOutputStream()
+            // Tam maxLineBytes kabul edilmeli
+            out.write((exactLine + "\n").toByteArray(Charsets.UTF_8))
+            out.flush()
+            assertTrue("Expected exact maxLineBytes frame to be accepted", exactLatch.await(3, TimeUnit.SECONDS))
+            assertEquals(exactPad, receivedTitles.first())
+
+            // maxLineBytes + 1 reddedilmeli
+            val overLine = "$prefix${exactPad}y$suffix"
+            assertEquals(customMaxLineBytes + 1, overLine.toByteArray(Charsets.UTF_8).size)
+            out.write((overLine + "\n").toByteArray(Charsets.UTF_8))
+            out.flush()
+
+            val errLine = reader.readLine()
+            assertNotNull("Expected bad_request for maxLineBytes + 1", errLine)
+            val parsed = MediaProtocol.parseLine(errLine!!) as MediaProtocol.ParseResult.Ok
+            assertEquals(MediaProtocol.ERR_BAD_REQUEST, (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason)
+        }
+    }
+
+    @Test
+    fun chunkedReader_rejectsInvalidUtf8AndHandlesTruncatedEof() = runBlocking {
+        val errors = CopyOnWriteArrayList<Throwable>()
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            onError = { errors.add(it) }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val pin = pairingManager.generatePin()
+        val token = ((MediaProtocol.parseLine(pairOverTcp(port, pin, "pc-bad", "PC-Bad")) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.PairedResponse).token
+
+        // 1) Bozuk UTF-8 bayt dizisi reddi
+        val (sock1, reader1) = connectAndAuth(port, "pc-bad", "PC-Bad", token)
+        sock1.use { clientSock ->
+            val invalidUtf8 = byteArrayOf(
+                '{'.code.toByte(),
+                0xFF.toByte(),
+                0xFE.toByte(),
+                '}'.code.toByte(),
+                '\n'.code.toByte()
+            )
+            clientSock.getOutputStream().write(invalidUtf8)
+            clientSock.getOutputStream().flush()
+            val errLine = reader1.readLine()
+            assertNotNull("Expected bad_request for invalid UTF-8", errLine)
+            val parsed = MediaProtocol.parseLine(errLine!!) as MediaProtocol.ParseResult.Ok
+            assertEquals(MediaProtocol.ERR_BAD_REQUEST, (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason)
+        }
+
+        // 2) Satır sonu olmadan EOF kesintisi
+        val (sock2, reader2) = connectAndAuth(port, "pc-bad", "PC-Bad", token)
+        sock2.use { clientSock ->
+            val out = clientSock.getOutputStream()
+            out.write("""{"type":"ping"}""".toByteArray(Charsets.UTF_8) + "\n".toByteArray(Charsets.UTF_8))
+            out.flush()
+            assertTrue(reader2.readLine().contains("pong"))
+
+            out.write("""{"type":"state","status":"playing""".toByteArray(Charsets.UTF_8))
+            out.flush()
+            clientSock.shutdownOutput()
+
+            val errLine = reader2.readLine()
+            assertNotNull("Expected bad_request on truncated frame at EOF", errLine)
+            val parsed = MediaProtocol.parseLine(errLine!!) as MediaProtocol.ParseResult.Ok
+            assertEquals(MediaProtocol.ERR_BAD_REQUEST, (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason)
+            assertNull("Expected server to close socket after truncated EOF", reader2.readLine())
+        }
+
+        assertTrue("Expected zero server errors, got: $errors", errors.isEmpty())
+    }
+
+    @Test
+    fun chunkedReader_200KiBCoverFrame_keepsClockCallsUnder100AndFast() = runBlocking {
+        val clockCalls = AtomicLong(0L)
+        val receivedArtSize = AtomicLong(-1L)
+        val artLatch = CountDownLatch(1)
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            clockMs = {
+                clockCalls.incrementAndGet()
+                System.currentTimeMillis()
+            },
+            onSnapshot = { snap ->
+                val state = snap.activeState ?: return@MediaReceiverServer
+                if (state.artHash == "cover-200k") {
+                    receivedArtSize.set(state.artBase64?.length?.toLong() ?: -1L)
+                    artLatch.countDown()
+                }
+            }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val pin = pairingManager.generatePin()
+        val token = ((MediaProtocol.parseLine(pairOverTcp(port, pin, "pc-art", "PC-Art")) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.PairedResponse).token
+
+        val (sock, reader) = connectAndAuth(port, "pc-art", "PC-Art", token)
+        sock.use { clientSock ->
+            val out = clientSock.getOutputStream()
+            // Kimlik doğrulamasının tamamlandığını doğrula
+            out.write(("{\"type\":\"ping\"}\n").toByteArray(Charsets.UTF_8))
+            out.flush()
+            assertTrue(reader.readLine().contains("pong"))
+
+            val artSize = 200 * 1024
+            val artPayload = "A".repeat(artSize)
+            val frameBytes = (
+                """{"type":"state","status":"playing","media_kind":"music","aspect":"1:1","app":"Spotify","title":"Cover Test","artist":"Artist","art_hash":"cover-200k","art_b64":"$artPayload"}""" +
+                    "\n"
+                ).toByteArray(Charsets.UTF_8)
+
+            val callsBefore = clockCalls.get()
+            val startNs = System.nanoTime()
+
+            out.write(frameBytes)
+            out.flush()
+
+            assertTrue("Expected 200 KiB cover frame to be received", artLatch.await(3, TimeUnit.SECONDS))
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+            val callsDelta = clockCalls.get() - callsBefore
+
+            assertEquals(artSize.toLong(), receivedArtSize.get())
+            assertTrue(
+                "Expected clockMs() calls for 200 KiB frame to stay < 100, actual=$callsDelta",
+                callsDelta < 100L
+            )
+            assertTrue(
+                "Expected 200 KiB frame read to complete quickly (< 2000ms), actual=${elapsedMs}ms",
+                elapsedMs < 2_000L
+            )
+        }
+    }
 }
