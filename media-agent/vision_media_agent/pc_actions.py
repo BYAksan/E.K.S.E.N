@@ -198,6 +198,30 @@ def _is_process_running(launch_argv: tuple[str, ...]) -> bool:
         return False
     return False
 
+def _focus_window_with_search_tool(tool: str, patterns: tuple[str, ...]) -> str | None:
+    binary = shutil.which(tool)
+    if not binary:
+        return None
+    for pattern in patterns:
+        if not pattern.strip():
+            continue
+        try:
+            res = subprocess.run(
+                [binary, "search", "--name", pattern],
+                shell=False,
+                capture_output=True,
+                text=True,
+                timeout=_SUBPROCESS_TIMEOUT_SEC,
+                check=False,
+            )
+            if res.returncode == 0:
+                wids = [line.strip() for line in res.stdout.splitlines() if line.strip()]
+                if wids and _run_safe_command([binary, "windowactivate", wids[0]]):
+                    return pattern
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return None
+
 def _linux_focus_window_wayland(patterns: tuple[str, ...]) -> str | None:
     lowered = tuple(p.lower() for p in patterns if p.strip())
     if not lowered:
@@ -238,28 +262,7 @@ def _linux_focus_window_wayland(patterns: tuple[str, ...]) -> str | None:
         except (OSError, subprocess.SubprocessError, ValueError):
             pass
 
-    kdotool = shutil.which("kdotool")
-    if kdotool:
-        for pattern in patterns:
-            if not pattern.strip():
-                continue
-            try:
-                res = subprocess.run(
-                    [kdotool, "search", "--name", pattern],
-                    shell=False,
-                    capture_output=True,
-                    text=True,
-                    timeout=_SUBPROCESS_TIMEOUT_SEC,
-                    check=False,
-                )
-                if res.returncode == 0:
-                    wids = [line.strip() for line in res.stdout.splitlines() if line.strip()]
-                    if wids and _run_safe_command([kdotool, "windowactivate", wids[0]]):
-                        return pattern
-            except (OSError, subprocess.SubprocessError):
-                pass
-
-    return None
+    return _focus_window_with_search_tool("kdotool", patterns)
 
 def _linux_focus_window(patterns: tuple[str, ...]) -> str | None:
     if not patterns:
@@ -296,27 +299,7 @@ def _linux_focus_window(patterns: tuple[str, ...]) -> str | None:
         except (OSError, subprocess.SubprocessError):
             pass
 
-    xdotool = shutil.which("xdotool")
-    if xdotool:
-        for pattern in patterns:
-            if not pattern.strip():
-                continue
-            try:
-                res = subprocess.run(
-                    [xdotool, "search", "--name", pattern],
-                    shell=False,
-                    capture_output=True,
-                    text=True,
-                    timeout=_SUBPROCESS_TIMEOUT_SEC,
-                    check=False,
-                )
-                if res.returncode == 0:
-                    wids = [line.strip() for line in res.stdout.splitlines() if line.strip()]
-                    if wids and _run_safe_command([xdotool, "windowactivate", wids[0]]):
-                        return pattern
-            except (OSError, subprocess.SubprocessError):
-                pass
-    return None
+    return _focus_window_with_search_tool("xdotool", patterns)
 
 def execute_system_action(action: str, platform: str | None = None) -> tuple[bool, str]:
     """Execute a safe allowlisted volume action (``volume_up/down/mute``)."""
