@@ -9,6 +9,7 @@ import http.client
 import io
 import ipaddress
 import logging
+import math
 import os
 import re
 import socket
@@ -125,7 +126,11 @@ def _crop_letterbox_bars(
         return img
 
     sample_w = min(width, 64)
-    gray = img.convert("L").resize((sample_w, height), Image.Resampling.BILINEAR)
+    sample_h = min(height, 360)
+    if sample_w != width or sample_h != height:
+        gray = img.resize((sample_w, sample_h), Image.Resampling.BILINEAR, reducing_gap=1.0).convert("L")
+    else:
+        gray = img.convert("L")
     raw = gray.tobytes()
 
     def _is_dark_row(y: int) -> bool:
@@ -135,13 +140,21 @@ def _crop_letterbox_bars(
             return False
         return (sum(row) / sample_w) <= mean_threshold
 
-    top = 0
-    while top < height and _is_dark_row(top):
-        top += 1
+    top_s = 0
+    while top_s < sample_h and _is_dark_row(top_s):
+        top_s += 1
 
-    bottom = height
-    while bottom > top and _is_dark_row(bottom - 1):
-        bottom -= 1
+    bottom_s = sample_h
+    while bottom_s > top_s and _is_dark_row(bottom_s - 1):
+        bottom_s -= 1
+
+    if sample_h == height:
+        top = top_s
+        bottom = bottom_s
+    else:
+        scale_y = height / sample_h
+        top = max(0, min(height, int(round(top_s * scale_y))))
+        bottom = max(top, min(height, int(round(bottom_s * scale_y))))
 
     # Bail out on all-dark images or if bars are negligible
     min_bar = max(4, int(height * 0.04))
@@ -160,11 +173,29 @@ def _trim_flat_border(img: Image.Image, tolerance: int = 28, margin: float = 0.0
     A thin margin of that colour is kept, because the tablet paints its screen from the edge.
     """
     colour = img.getpixel((0, 0))
-    difference = ImageChops.difference(img, Image.new("RGB", img.size, colour)).convert("L")
+    max_dim = max(img.width, img.height)
+    if max_dim > 256:
+        scale = 256 / max_dim
+        proxy_w = max(1, int(round(img.width * scale)))
+        proxy_h = max(1, int(round(img.height * scale)))
+        proxy = img.resize((proxy_w, proxy_h), Image.Resampling.BILINEAR, reducing_gap=1.0)
+    else:
+        proxy = img
+
+    difference = ImageChops.difference(proxy, Image.new("RGB", proxy.size, colour)).convert("L")
     box = difference.point(lambda value: 255 if value > tolerance else 0).getbbox()
     if box is None:
         return img
+
     left, top, right, bottom = box
+    if proxy is not img:
+        scale_x = img.width / proxy.width
+        scale_y = img.height / proxy.height
+        left = max(0, math.floor(left * scale_x))
+        top = max(0, math.floor(top * scale_y))
+        right = min(img.width, math.ceil(right * scale_x))
+        bottom = min(img.height, math.ceil(bottom * scale_y))
+
     pad = int(max(right - left, bottom - top) * margin) + 1
     left, top = max(0, left - pad), max(0, top - pad)
     right, bottom = min(img.width, right + pad), min(img.height, bottom + pad)
@@ -199,24 +230,23 @@ def process_artwork_bytes(
         rgb_img = _trim_flat_border(rgb_img)
 
     max_w, max_h = ASPECT_MAX_BOXES.get(aspect, ASPECT_MAX_BOXES["1:1"])
-    working = rgb_img.copy()
-    working.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
+    rgb_img.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
 
     for quality in (JPEG_QUALITY, 74, 64, 52):
-        jpeg_bytes = _encode_jpeg_bytes(working, quality)
-        b64_str = base64.b64encode(jpeg_bytes).decode("ascii")
-        if len(b64_str) <= max_art_b64_bytes:
+        jpeg_bytes = _encode_jpeg_bytes(rgb_img, quality)
+        if 4 * ((len(jpeg_bytes) + 2) // 3) <= max_art_b64_bytes:
+            b64_str = base64.b64encode(jpeg_bytes).decode("ascii")
             art_hash = hashlib.sha256(jpeg_bytes).hexdigest()
             return art_hash, b64_str
 
     for scale in (0.75, 0.5):
-        new_w = max(1, int(working.width * scale))
-        new_h = max(1, int(working.height * scale))
-        shrunk = working.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        new_w = max(1, int(rgb_img.width * scale))
+        new_h = max(1, int(rgb_img.height * scale))
+        shrunk = rgb_img.resize((new_w, new_h), Image.Resampling.LANCZOS)
         for quality in (60, 50):
             jpeg_bytes = _encode_jpeg_bytes(shrunk, quality)
-            b64_str = base64.b64encode(jpeg_bytes).decode("ascii")
-            if len(b64_str) <= max_art_b64_bytes:
+            if 4 * ((len(jpeg_bytes) + 2) // 3) <= max_art_b64_bytes:
+                b64_str = base64.b64encode(jpeg_bytes).decode("ascii")
                 art_hash = hashlib.sha256(jpeg_bytes).hexdigest()
                 return art_hash, b64_str
 

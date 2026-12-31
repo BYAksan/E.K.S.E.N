@@ -120,6 +120,44 @@ def test_process_artwork_enforces_96kb_b64_cap_via_quality_stepdown() -> None:
     assert len(result[1].encode("ascii")) <= 20_000
 
 
+def test_process_artwork_calls_b64encode_only_once_during_quality_stepdown(monkeypatch) -> None:
+    from vision_media_agent import artwork as artwork_mod
+
+    noisy = Image.effect_noise((480, 270), 100.0).convert("RGB")
+    buf = io.BytesIO()
+    noisy.save(buf, format="PNG")
+    raw = buf.getvalue()
+
+    orig_encode_jpeg = artwork_mod._encode_jpeg_bytes
+    orig_b64encode = base64.b64encode
+    jpeg_calls = 0
+    b64_calls = 0
+
+    def _counting_jpeg(img: Image.Image, quality: int) -> bytes:
+        nonlocal jpeg_calls
+        jpeg_calls += 1
+        return orig_encode_jpeg(img, quality)
+
+    def _counting_b64(data: bytes) -> bytes:
+        nonlocal b64_calls
+        b64_calls += 1
+        return orig_b64encode(data)
+
+    monkeypatch.setattr(artwork_mod, "_encode_jpeg_bytes", _counting_jpeg)
+    monkeypatch.setattr(artwork_mod.base64, "b64encode", _counting_b64)
+
+    result = process_artwork_bytes(raw, aspect="16:9", max_art_b64_bytes=20_000)
+    assert result is not None
+    assert len(result[1].encode("ascii")) <= 20_000
+    assert jpeg_calls > 1
+    assert b64_calls == 1
+
+    # When even the smallest downscaled candidate exceeds the cap, b64encode is never called.
+    b64_calls = 0
+    assert process_artwork_bytes(raw, aspect="16:9", max_art_b64_bytes=100) is None
+    assert b64_calls == 0
+
+
 def test_resolve_artwork_file_url_and_missing_file(tmp_path: Path) -> None:
     img_path = tmp_path / "cover art.png"
     img_path.write_bytes(_make_png_bytes(500, 500, "RGB", (80, 40, 160)))
