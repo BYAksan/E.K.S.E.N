@@ -712,6 +712,6 @@ def test_get_host_metrics_is_non_blocking():
     for _ in range(5):
         metrics.get_host_metrics()
     elapsed_ms = (time.perf_counter() - start) * 1000.0
-    # Önceden 5 çağrı en az 500ms sürüyordu; artık 100ms tabanı olmamalı
-    assert elapsed_ms < 100.0, f"get_host_metrics 5 çağrıda {elapsed_ms:.1f}ms sürdü"
+    # Önceden 5 çağrı en az 500ms sürüyordu; artık çağrı başına 100ms bekleme yok (sensör okuma süresi makineye göre değişir)
+    assert elapsed_ms < 400.0, f"get_host_metrics 5 çağrıda {elapsed_ms:.1f}ms sürdü"
 

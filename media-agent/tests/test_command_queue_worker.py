@@ -414,7 +414,8 @@ def test_command_worker_cleaned_up_on_disconnect_and_cancellation(tmp_path: Path
             run_session(
                 host="127.0.0.1",
                 port=port2,
-                config=cfg,
+                # Ayrı yapılandırma: ilk oturum kendi adresini cfg içine kaydetti.
+                config=AgentConfig(device_id="lin-cleanup-2", device_name="Laptop", token="e" * 64),
                 backend=backend_cancel,
                 config_path=tmp_path / "cfg2.json",
                 ping_interval=10.0,
