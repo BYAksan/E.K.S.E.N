@@ -146,7 +146,7 @@
                                 android:layout_marginTop="2dp"
                                 android:maxLines="1"
                                 android:text="@string/mode_magic_mirror"
-                                android:textSize="11sp" />
+                                android:textAppearance="@style/TextAppearance.Vision.Caption" />
                         </LinearLayout>
 
                         <LinearLayout
@@ -187,7 +187,7 @@
                                 android:layout_marginTop="2dp"
                                 android:maxLines="1"
                                 android:text="@string/mode_info_short"
-                                android:textSize="11sp" />
+                                android:textAppearance="@style/TextAppearance.Vision.Caption" />
                         </LinearLayout>
 
                         <LinearLayout
@@ -221,7 +221,7 @@
                                 android:layout_marginTop="2dp"
                                 android:maxLines="1"
                                 android:text="@string/mode_ai"
-                                android:textSize="11sp" />
+                                android:textAppearance="@style/TextAppearance.Vision.Caption" />
                         </LinearLayout>
 
                         <LinearLayout
@@ -255,7 +255,7 @@
                                 android:layout_marginTop="2dp"
                                 android:maxLines="1"
                                 android:text="@string/mode_pc_media"
-                                android:textSize="11sp" />
+                                android:textAppearance="@style/TextAppearance.Vision.Caption" />
                         </LinearLayout>
 
                         <LinearLayout
@@ -289,7 +289,7 @@
                                 android:layout_marginTop="2dp"
                                 android:maxLines="1"
                                 android:text="@string/mode_homelab_short"
-                                android:textSize="11sp" />
+                                android:textAppearance="@style/TextAppearance.Vision.Caption" />
                         </LinearLayout>
 
                         <LinearLayout
@@ -323,7 +323,7 @@
                                 android:layout_marginTop="2dp"
                                 android:maxLines="1"
                                 android:text="@string/mode_apps"
-                                android:textSize="11sp" />
+                                android:textAppearance="@style/TextAppearance.Vision.Caption" />
                         </LinearLayout>
                     </LinearLayout>
                 </ScrollView>
@@ -356,7 +356,7 @@
                         android:maxLines="1"
                         android:text="@string/on_air_badge"
                         android:textColor="?attr/visionDanger"
-                        android:textSize="11sp" />
+                        android:textAppearance="@style/TextAppearance.Vision.Caption" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -386,7 +386,7 @@
                         android:maxLines="1"
                         android:text="@string/badge_waiting"
                         android:textColor="?attr/visionTextPrimary"
-                        android:textSize="11sp" />
+                        android:textAppearance="@style/TextAppearance.Vision.Caption" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -417,7 +417,7 @@
                         android:maxLines="1"
                         android:text="--%"
                         android:textColor="?attr/visionTextSecondary"
-                        android:textSize="11sp" />
+                        android:textAppearance="@style/TextAppearance.Vision.Caption" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -445,7 +445,7 @@
                         android:maxLines="1"
                         android:text="@string/night_label"
                         android:textColor="?attr/visionTextSecondary"
-                        android:textSize="11sp" />
+                        android:textAppearance="@style/TextAppearance.Vision.Caption" />
                 </LinearLayout>
 
                 <LinearLayout

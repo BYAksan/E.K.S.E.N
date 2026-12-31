@@ -25,7 +25,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="20sp"
+                android:textAppearance="@style/TextAppearance.Vision.Title"
                 android:textStyle="bold" />
 
             <TextView
@@ -33,7 +33,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="?attr/visionTextMuted"
-                android:textSize="12sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Caption" />
         </LinearLayout>
 
         <TextView
@@ -45,7 +45,7 @@
             android:paddingVertical="4dp"
             android:text="@string/market_live_badge"
             android:textColor="?attr/visionTextSecondary"
-            android:textSize="12sp"
+            android:textAppearance="@style/TextAppearance.Vision.Caption"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -63,7 +63,7 @@
             android:layout_height="wrap_content"
             android:fontFeatureSettings="tnum"
             android:textColor="?attr/visionTextPrimary"
-            android:textSize="28sp"
+            android:textAppearance="@style/TextAppearance.Vision.Headline"
             android:textStyle="bold" />
 
         <TextView
@@ -73,7 +73,7 @@
             android:layout_marginStart="12dp"
             android:layout_marginBottom="3dp"
             android:fontFeatureSettings="tnum"
-            android:textSize="16sp"
+            android:textAppearance="@style/TextAppearance.Vision.Body"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -84,7 +84,7 @@
         android:layout_marginTop="4dp"
         android:fontFeatureSettings="tnum"
         android:textColor="?attr/visionTextSecondary"
-        android:textSize="13sp" />
+        android:textAppearance="@style/TextAppearance.Vision.Label" />
 
     <!-- 5 günlük Sparkline -->
     <FrameLayout
@@ -106,7 +106,7 @@
             android:gravity="center"
             android:text="@string/market_detail_history_loading"
             android:textColor="?attr/visionTextMuted"
-            android:textSize="13sp" />
+            android:textAppearance="@style/TextAppearance.Vision.Label" />
     </FrameLayout>
 
     <!-- Hızlı Çift Yönlü Çevirici (USD / EUR / Gram Altın <-> TRY) -->
@@ -126,7 +126,7 @@
             android:layout_height="wrap_content"
             android:text="@string/market_converter_title"
             android:textColor="?attr/visionTextPrimary"
-            android:textSize="13sp"
+            android:textAppearance="@style/TextAppearance.Vision.Label"
             android:textStyle="bold" />
 
         <LinearLayout
@@ -147,7 +147,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="11sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Caption" />
 
                 <EditText
                     android:id="@+id/marketConverterUnitInput"
@@ -159,7 +159,7 @@
                     android:inputType="numberDecimal"
                     android:paddingHorizontal="10dp"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="15sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Body" />
             </LinearLayout>
 
             <TextView
@@ -169,7 +169,7 @@
                 android:layout_marginTop="14dp"
                 android:text="↔"
                 android:textColor="?attr/visionAccent"
-                android:textSize="20sp"
+                android:textAppearance="@style/TextAppearance.Vision.Title"
                 android:textStyle="bold" />
 
             <LinearLayout
@@ -183,7 +183,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/market_converter_try"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="11sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Caption" />
 
                 <EditText
                     android:id="@+id/marketConverterTryInput"
@@ -195,7 +195,7 @@
                     android:inputType="numberDecimal"
                     android:paddingHorizontal="10dp"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="15sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Body" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
@@ -219,7 +219,7 @@
             android:paddingHorizontal="20dp"
             android:text="@string/market_detail_close"
             android:textColor="?attr/visionTextPrimary"
-            android:textSize="14sp"
+            android:textAppearance="@style/TextAppearance.Vision.Label"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

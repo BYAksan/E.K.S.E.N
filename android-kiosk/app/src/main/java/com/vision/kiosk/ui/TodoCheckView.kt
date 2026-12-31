@@ -26,8 +26,12 @@ class TodoCheckView @JvmOverloads constructor(
     private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.8f * density
+        color = ThemeRes.color(context, R.attr.visionAccent)
     }
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = ThemeRes.color(context, R.attr.visionAccent)
+    }
     var checked: Boolean = false
         set(value) {
             field = value

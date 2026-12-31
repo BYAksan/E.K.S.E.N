@@ -40,7 +40,7 @@
                 android:maxLines="1"
                 android:text="@string/mode_magic_mirror"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="11sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Caption" />
         </LinearLayout>
 
         <LinearLayout
@@ -67,7 +67,7 @@
                 android:maxLines="1"
                 android:text="@string/mode_info_short"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="11sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Caption" />
         </LinearLayout>
 
         <LinearLayout
@@ -94,7 +94,7 @@
                 android:maxLines="1"
                 android:text="@string/mode_ai"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="11sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Caption" />
         </LinearLayout>
 
         <LinearLayout
@@ -121,7 +121,7 @@
                 android:maxLines="1"
                 android:text="@string/mode_pc_media"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="11sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Caption" />
         </LinearLayout>
 
         <LinearLayout
@@ -148,7 +148,7 @@
                 android:maxLines="1"
                 android:text="@string/mode_homelab_short"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="11sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Caption" />
         </LinearLayout>
 
         <LinearLayout
@@ -175,7 +175,7 @@
                 android:maxLines="1"
                 android:text="@string/mode_apps"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="11sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Caption" />
         </LinearLayout>
 
         <View
@@ -208,7 +208,7 @@
                 android:maxLines="1"
                 android:text="@string/settings_title"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="11sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Caption" />
         </LinearLayout>
     </LinearLayout>
 
@@ -238,7 +238,7 @@
                 android:accessibilityHeading="true"
                 android:text="@string/settings_title"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="28sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Headline" />
 
             <LinearLayout
                 android:id="@+id/sectionList"

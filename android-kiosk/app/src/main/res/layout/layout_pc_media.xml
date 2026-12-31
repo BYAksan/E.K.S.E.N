@@ -63,7 +63,7 @@
                     android:maxLines="1"
                     android:text="@string/pc_media_presence_on_air"
                     android:textColor="?attr/visionDanger"
-                    android:textSize="12sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Caption"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
@@ -90,7 +90,7 @@
                 android:includeFontPadding="false"
                 android:text="--:--"
                 android:textColor="@color/night_amber_primary"
-                android:textSize="72sp"
+                android:textAppearance="@style/TextAppearance.Vision.Display"
                 android:visibility="gone" />
 
             <!-- Aktif Medya Görünüm: kapak, başlık, kontroller -->
@@ -157,7 +157,7 @@
                         android:gravity="center"
                         android:maxLines="1"
                         android:textColor="?attr/visionTextPrimary"
-                        android:textSize="28sp" />
+                        android:textAppearance="@style/TextAppearance.Vision.Headline" />
 
                     <TextView
                         android:id="@+id/mediaArtist"
@@ -168,7 +168,7 @@
                         android:gravity="center"
                         android:maxLines="1"
                         android:textColor="?attr/visionTextSecondary"
-                        android:textSize="15sp" />
+                        android:textAppearance="@style/TextAppearance.Vision.Body" />
 
                     <!-- Oynatma Kontrolleri -->
                     <LinearLayout
@@ -251,7 +251,7 @@
                 android:gravity="center"
                 android:text="@string/media_pairing_title"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="20sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Title" />
 
             <TextView
                 android:id="@+id/mediaPairingSubtitle"
@@ -261,7 +261,7 @@
                 android:gravity="center"
                 android:text="@string/media_pairing_subtitle"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
 
             <View
                 android:id="@+id/mediaPairingDivider"
@@ -276,7 +276,7 @@
                 android:layout_height="wrap_content"
                 android:text="@string/media_endpoint_label"
                 android:textColor="?attr/visionTextMuted"
-                android:textSize="12sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Caption" />
 
             <TextView
                 android:id="@+id/mediaEndpointValue"
@@ -285,7 +285,7 @@
                 android:layout_marginTop="2dp"
                 android:fontFeatureSettings="tnum"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="19sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Title" />
 
             <TextView
                 android:id="@+id/mediaPinLabel"
@@ -294,7 +294,7 @@
                 android:layout_marginTop="10dp"
                 android:text="@string/media_pin_label"
                 android:textColor="?attr/visionTextMuted"
-                android:textSize="12sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Caption" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -314,7 +314,7 @@
                     android:paddingVertical="7dp"
                     android:text="------"
                     android:textColor="?attr/visionAccent"
-                    android:textSize="24sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Headline" />
 
                 <TextView
                     android:id="@+id/btnNewMediaPin"
@@ -330,7 +330,7 @@
                     android:paddingHorizontal="16dp"
                     android:text="@string/media_new_pin"
                     android:textColor="?attr/visionPrimaryButtonTextColor"
-                    android:textSize="14sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Label"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -344,7 +344,7 @@
                 android:paddingHorizontal="14dp"
                 android:paddingVertical="5dp"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="12sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Caption" />
         </LinearLayout>
     </LinearLayout>
     <!-- Dokununca beliren ek kontroller: kaynak, ilerleme, ses, bağlanma adresi -->
@@ -398,7 +398,7 @@
                             android:ellipsize="end"
                             android:maxLines="1"
                             android:textColor="?attr/visionTextSecondary"
-                            android:textSize="13sp" />
+                            android:textAppearance="@style/TextAppearance.Vision.Label" />
                     </LinearLayout>
             <FrameLayout
                 android:layout_width="0dp"
@@ -421,7 +421,7 @@
                                 android:fontFeatureSettings="tnum"
                                 android:text="0:00"
                                 android:textColor="?attr/visionTextMuted"
-                                android:textSize="12sp" />
+                                android:textAppearance="@style/TextAppearance.Vision.Mono" />
                 <com.vision.kiosk.ui.RulerSeekBar
                             android:id="@+id/mediaSeekBar"
                             android:layout_width="0dp"
@@ -440,7 +440,7 @@
                                 android:fontFeatureSettings="tnum"
                                 android:text="0:00"
                                 android:textColor="?attr/visionTextMuted"
-                                android:textSize="12sp" />
+                                android:textAppearance="@style/TextAppearance.Vision.Mono" />
             </LinearLayout>
             </FrameLayout>
 
@@ -499,6 +499,6 @@
                         android:layout_marginTop="4dp"
                         android:fontFeatureSettings="tnum"
                         android:textColor="?attr/visionTextMuted"
-                        android:textSize="13sp" />
+                        android:textAppearance="@style/TextAppearance.Vision.Label" />
     </LinearLayout>
 </FrameLayout>

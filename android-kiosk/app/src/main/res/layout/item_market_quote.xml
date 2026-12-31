@@ -24,7 +24,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="?attr/visionTextBody"
-            android:textSize="13sp"
+            android:textAppearance="@style/TextAppearance.Vision.Label"
             android:textStyle="bold" />
 
         <TextView
@@ -34,7 +34,7 @@
             android:layout_marginTop="1dp"
             android:text="@string/market_closed_badge"
             android:textColor="?attr/visionTextMuted"
-            android:textSize="10sp"
+            android:textAppearance="@style/TextAppearance.Vision.Caption"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -47,7 +47,7 @@
         android:gravity="end"
         android:singleLine="true"
         android:textColor="?attr/visionTextPrimary"
-        android:textSize="13sp"
+        android:textAppearance="@style/TextAppearance.Vision.Label"
         android:textStyle="bold" />
 
     <TextView
@@ -60,6 +60,6 @@
         android:minWidth="52dp"
         android:singleLine="true"
         android:textColor="?attr/visionTextMuted"
-        android:textSize="12sp"
+        android:textAppearance="@style/TextAppearance.Vision.Caption"
         android:textStyle="bold" />
 </LinearLayout>

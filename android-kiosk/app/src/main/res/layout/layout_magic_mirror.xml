@@ -38,7 +38,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="top|start"
         android:textColor="?attr/visionTextSecondary"
-        android:textSize="20sp" />
+        android:textAppearance="@style/TextAppearance.Vision.Title" />
 
     <!-- Konum + hava (sağ üst) -->
     <LinearLayout
@@ -63,7 +63,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:textColor="?attr/visionTextPrimary"
-            android:textSize="20sp" />
+            android:textAppearance="@style/TextAppearance.Vision.Title" />
     </LinearLayout>
 
     <!-- Büyük saat -->
@@ -84,7 +84,7 @@
             android:includeFontPadding="false"
             android:text="--"
             android:textColor="?attr/visionTextPrimary"
-            android:textSize="200dp" />
+            android:textAppearance="@style/TextAppearance.Vision.Clock" />
 
         <TextView
             android:id="@+id/mmClockColon"
@@ -94,7 +94,7 @@
             android:includeFontPadding="false"
             android:text=":"
             android:textColor="?attr/visionTextPrimary"
-            android:textSize="200dp" />
+            android:textAppearance="@style/TextAppearance.Vision.Clock" />
 
         <TextView
             android:id="@+id/mmClockMinute"
@@ -104,7 +104,7 @@
             android:includeFontPadding="false"
             android:text="--"
             android:textColor="?attr/visionTextPrimary"
-            android:textSize="200dp" />
+            android:textAppearance="@style/TextAppearance.Vision.Clock" />
 
         <TextView
             android:id="@+id/mmSeconds"

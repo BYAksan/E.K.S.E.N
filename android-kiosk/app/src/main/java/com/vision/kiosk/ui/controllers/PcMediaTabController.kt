@@ -247,6 +247,7 @@ class PcMediaTabController(
         renderPresenceBadge()
 
         val seekTint = ColorStateList.valueOf(accent)
+        (seekBar as? com.vision.kiosk.ui.RulerSeekBar)?.nightMode = nightActive
         seekBar.progressTintList = seekTint
         seekBar.thumbTintList = seekTint
         seekBar.progressBackgroundTintList = ColorStateList.valueOf(textMuted)

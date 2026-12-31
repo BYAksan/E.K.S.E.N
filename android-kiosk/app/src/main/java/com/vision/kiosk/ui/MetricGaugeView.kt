@@ -34,11 +34,11 @@ class MetricGaugeView @JvmOverloads constructor(
         strokeWidth = 2.5f * density
     }
 
-    private var trackColor: Int = 0xFF1E2937.toInt()
-    private var fillColor: Int = 0xFF38BDF8.toInt()
-    private var warnColor: Int = 0xFFF59E0B.toInt()
-    private var dangerColor: Int = 0xFFEF4444.toInt()
-    private var tickColor: Int = 0xFF8393A7.toInt()
+    private var trackColor: Int = ThemeRes.color(context, R.attr.visionTrackOffColor)
+    private var fillColor: Int = ThemeRes.color(context, R.attr.visionAccent)
+    private var warnColor: Int = ThemeRes.color(context, R.attr.visionWarning)
+    private var dangerColor: Int = ThemeRes.color(context, R.attr.visionDanger)
+    private var tickColor: Int = ThemeRes.color(context, R.attr.visionTextMuted)
 
     private var fraction: Float = 0f
     /** Negatif değer = çentik çizilmez (devre dışı). */

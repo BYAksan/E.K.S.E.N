@@ -55,7 +55,7 @@
                     android:padding="24dp"
                     android:text="@string/apps_homelab_disconnected"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="14sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Label" />
             </LinearLayout>
         </ScrollView>
 
@@ -67,7 +67,7 @@
             android:paddingHorizontal="16dp"
             android:paddingVertical="4dp"
             android:textColor="?attr/visionWarning"
-            android:textSize="13sp"
+            android:textAppearance="@style/TextAppearance.Vision.Label"
             android:visibility="gone" />
 
         <LinearLayout
@@ -87,7 +87,7 @@
                 android:paddingHorizontal="16dp"
                 android:text="@string/apps_add_shortcut"
                 android:textColor="?attr/visionAccent"
-                android:textSize="14sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
             <TextView
                 android:id="@+id/btnScanHomelabApps"
                 android:layout_width="wrap_content"
@@ -100,7 +100,7 @@
                 android:paddingHorizontal="16dp"
                 android:text="@string/apps_homelab_scan"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="14sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
         </LinearLayout>
     </LinearLayout>
 
@@ -166,7 +166,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="15sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Body"
                     android:textStyle="bold" />
 
                 <TextView
@@ -177,7 +177,7 @@
                     android:fontFamily="monospace"
                     android:maxLines="1"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="11sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Mono" />
             </LinearLayout>
 
             <TextView
@@ -192,7 +192,7 @@
                 android:paddingHorizontal="14dp"
                 android:text="@string/apps_web_night_bypass"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="12sp"
+                android:textAppearance="@style/TextAppearance.Vision.Caption"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -261,7 +261,7 @@
                     android:gravity="center"
                     android:text="@string/apps_web_error_title"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="20sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Title"
                     android:textStyle="bold" />
 
                 <TextView
@@ -273,7 +273,7 @@
                     android:maxWidth="440dp"
                     android:text="@string/apps_web_error_subtitle"
                     android:textColor="?attr/visionTextSecondary"
-                    android:textSize="14sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Label" />
 
                 <TextView
                     android:id="@+id/appsWebErrorDetail"
@@ -283,7 +283,7 @@
                     android:fontFamily="monospace"
                     android:gravity="center"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="12sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Mono" />
 
                 <TextView
                     android:id="@+id/btnWebRetry"
@@ -297,7 +297,7 @@
                     android:paddingHorizontal="24dp"
                     android:text="@string/apps_web_retry"
                     android:textColor="?attr/visionPrimaryButtonTextColor"
-                    android:textSize="14sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Label"
                     android:textStyle="bold" />
             </LinearLayout>
         </FrameLayout>

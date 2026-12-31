@@ -269,7 +269,7 @@ class SettingsActivity : AppCompatActivity() {
             null -> getString(section.title)
         }
         binding.content.addView(
-            text(title, 19f, R.attr.visionTextMuted).apply {
+            text(title, R.style.TextAppearance_Vision_Title, R.attr.visionTextMuted).apply {
                 isAccessibilityHeading = true
                 setPadding(0, 0, 0, dp(14))
                 if (subPage != null) {
@@ -323,12 +323,12 @@ class SettingsActivity : AppCompatActivity() {
             }
             labels.addView(
                 text(
-                    getString(item.title), 16f,
+                    getString(item.title), R.style.TextAppearance_Vision_Body,
                     if (active) R.attr.visionTextPrimary else R.attr.visionTextMuted
                 )
             )
             labels.addView(
-                text(summary(item), 12f, R.attr.visionTextMuted).apply {
+                text(summary(item), R.style.TextAppearance_Vision_Caption, R.attr.visionTextMuted).apply {
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 }
@@ -416,7 +416,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         if (isThemeAuto()) {
             binding.content.addView(
-                text(getString(R.string.set_auto_note), 13f, R.attr.visionTextMuted).apply {
+                text(getString(R.string.set_auto_note), R.style.TextAppearance_Vision_Label, R.attr.visionTextMuted).apply {
                     setPadding(0, dp(8), 0, 0)
                 }
             )
@@ -471,7 +471,7 @@ class SettingsActivity : AppCompatActivity() {
         addSection(getString(R.string.set_app_icon))
         binding.content.addView(AppIconRow.create(this) { render() })
         binding.content.addView(
-            text(getString(R.string.set_app_icon_note), 13f, R.attr.visionTextMuted).apply {
+            text(getString(R.string.set_app_icon_note), R.style.TextAppearance_Vision_Label, R.attr.visionTextMuted).apply {
                 setPadding(0, dp(8), 0, 0)
             }
         )
@@ -750,7 +750,7 @@ class SettingsActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(50)
         }
-        val handle = text("≡", 22f, R.attr.visionTextMuted).apply {
+        val handle = text("≡", R.style.TextAppearance_Vision_Title, R.attr.visionTextMuted).apply {
             gravity = Gravity.CENTER
             contentDescription = getString(R.string.set_market_drag_fmt, title)
         }
@@ -793,17 +793,17 @@ class SettingsActivity : AppCompatActivity() {
         }
         line.addView(handle, LinearLayout.LayoutParams(dp(40), dp(50)))
         line.addView(
-            text(title, 17f, R.attr.visionTextPrimary).apply {
+            text(title, R.style.TextAppearance_Vision_Body, R.attr.visionTextPrimary).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         )
         line.addView(
-            text(symbolDetail(symbol), 13f, R.attr.visionTextMuted),
+            text(symbolDetail(symbol), R.style.TextAppearance_Vision_Label, R.attr.visionTextMuted),
             LinearLayout.LayoutParams(dp(170), WRAP_CONTENT)
         )
-        val btnUp = text("↑", 18f, R.attr.visionTextMuted).apply {
+        val btnUp = text("↑", R.style.TextAppearance_Vision_Title, R.attr.visionTextMuted).apply {
             gravity = Gravity.CENTER
             isClickable = canMoveUp
             isFocusable = canMoveUp
@@ -812,7 +812,7 @@ class SettingsActivity : AppCompatActivity() {
             contentDescription = getString(R.string.set_market_move_up_fmt, title)
             setOnClickListener { moveMarketSymbol(symbol, -1, MarketFocusTarget.MOVE_UP) }
         }
-        val btnDown = text("↓", 18f, R.attr.visionTextMuted).apply {
+        val btnDown = text("↓", R.style.TextAppearance_Vision_Title, R.attr.visionTextMuted).apply {
             gravity = Gravity.CENTER
             isClickable = canMoveDown
             isFocusable = canMoveDown
@@ -824,7 +824,7 @@ class SettingsActivity : AppCompatActivity() {
         line.addView(btnUp, LinearLayout.LayoutParams(dp(40), dp(50)))
         line.addView(btnDown, LinearLayout.LayoutParams(dp(40), dp(50)))
         line.addView(
-            text("×", 22f, R.attr.visionTextMuted).apply {
+            text("×", R.style.TextAppearance_Vision_Title, R.attr.visionTextMuted).apply {
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
@@ -864,10 +864,10 @@ class SettingsActivity : AppCompatActivity() {
             setText(searchQuery)
             setSelection(text.length)
             setHint(R.string.set_market_search_hint)
+            setTextAppearance(R.style.TextAppearance_Vision_Title)
             setTextColor(color(R.attr.visionTextPrimary))
             setHintTextColor(color(R.attr.visionTextMuted))
             backgroundTintList = ColorStateList.valueOf(color(R.attr.visionAccent))
-            textSize = 19f
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_SEARCH
@@ -886,7 +886,7 @@ class SettingsActivity : AppCompatActivity() {
         for ((symbol, name) in quickSymbols) {
             val on = symbol in shown
             wrap.addView(
-                text(if (on) "✓ $name" else name, 16f,
+                text(if (on) "✓ $name" else name, R.style.TextAppearance_Vision_Body,
                     if (on) R.attr.visionTextPrimary else R.attr.visionTextMuted
                 ).apply {
                     gravity = Gravity.CENTER_VERTICAL
@@ -942,7 +942,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun fillResults(results: LinearLayout) {
         results.removeAllViews()
         searchMessage?.let {
-            results.addView(text(it, 14f, R.attr.visionTextMuted).apply { setPadding(0, dp(12), 0, 0) })
+            results.addView(text(it, R.style.TextAppearance_Vision_Label, R.attr.visionTextMuted).apply { setPadding(0, dp(12), 0, 0) })
             return
         }
         val shown = watchlist()
@@ -953,7 +953,7 @@ class SettingsActivity : AppCompatActivity() {
                 "${hit.symbol} · ${hit.exchange}",
                 text(
                     getString(if (added) R.string.set_market_added else R.string.set_market_add_short),
-                    15f, if (added) R.attr.visionTextMuted else R.attr.visionAccent
+                    R.style.TextAppearance_Vision_Body, if (added) R.attr.visionTextMuted else R.attr.visionAccent
                 ),
                 parent = results
             ) {
@@ -996,12 +996,12 @@ class SettingsActivity : AppCompatActivity() {
     private fun addFoundHeading() {
         val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         line.addView(
-            text(getString(R.string.set_found), 13f, R.attr.visionTextMuted),
+            text(getString(R.string.set_found), R.style.TextAppearance_Vision_Label, R.attr.visionTextMuted),
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         )
         line.addView(
             text(
-                getString(if (scanning) R.string.set_scanning else R.string.set_rescan), 15f,
+                getString(if (scanning) R.string.set_scanning else R.string.set_rescan), R.style.TextAppearance_Vision_Body,
                 if (scanning) R.attr.visionTextMuted else R.attr.visionAccent
             ).apply {
                 gravity = Gravity.CENTER_VERTICAL or Gravity.END
@@ -1021,7 +1021,7 @@ class SettingsActivity : AppCompatActivity() {
         addRow(
             title, detail,
             text(
-                getString(if (selected) R.string.set_selected else R.string.set_select), 15f,
+                getString(if (selected) R.string.set_selected else R.string.set_select), R.style.TextAppearance_Vision_Body,
                 if (selected) R.attr.visionAccent else R.attr.visionTextMuted
             ),
             onClick = onClick
@@ -1031,7 +1031,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun addNothingFound() {
         if (!scanning) {
             binding.content.addView(
-                text(getString(R.string.set_found_none), 14f, R.attr.visionTextMuted).apply {
+                text(getString(R.string.set_found_none), R.style.TextAppearance_Vision_Label, R.attr.visionTextMuted).apply {
                     setPadding(0, dp(4), 0, dp(12))
                 }
             )
@@ -1196,7 +1196,7 @@ class SettingsActivity : AppCompatActivity() {
         val list = models
         if (list == null) {
             binding.content.addView(
-                text(modelsError ?: getString(R.string.set_models_loading), 14f, R.attr.visionTextMuted).apply {
+                text(modelsError ?: getString(R.string.set_models_loading), R.style.TextAppearance_Vision_Label, R.attr.visionTextMuted).apply {
                     setPadding(0, 0, 0, dp(12))
                 }
             )
@@ -1492,10 +1492,10 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun color(attr: Int): Int = ThemeRes.color(this, attr)
 
-    private fun text(content: String, sizeSp: Float, colorAttr: Int): TextView =
+    private fun text(content: String, @androidx.annotation.StyleRes appearanceRes: Int, colorAttr: Int): TextView =
         TextView(this).apply {
             text = content
-            textSize = sizeSp
+            setTextAppearance(appearanceRes)
             setTextColor(color(colorAttr))
         }
 
@@ -1507,7 +1507,7 @@ class SettingsActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         if (content.isNotEmpty()) {
             box.addView(
-                text(content, 16f, if (muted) R.attr.visionTextMuted else R.attr.visionTextPrimary).apply {
+                text(content, R.style.TextAppearance_Vision_Body, if (muted) R.attr.visionTextMuted else R.attr.visionTextPrimary).apply {
                     maxLines = 1
                     maxWidth = dp(260)
                     ellipsize = android.text.TextUtils.TruncateAt.END
@@ -1516,7 +1516,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         if (chevron) {
             box.addView(
-                text("›", 22f, R.attr.visionTextMuted).apply { setPadding(dp(12), 0, 0, dp(3)) }
+                text("›", R.style.TextAppearance_Vision_Title, R.attr.visionTextMuted).apply { setPadding(dp(12), 0, 0, dp(3)) }
             )
         }
         return box
@@ -1549,10 +1549,10 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        labels.addView(text(title, 17f, R.attr.visionTextPrimary))
+        labels.addView(text(title, R.style.TextAppearance_Vision_Body, R.attr.visionTextPrimary))
         if (!subtitle.isNullOrEmpty()) {
             labels.addView(
-                text(subtitle, 12.5f, R.attr.visionTextMuted).apply {
+                text(subtitle, R.style.TextAppearance_Vision_Caption, R.attr.visionTextMuted).apply {
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 }
@@ -1572,7 +1572,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun addHeading(label: String) {
         binding.content.addView(
-            text(label, 13f, R.attr.visionTextMuted).apply {
+            text(label, R.style.TextAppearance_Vision_Label, R.attr.visionTextMuted).apply {
                 isAccessibilityHeading = true
                 setPadding(0, dp(16), 0, dp(6))
             }
@@ -1588,7 +1588,7 @@ class SettingsActivity : AppCompatActivity() {
             )
         }
         binding.content.addView(
-            text(label, 19f, R.attr.visionTextPrimary).apply {
+            text(label, R.style.TextAppearance_Vision_Title, R.attr.visionTextPrimary).apply {
                 isAccessibilityHeading = true
                 setPadding(0, dp(if (divider) 18 else 8), 0, dp(12))
             }
@@ -1656,7 +1656,7 @@ class SettingsActivity : AppCompatActivity() {
             }
             item.addView(
                 text(
-                    label, 16f,
+                    label, R.style.TextAppearance_Vision_Body,
                     if (active) R.attr.visionTextPrimary else R.attr.visionTextMuted
                 ).apply {
                     gravity = Gravity.CENTER
@@ -1669,14 +1669,14 @@ class SettingsActivity : AppCompatActivity() {
             box.addView(item, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         unit?.let {
-            box.addView(text(it, 14f, R.attr.visionTextMuted).apply { setPadding(dp(10), 0, 0, 0) })
+            box.addView(text(it, R.style.TextAppearance_Vision_Label, R.attr.visionTextMuted).apply { setPadding(dp(10), 0, 0, 0) })
         }
         return box
     }
 
     private fun addAction(label: String, colorAttr: Int, onClick: () -> Unit) {
         binding.content.addView(
-            text(label, 16f, colorAttr).apply {
+            text(label, R.style.TextAppearance_Vision_Body, colorAttr).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 minHeight = dp(52)
                 isClickable = true
@@ -1691,7 +1691,7 @@ class SettingsActivity : AppCompatActivity() {
         addAction(getString(R.string.set_test), R.attr.visionAccent, run)
         testStatus?.let { (message, colorAttr) ->
             binding.content.addView(
-                text(message, 14f, colorAttr).apply {
+                text(message, R.style.TextAppearance_Vision_Label, colorAttr).apply {
                     accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
                 }
             )

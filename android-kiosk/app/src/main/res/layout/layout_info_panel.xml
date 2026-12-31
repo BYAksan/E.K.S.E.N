@@ -32,7 +32,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="72dp"
+                    android:textAppearance="@style/TextAppearance.Vision.Display"
                     android:fontFamily="?attr/visionClockFont"
                     android:includeFontPadding="false"
                     android:text="--" />
@@ -41,7 +41,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="72dp"
+                    android:textAppearance="@style/TextAppearance.Vision.Display"
                     android:fontFamily="?attr/visionClockFont"
                     android:includeFontPadding="false"
                     android:text=":" />
@@ -50,7 +50,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="72dp"
+                    android:textAppearance="@style/TextAppearance.Vision.Display"
                     android:fontFamily="?attr/visionClockFont"
                     android:includeFontPadding="false"
                     android:text="--" />
@@ -59,7 +59,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="18sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Title"
                     android:fontFamily="?attr/visionClockFont"
                     android:includeFontPadding="false"
                     android:text="--"
@@ -71,7 +71,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="?attr/visionTextSecondary"
-                    android:textSize="16sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Body" />
         </LinearLayout>
 
         <LinearLayout
@@ -111,7 +111,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="38sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Headline"
                     android:layout_marginStart="10dp"
                     android:text="--°" />
             </LinearLayout>
@@ -126,27 +126,27 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="?attr/visionTextSecondary"
-                    android:textSize="14sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Label" />
                 <TextView
                     android:id="@+id/infoWeatherDesc"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="?attr/visionTextBody"
-                    android:textSize="14sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Label"
                     android:layout_marginStart="8dp" />
                 <TextView
                     android:id="@+id/infoWeatherRange"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="?attr/visionTextSecondary"
-                    android:textSize="14sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Label"
                     android:layout_marginStart="12dp" />
                 <TextView
                     android:id="@+id/infoWeatherWind"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="14sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Label"
                     android:layout_marginStart="12dp" />
             </LinearLayout>
 
@@ -155,7 +155,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="?attr/visionTextSecondary"
-                    android:textSize="14sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Label"
                     android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
@@ -195,7 +195,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/notifications_title"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="15sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Body"
                     android:textStyle="bold" />
 
                 <TextView
@@ -208,7 +208,7 @@
                     android:paddingVertical="3dp"
                     android:text="0"
                     android:textColor="?attr/visionTextSecondary"
-                    android:textSize="13sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Label" />
 
                 <TextView
                     android:id="@+id/notificationsCriticalBadge"
@@ -219,7 +219,7 @@
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="3dp"
                     android:textColor="?attr/visionDanger"
-                    android:textSize="13sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Label"
                     android:textStyle="bold"
                     android:visibility="gone" />
 
@@ -243,7 +243,7 @@
                         android:paddingHorizontal="8dp"
                         android:text="@string/notif_filter_all"
                         android:textColor="?attr/visionPillActiveTextColor"
-                        android:textSize="13sp" />
+                        android:textAppearance="@style/TextAppearance.Vision.Label" />
     
                     <TextView
                         android:id="@+id/btnNotifFilterHomelab"
@@ -258,7 +258,7 @@
                         android:paddingHorizontal="8dp"
                         android:text="@string/notif_filter_homelab"
                         android:textColor="?attr/visionTextSecondary"
-                        android:textSize="13sp" />
+                        android:textAppearance="@style/TextAppearance.Vision.Label" />
     
                     <TextView
                         android:id="@+id/btnNotifFilterWork"
@@ -273,7 +273,7 @@
                         android:paddingHorizontal="8dp"
                         android:text="@string/notif_filter_work"
                         android:textColor="?attr/visionTextSecondary"
-                        android:textSize="13sp" />
+                        android:textAppearance="@style/TextAppearance.Vision.Label" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -309,7 +309,7 @@
                     android:gravity="center"
                     android:text="@string/notifications_empty_waiting"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="15sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Body" />
             </FrameLayout>
 
             <TextView
@@ -322,7 +322,7 @@
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="6dp"
                 android:textColor="?attr/visionAccent"
-                android:textSize="12sp"
+                android:textAppearance="@style/TextAppearance.Vision.Caption"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -352,7 +352,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/todos_title"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="15sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Body"
                     android:textStyle="bold" />
 
                 <TextView
@@ -365,7 +365,7 @@
                     android:paddingVertical="3dp"
                     android:text="0/0"
                     android:textColor="?attr/visionTextSecondary"
-                    android:textSize="13sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Label" />
             </LinearLayout>
 
             <View
@@ -400,7 +400,7 @@
                     android:gravity="center"
                     android:text="@string/todo_empty_waiting"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="15sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Body" />
             </FrameLayout>
         </LinearLayout>
 
@@ -454,7 +454,7 @@
                 android:fontFeatureSettings="tnum"
                 android:gravity="center"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="15sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Body" />
 
             <TextView
                 android:id="@+id/healthRam"
@@ -464,7 +464,7 @@
                 android:fontFeatureSettings="tnum"
                 android:gravity="center"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="15sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Body" />
 
             <TextView
                 android:id="@+id/healthTemp"
@@ -473,7 +473,7 @@
                 android:layout_weight="1"
                 android:fontFeatureSettings="tnum"
                 android:gravity="center"
-                android:textSize="15sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Body" />
 
             <TextView
                 android:id="@+id/healthServices"
@@ -482,7 +482,7 @@
                 android:layout_weight="1"
                 android:fontFeatureSettings="tnum"
                 android:gravity="center"
-                android:textSize="15sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Body" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

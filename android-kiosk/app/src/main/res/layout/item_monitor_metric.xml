@@ -20,7 +20,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="?attr/visionTextMuted"
-            android:textSize="13sp" />
+            android:textAppearance="@style/TextAppearance.Vision.Label" />
 
         <TextView
             android:id="@+id/metricAlertBadge"
@@ -39,7 +39,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="?attr/visionTextPrimary"
-            android:textSize="18sp" />
+            android:textAppearance="@style/TextAppearance.Vision.Title" />
     </LinearLayout>
 
     <com.vision.kiosk.ui.MetricGaugeView
