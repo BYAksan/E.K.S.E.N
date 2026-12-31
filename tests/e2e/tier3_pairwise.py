@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
-import hashlib
 import http.server
 import json
 import os
@@ -13,9 +11,6 @@ import socket
 import subprocess
 import sys
 import threading
-import time
-import xml.etree.ElementTree as ET
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -32,16 +27,12 @@ from helpers import (
     adapter_save_config,
     android_res_path,
     cli_host_args,
-    ensure_debug_apk,
-    ensure_gradle_unit_tests,
-    get_android_attr,
     import_agent_module,
     inspect_jpeg_b64,
     isolated_env,
     make_test_image_bytes,
     parse_attrs,
     parse_themes,
-    parse_xml,
     recv_ndjson_line,
     run_agent_cli,
 )
