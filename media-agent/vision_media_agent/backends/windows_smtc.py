@@ -152,14 +152,6 @@ class WindowsSmtcBackend(MediaBackend):
                 except (OSError, ValueError, OverflowError, AttributeError, TypeError):
                     pass
 
-                controls = getattr(playback_info, "controls", None)
-                has_controls = bool(
-                    controls is None
-                    or getattr(controls, "is_play_pause_toggle_enabled", False)
-                    or getattr(controls, "is_play_enabled", False)
-                    or getattr(controls, "is_pause_enabled", False)
-                )
-
                 candidate = MediaSessionCandidate(
                     session_id=session_id,
                     raw_app=app,

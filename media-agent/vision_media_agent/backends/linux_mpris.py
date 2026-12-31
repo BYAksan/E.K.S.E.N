@@ -219,7 +219,6 @@ class LinuxMprisBackend(MediaBackend):
             self._last_active_ts[bus_name] = now
         self._last_signatures[bus_name] = sig
 
-        can_control = bool(player_props.get("CanControl", True))
         candidate = MediaSessionCandidate(
             session_id=bus_name,
             raw_app=app,
