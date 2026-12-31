@@ -764,4 +764,284 @@ class MediaReceiverServerTest {
             srv1.stop()
         }
     }
+
+    private fun awaitSocketClosedByServer(sock: Socket): Boolean {
+        return try {
+            sock.soTimeout = 1_500
+            sock.getInputStream().read() == -1
+        } catch (_: IOException) {
+            true
+        }
+    }
+
+    private fun pingAndExpectPong(sock: Socket, reader: BufferedReader) {
+        sock.getOutputStream().write("""{"type":"ping"}""" .toByteArray(Charsets.UTF_8) + byteArrayOf('\n'.code.toByte()))
+        sock.getOutputStream().flush()
+        val line = reader.readLine()
+        assertNotNull("Expected pong response", line)
+        val parsed = MediaProtocol.parseLine(line!!) as MediaProtocol.ParseResult.Ok
+        assertEquals(MediaProtocol.MediaMessage.Pong, parsed.message)
+    }
+
+    @Test
+    fun maxConcurrentConnections_rejectsExcessAndReleasesQuotaOnDisconnect() = runBlocking {
+        val errors = CopyOnWriteArrayList<Throwable>()
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            maxConcurrentConnections = 2,
+            maxConnectionsPerIp = 10,
+            onError = { errors.add(it) }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val tok1 = (pairingManager.completePairing(pairingManager.generatePin(), "tot-1", "Tot-1") as PairResult.Success).token
+        val tok2 = (pairingManager.completePairing(pairingManager.generatePin(), "tot-2", "Tot-2") as PairResult.Success).token
+        val tok3 = (pairingManager.completePairing(pairingManager.generatePin(), "tot-3", "Tot-3") as PairResult.Success).token
+
+        val (sock1, reader1) = connectAndAuth(port, "tot-1", "Tot-1", tok1)
+        val (sock2, reader2) = connectAndAuth(port, "tot-2", "Tot-2", tok2)
+        try {
+            pingAndExpectPong(sock1, reader1)
+            pingAndExpectPong(sock2, reader2)
+
+            // 3rd connection exceeds maxConcurrentConnections=2 -> immediately closed
+            Socket("127.0.0.1", port).use { rejected ->
+                assertTrue("Expected 3rd connection to be rejected when total limit is reached", awaitSocketClosedByServer(rejected))
+            }
+
+            // Existing connections and accept loop remain healthy
+            assertTrue(srv.isRunning)
+            pingAndExpectPong(sock1, reader1)
+            pingAndExpectPong(sock2, reader2)
+
+            // Close sock1 and wait until server observes disconnect and releases quota
+            sock1.close()
+            val deadline = System.currentTimeMillis() + 2_000L
+            while (srv.getConnectedPcs().size > 1 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20L)
+            }
+            assertEquals(1, srv.getConnectedPcs().size)
+
+            // New connection is now accepted
+            val (sock3, reader3) = connectAndAuth(port, "tot-3", "Tot-3", tok3)
+            sock3.use {
+                pingAndExpectPong(it, reader3)
+            }
+        } finally {
+            try { sock1.close() } catch (_: Throwable) {}
+            try { sock2.close() } catch (_: Throwable) {}
+        }
+        assertTrue("Expected zero server errors, got: $errors", errors.isEmpty())
+    }
+
+    @Test
+    fun maxConnectionsPerIp_enforcesPerIpQuotaAndReleasesOnDisconnect() = runBlocking {
+        val errors = CopyOnWriteArrayList<Throwable>()
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            maxConcurrentConnections = 10,
+            maxConnectionsPerIp = 2,
+            onError = { errors.add(it) }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val tok1 = (pairingManager.completePairing(pairingManager.generatePin(), "ip-1", "IP-1") as PairResult.Success).token
+        val tok2 = (pairingManager.completePairing(pairingManager.generatePin(), "ip-2", "IP-2") as PairResult.Success).token
+        val tok3 = (pairingManager.completePairing(pairingManager.generatePin(), "ip-3", "IP-3") as PairResult.Success).token
+
+        val (sock1, reader1) = connectAndAuth(port, "ip-1", "IP-1", tok1)
+        val (sock2, reader2) = connectAndAuth(port, "ip-2", "IP-2", tok2)
+        try {
+            pingAndExpectPong(sock1, reader1)
+            pingAndExpectPong(sock2, reader2)
+
+            // 3rd connection from same IP (127.0.0.1) exceeds maxConnectionsPerIp=2 -> rejected
+            Socket("127.0.0.1", port).use { rejected ->
+                assertTrue("Expected 3rd connection from same IP to be rejected", awaitSocketClosedByServer(rejected))
+            }
+
+            // A different client IP (127.0.0.2) is still allowed under maxConcurrentConnections=10
+            val otherIpSocket = try {
+                Socket(InetAddress.getByName("127.0.0.1"), port, InetAddress.getByName("127.0.0.2"), 0)
+            } catch (_: IOException) {
+                null
+            }
+            if (otherIpSocket != null) {
+                otherIpSocket.use { altSock ->
+                    altSock.soTimeout = 3_000
+                    val auth = """{"type":"auth","device_id":"ip-3","device_name":"IP-3","token":"$tok3"}""" + "\n"
+                    altSock.getOutputStream().write(auth.toByteArray(Charsets.UTF_8))
+                    altSock.getOutputStream().flush()
+                    val altReader = BufferedReader(InputStreamReader(altSock.getInputStream(), Charsets.UTF_8))
+                    pingAndExpectPong(altSock, altReader)
+                }
+            }
+
+            // Close sock1 from 127.0.0.1 -> per-IP quota is released
+            sock1.close()
+            val deadline = System.currentTimeMillis() + 2_000L
+            while (srv.getConnectedPcs().any { it.deviceId == "ip-1" } && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20L)
+            }
+            assertFalse(srv.getConnectedPcs().any { it.deviceId == "ip-1" })
+
+            // Now a new connection from 127.0.0.1 succeeds again
+            val (sockReconnected, readerReconnected) = connectAndAuth(port, "ip-1", "IP-1", tok1)
+            sockReconnected.use {
+                pingAndExpectPong(it, readerReconnected)
+            }
+        } finally {
+            try { sock1.close() } catch (_: Throwable) {}
+            try { sock2.close() } catch (_: Throwable) {}
+        }
+        assertTrue("Expected zero server errors, got: $errors", errors.isEmpty())
+    }
+
+    @Test
+    fun preAuthTimeout_disconnectsUnauthenticatedClientBeforeInactivityTimeout() = runBlocking {
+        val errors = CopyOnWriteArrayList<Throwable>()
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            pingIntervalMs = 5_000L,
+            inactivityTimeoutMs = 10_000L,
+            preAuthTimeoutMs = 250L,
+            onError = { errors.add(it) }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        // 1) Idle unauthenticated client is disconnected at preAuthTimeoutMs (250ms), well before inactivityTimeoutMs (10s)
+        Socket("127.0.0.1", port).use { sock ->
+            sock.soTimeout = 2_000
+            val startNs = System.nanoTime()
+            assertEquals(-1, sock.getInputStream().read())
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+            assertTrue("Expected pre-auth disconnect around 250ms, actual=${elapsedMs}ms", elapsedMs in 150L..1_200L)
+        }
+
+        // 2) Authenticated client remains alive past preAuthTimeoutMs
+        val tok = (pairingManager.completePairing(pairingManager.generatePin(), "auth-ok", "Auth-OK") as PairResult.Success).token
+        val (authSock, authReader) = connectAndAuth(port, "auth-ok", "Auth-OK", tok)
+        authSock.use {
+            pingAndExpectPong(it, authReader)
+            Thread.sleep(400L)
+            pingAndExpectPong(it, authReader)
+        }
+
+        assertTrue("Expected zero server errors, got: $errors", errors.isEmpty())
+    }
+
+    @Test
+    fun slowBrowserHttpClient_disconnectsWithinPreAuthTimeout() = runBlocking {
+        val errors = CopyOnWriteArrayList<Throwable>()
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            inactivityTimeoutMs = 10_000L,
+            preAuthTimeoutMs = 250L,
+            agentZip = { byteArrayOf(1, 2, 3) },
+            onError = { errors.add(it) }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        // 1) Slow HTTP header trickle
+        Socket("127.0.0.1", port).use { sock ->
+            sock.soTimeout = 2_000
+            val startNs = System.nanoTime()
+            val closedAtMs = AtomicLong(-1L)
+            val closedLatch = CountDownLatch(1)
+
+            val readerThread = Thread {
+                try {
+                    val input = sock.getInputStream()
+                    while (input.read() != -1) {
+                        // Drain until closed
+                    }
+                } catch (_: IOException) {
+                    // Closed by peer
+                } finally {
+                    closedAtMs.compareAndSet(-1L, (System.nanoTime() - startNs) / 1_000_000L)
+                    closedLatch.countDown()
+                }
+            }.apply {
+                isDaemon = true
+                start()
+            }
+
+            val out = sock.getOutputStream()
+            out.write("GET / HTTP/1.1\r\n".toByteArray(Charsets.US_ASCII))
+            out.flush()
+            for (i in 0 until 30) {
+                if (closedLatch.count == 0L) break
+                Thread.sleep(35L)
+                try {
+                    out.write("X-Slow-$i: a\r\n".toByteArray(Charsets.US_ASCII))
+                    out.flush()
+                } catch (_: IOException) {
+                    break
+                }
+            }
+
+            assertTrue("Expected server to close slow HTTP header socket", closedLatch.await(1_500, TimeUnit.MILLISECONDS))
+            readerThread.join(500L)
+            val elapsedMs = closedAtMs.get()
+            assertTrue("Expected slow HTTP header disconnect around 250ms, actual=${elapsedMs}ms", elapsedMs in 150L..1_200L)
+        }
+
+        // 2) Slow HTTP body trickle
+        Socket("127.0.0.1", port).use { sock ->
+            sock.soTimeout = 2_000
+            val startNs = System.nanoTime()
+            val closedAtMs = AtomicLong(-1L)
+            val closedLatch = CountDownLatch(1)
+
+            val readerThread = Thread {
+                try {
+                    val input = sock.getInputStream()
+                    while (input.read() != -1) {
+                        // Drain until closed
+                    }
+                } catch (_: IOException) {
+                    // Closed by peer
+                } finally {
+                    closedAtMs.compareAndSet(-1L, (System.nanoTime() - startNs) / 1_000_000L)
+                    closedLatch.countDown()
+                }
+            }.apply {
+                isDaemon = true
+                start()
+            }
+
+            val out = sock.getOutputStream()
+            out.write("POST /pair HTTP/1.1\r\nContent-Length: 40\r\n\r\n".toByteArray(Charsets.US_ASCII))
+            out.flush()
+            for (i in 0 until 30) {
+                if (closedLatch.count == 0L) break
+                Thread.sleep(35L)
+                try {
+                    out.write('a'.code)
+                    out.flush()
+                } catch (_: IOException) {
+                    break
+                }
+            }
+
+            assertTrue("Expected server to close slow HTTP body socket", closedLatch.await(1_500, TimeUnit.MILLISECONDS))
+            readerThread.join(500L)
+            val elapsedMs = closedAtMs.get()
+            assertTrue("Expected slow HTTP body disconnect around 250ms, actual=${elapsedMs}ms", elapsedMs in 150L..1_200L)
+        }
+
+        assertTrue("Expected zero server errors, got: $errors", errors.isEmpty())
+    }
 }
