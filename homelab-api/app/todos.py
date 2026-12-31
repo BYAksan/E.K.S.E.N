@@ -1,7 +1,7 @@
 """JSON dosya tabanlı, thread-safe To-Do deposu.
 
-Tüm okuma/değiştirme/yazma işlemleri bir `threading.Lock` ile korunur;
-yazma atomik yapılır (aynı dizinde temp dosya + `os.replace`).
+Yazma işlemleri `_write_lock` ve atomik yazma (aynı dizinde temp dosya + `os.replace`)
+ile korunur; okuma işlemleri değişmez anlık görüntü önbelleğinden kilit beklemeden döner.
 """
 
 import uuid
@@ -11,12 +11,14 @@ from .models import TodoItem
 
 
 class TodoStore(JsonListStore):
+    def _build_snapshot(self, raw_items: list[dict]) -> tuple[TodoItem, ...]:
+        return tuple(TodoItem.model_validate(t) for t in raw_items)
+
     def list(self) -> list[TodoItem]:
-        with self._lock:
-            return [TodoItem.model_validate(t) for t in self._load_unlocked()]
+        return list(self._get_snapshot())
 
     def add(self, title: str, due_time: str | None = None, category: str | None = None) -> TodoItem:
-        with self._lock:
+        with self._write_lock:
             todos = self._load_unlocked()
             item = TodoItem(id=uuid.uuid4().hex[:8], title=title, done=False, due_time=due_time, category=category)
             todos.append(item.model_dump())
@@ -24,7 +26,7 @@ class TodoStore(JsonListStore):
             return item
 
     def toggle(self, todo_id: str) -> TodoItem | None:
-        with self._lock:
+        with self._write_lock:
             todos = self._load_unlocked()
             for t in todos:
                 if t.get("id") == todo_id:

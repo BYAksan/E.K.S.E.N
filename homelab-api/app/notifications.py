@@ -1,8 +1,8 @@
 """JSON dosya tabanlı, thread-safe AI bildirim deposu.
 
-Tüm okuma/değiştirme/yazma işlemleri `JsonListStore` taban sınıfındaki
-`threading.Lock` ve atomik yazma (aynı dizinde temp dosya + `os.replace`)
-katmanı ile korunur.
+Yazma işlemleri `JsonListStore` taban sınıfındaki `_write_lock` ve atomik
+yazma (aynı dizinde temp dosya + `os.replace`) katmanı ile korunur; okuma
+işlemleri değişmez anlık görüntü önbelleğinden kilit beklemeden döner.
 
 Sıralama: öncelik `critical` -> `high` -> `normal`; aynı öncelik içinde
 en yeni (timestamp, eşitse eklenme sırası) en üstte olacak şekilde döner.
@@ -29,18 +29,20 @@ class NotificationStore(JsonListStore):
         self._max_items = max_items
 
     def _sorted_unlocked(self, items: list[dict]) -> list[dict]:
-        """Öncelik artan, timestamp ve eklenme sırası azalan sıralı kopya döner.
-
-        Çoklu geçişli stabil sort: önce eklenme sırası (en yeni ilk), sonra
-        timestamp (en yeni ilk), en son öncelik (critical ilk). Python sort
-        stable olduğundan ve `reverse=True` stabiliteyi koruduğundan her geçiş
-        önceki sıralamayı bozmadan bağlayıcı anahtarı uygular.
-        """
-        indexed = list(enumerate(items))
-        indexed.sort(key=lambda pair: -pair[0])
-        indexed.sort(key=lambda pair: str(pair[1].get("timestamp") or ""), reverse=True)
-        indexed.sort(key=lambda pair: _priority_order(pair[1].get("priority")))
+        """Öncelik artan, timestamp ve eklenme sırası azalan sıralı kopya döner."""
+        indexed = sorted(
+            enumerate(items),
+            key=lambda pair: (
+                -_priority_order(pair[1].get("priority")),
+                str(pair[1].get("timestamp") or ""),
+                pair[0],
+            ),
+            reverse=True,
+        )
         return [item for _, item in indexed]
+
+    def _build_snapshot(self, raw_items: list[dict]) -> tuple[NotificationItem, ...]:
+        return tuple(NotificationItem.model_validate(n) for n in self._sorted_unlocked(raw_items))
 
     def _prune_unlocked(self, items: list[dict]) -> list[dict]:
         """Sınırı aşan kayıtları budar; en düşük öncelikli + en eski kayıtlar gider."""
@@ -52,8 +54,7 @@ class NotificationStore(JsonListStore):
         return [n for n in items if n.get("id") not in drop_ids]
 
     def list(self) -> list[NotificationItem]:
-        with self._lock:
-            return [NotificationItem.model_validate(n) for n in self._sorted_unlocked(self._load_unlocked())]
+        return list(self._get_snapshot())
 
     def add(
         self,
@@ -63,7 +64,7 @@ class NotificationStore(JsonListStore):
         priority: NotificationPriority = "normal",
         timestamp: str | None = None,
     ) -> NotificationItem:
-        with self._lock:
+        with self._write_lock:
             items = self._load_unlocked()
             if not timestamp:
                 timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -83,7 +84,7 @@ class NotificationStore(JsonListStore):
         return self._delete_by_id(notification_id)
 
     def clear(self) -> int:
-        with self._lock:
+        with self._write_lock:
             count = len(self._load_unlocked())
             self._save_unlocked([])
             return count
