@@ -5,8 +5,10 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Drawable
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.os.Build
@@ -37,6 +39,8 @@ import com.vision.kiosk.data.HomelabAppDiscoverer
 import com.vision.kiosk.data.VisionPrefs
 import com.vision.kiosk.model.AppShortcut
 import com.vision.kiosk.model.HomelabState
+import com.vision.kiosk.ui.AppsCardRenderState
+import com.vision.kiosk.ui.PackageInstallCache
 import com.vision.kiosk.ui.ThemeRes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,7 +107,19 @@ class AppsTabController(
     private var scanJob: Job? = null
     private var nightActive: Boolean = false
     private var nightDimBypassed: Boolean = false
-    private var isTabVisible: Boolean = false
+    private val renderState = AppsCardRenderState()
+    private val packageCache = PackageInstallCache(::queryPackageInstalled)
+    private var packageReceiverRegistered: Boolean = false
+
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_PACKAGE_ADDED,
+                Intent.ACTION_PACKAGE_REMOVED,
+                Intent.ACTION_PACKAGE_REPLACED -> invalidatePackageCache()
+            }
+        }
+    }
 
     private var activeWebView: WebView? = null
     private var activeShortcutUrl: String = ""
@@ -141,8 +157,30 @@ class AppsTabController(
         btnWebNightBypass.setOnClickListener {
             setNightDimBypassed(!nightDimBypassed)
         }
-        rebuildCards()
         applyTheme()
+    }
+
+    fun onStart() {
+        registerPackageReceiver()
+    }
+
+    fun onResume(host: String, customJson: String, connected: Boolean, state: HomelabState?) {
+        packageCache.invalidate()
+        val normalizedHost = AppShortcutsRegistry.normalizeHost(host)
+        if (normalizedHost != currentHost) {
+            currentHost = normalizedHost
+            probedApps = emptyList()
+            lastScanElapsedMs = 0L
+        }
+        currentCustomJson = customJson
+        homelabApiConnected = connected
+        apiDiscoveredApps = if (connected) AppShortcutsRegistry.fromHomelabState(state) else emptyList()
+        requestRebuildCards()
+    }
+
+    fun invalidatePackageCache() {
+        packageCache.invalidate()
+        requestRebuildCards()
     }
 
     fun onHostChanged(host: String) {
@@ -151,8 +189,8 @@ class AppsTabController(
         currentHost = normalized
         probedApps = emptyList()
         lastScanElapsedMs = 0L
-        rebuildCards()
-        if (isTabVisible) {
+        requestRebuildCards()
+        if (renderState.isTabVisible) {
             triggerDiscovery(force = true)
         }
     }
@@ -160,7 +198,7 @@ class AppsTabController(
     fun onCustomShortcutsChanged(json: String) {
         if (json == currentCustomJson) return
         currentCustomJson = json
-        rebuildCards()
+        requestRebuildCards()
     }
 
     fun onHomelabStateChanged(connected: Boolean, state: HomelabState?) {
@@ -168,7 +206,7 @@ class AppsTabController(
         if (homelabApiConnected == connected && apiDiscoveredApps == newApps) return
         homelabApiConnected = connected
         apiDiscoveredApps = newApps
-        rebuildCards()
+        requestRebuildCards()
     }
 
     fun triggerDiscovery(force: Boolean = false) {
@@ -180,7 +218,7 @@ class AppsTabController(
             probedApps = emptyList()
             lastScannedHost = ""
             lastScanElapsedMs = 0L
-            rebuildCards()
+            requestRebuildCards()
             return
         }
         val now = SystemClock.elapsedRealtime()
@@ -192,43 +230,96 @@ class AppsTabController(
         lastScannedHost = rawHost
         lastScanElapsedMs = now
         isScanningHomelab = true
-        rebuildCards()
+        requestRebuildCards()
         scanJob = scope.launch {
             val found = discoverer.discoverReachable(rawHost)
             if (prefs.lowLevelHost.trim() != rawHost) return@launch
             probedApps = found
             isScanningHomelab = false
-            rebuildCards()
+            requestRebuildCards()
         }
     }
 
     fun onTabShown() {
-        isTabVisible = true
         val latestHost = AppShortcutsRegistry.normalizeHost(prefs.lowLevelHost)
         val latestCustom = prefs.customAppShortcutsJson
-        if (latestHost != currentHost || latestCustom != currentCustomJson) {
+        var configChanged = false
+        if (latestHost != currentHost) {
             currentHost = latestHost
-            currentCustomJson = latestCustom
+            probedApps = emptyList()
+            lastScanElapsedMs = 0L
+            configChanged = true
         }
-        rebuildCards()
+        if (latestCustom != currentCustomJson) {
+            currentCustomJson = latestCustom
+            configChanged = true
+        }
+        val gridCols = computeGridColumns()
+        if (renderState.onTabShown(gridCols = gridCols, configChanged = configChanged)) {
+            rebuildCards()
+        }
         triggerDiscovery(force = false)
     }
 
     fun onTabHidden() {
-        isTabVisible = false
+        renderState.onTabHidden()
         destroyWebView()
     }
 
     fun onStop() {
+        unregisterPackageReceiver()
         destroyWebView()
     }
 
     fun release() {
+        unregisterPackageReceiver()
         scanJob?.cancel()
         scanJob = null
         scope.cancel()
         root.removeCallbacks(hideStatusRunnable)
         destroyWebView()
+    }
+
+    private fun registerPackageReceiver() {
+        if (packageReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(
+            context,
+            packageReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        packageReceiverRegistered = true
+    }
+
+    private fun unregisterPackageReceiver() {
+        if (!packageReceiverRegistered) return
+        packageReceiverRegistered = false
+        try {
+            context.unregisterReceiver(packageReceiver)
+        } catch (_: IllegalArgumentException) {
+            // Receiver was already unregistered.
+        }
+    }
+
+    private fun requestRebuildCards() {
+        if (renderState.requestRebuild()) {
+            rebuildCards()
+        }
+    }
+
+    private fun computeGridColumns(): Int {
+        val screenWidthDp = context.resources.configuration.screenWidthDp
+        return when {
+            screenWidthDp >= 1100 -> 5
+            screenWidthDp >= 820 -> 4
+            else -> 3
+        }
     }
 
     fun isWebViewOpen(): Boolean = activeWebView != null || webOverlay.visibility == View.VISIBLE
@@ -306,7 +397,7 @@ class AppsTabController(
         btnAddShortcut.setTextColor(if (nightActive) nightPrimary() else accent)
 
         updateNightBypassButtonUi()
-        rebuildCards()
+        requestRebuildCards()
     }
 
     fun applyNightMode(enabled: Boolean) {
@@ -360,12 +451,7 @@ class AppsTabController(
             it.id !in BUILT_IN_IDS && it.category != AppShortcutsRegistry.CATEGORY_HOMELAB
         }
 
-        val screenWidthDp = context.resources.configuration.screenWidthDp
-        val gridCols = when {
-            screenWidthDp >= 1100 -> 5
-            screenWidthDp >= 820 -> 4
-            else -> 3
-        }
+        val gridCols = computeGridColumns()
 
         populateGrid(videoContainer, videoList, columns = 2, pinned = true)
 
@@ -385,6 +471,7 @@ class AppsTabController(
         } else {
             homelabEmptyText.visibility = View.GONE
         }
+        renderState.onCardsRebuilt(gridCols)
     }
 
     private fun populateGrid(
@@ -573,7 +660,7 @@ class AppsTabController(
         val json = arr.toString()
         currentCustomJson = json
         prefs.customAppShortcutsJson = json
-        rebuildCards()
+        requestRebuildCards()
     }
 
     private fun onShortcutClicked(shortcut: AppShortcut, resolvedPkg: String?) {
@@ -585,7 +672,9 @@ class AppsTabController(
         openWebView(shortcut)
     }
 
-    private fun isPackageInstalled(pkg: String): Boolean {
+    private fun isPackageInstalled(pkg: String): Boolean = packageCache.isInstalled(pkg)
+
+    private fun queryPackageInstalled(pkg: String): Boolean {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageInfo(
