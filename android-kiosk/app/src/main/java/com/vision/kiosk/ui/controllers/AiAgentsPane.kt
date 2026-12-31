@@ -31,6 +31,7 @@ class AiAgentsPane(private val context: Context, root: View) {
     private val list: LinearLayout = root.findViewById(R.id.aiAgentsList)
 
     private val handler = Handler(Looper.getMainLooper())
+    private val paneState = AiAgentsPaneState()
     private var showingAgents = false
     private var primary = 0
     private var muted = 0
@@ -63,18 +64,24 @@ class AiAgentsPane(private val context: Context, root: View) {
     }
 
     fun start() {
+        paneState.onStart()
         handler.removeCallbacks(ticker)
         ticker.run()
     }
 
-    fun stop() = handler.removeCallbacks(ticker)
+    fun stop() {
+        paneState.onStop()
+        handler.removeCallbacks(ticker)
+    }
 
     fun tint(primaryColor: Int, mutedColor: Int) {
+        val action = paneState.onTint(primaryColor, mutedColor)
+        if (!action.changed) return
         primary = primaryColor
         muted = mutedColor
         shown = null
         styleTabs()
-        render()
+        if (action.shouldRender) render()
     }
 
     private fun styleTabs() {

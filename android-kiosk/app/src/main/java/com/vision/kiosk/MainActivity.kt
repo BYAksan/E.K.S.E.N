@@ -510,6 +510,11 @@ class MainActivity : AppCompatActivity() {
         renderAll()
         updateOnAirBadge()
         pushPcMediaState()
+        when (currentMode) {
+            ScreenMode.PC_MEDIA -> pcMediaController.onTabShown()
+            ScreenMode.AI -> aiController.onTabShown()
+            else -> Unit
+        }
         renderBatteryBadge()
         // Kurulum bitene kadar, ana ekrana her dönüşte açılır.
         if (prefs.needsSetup()) startActivity(Intent(this, SetupActivity::class.java))
@@ -942,8 +947,8 @@ class MainActivity : AppCompatActivity() {
             ScreenMode.AI -> aiController.onTabShown()
             ScreenMode.PC_MEDIA -> {
                 MediaHostRuntime.refreshLocalIp()
-                pcMediaController.onTabShown()
                 pushPcMediaState()
+                pcMediaController.onTabShown()
                 showMediaToolsAndScheduleHide()
             }
             ScreenMode.APPS -> appsController.onTabShown()
@@ -1216,13 +1221,13 @@ class MainActivity : AppCompatActivity() {
 
             // Susan bir PC'nin satırı da güncellensin.
             if (currentMode == ScreenMode.DASHBOARD && now.get(Calendar.SECOND) % 5 == 0) renderDashboard()
-            pcMediaController.updateNightClock("$hh:$min")
             if (currentMode == ScreenMode.PC_MEDIA && mediaSnapshot.activeState == null) {
                 pcMediaController.refreshPairingInfo()
             }
 
             if (hour * 60 + minute != lastMinute) {
                 lastMinute = hour * 60 + minute
+                pcMediaController.updateNightClock("$hh:$min")
                 evaluateNightMode()
                 applyClockDrift(hour, minute)
                 renderDayStrip()

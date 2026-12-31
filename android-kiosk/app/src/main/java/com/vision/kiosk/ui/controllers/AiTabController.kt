@@ -522,7 +522,11 @@ class AiTabController(
         chatAdapter.notifyDataSetChanged()
     }
 
-    fun onAgentsChanged() = agentsPane.render()
+    fun onAgentsChanged() {
+        if (AiAgentsRenderGate.shouldRenderOnAgentsChanged(isTabVisible, detailOpen)) {
+            agentsPane.render()
+        }
+    }
 
     fun release() {
         agentsPane.stop()
