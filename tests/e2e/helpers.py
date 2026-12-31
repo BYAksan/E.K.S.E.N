@@ -21,9 +21,10 @@ import threading
 import time
 import types
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 from PIL import Image
 
@@ -67,7 +68,7 @@ def parse_xml(path: Path) -> ET.Element:
     return tree.getroot()
 
 
-def get_android_attr(elem: ET.Element, name: str) -> Optional[str]:
+def get_android_attr(elem: ET.Element, name: str) -> str | None:
     return elem.attrib.get(f"{{{ANDROID_NS}}}{name}")
 
 
@@ -152,7 +153,7 @@ def parse_themes() -> dict[str, dict[str, str]]:
     return {sname: _resolve(sname, set()) for sname in raw_items}
 
 
-def resolve_string_ref(val: Optional[str], strings: dict[str, str]) -> Optional[str]:
+def resolve_string_ref(val: str | None, strings: dict[str, str]) -> str | None:
     if not val:
         return val
     if val.startswith("@string/"):
@@ -160,14 +161,14 @@ def resolve_string_ref(val: Optional[str], strings: dict[str, str]) -> Optional[
     return val
 
 
-def parse_dp(val: Optional[str]) -> Optional[float]:
+def parse_dp(val: str | None) -> float | None:
     if not val:
         return None
     m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)(?:dp|dip)", val.strip())
     return float(m.group(1)) if m else None
 
 
-def parse_sp(val: Optional[str]) -> Optional[float]:
+def parse_sp(val: str | None) -> float | None:
     if not val:
         return None
     m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)sp", val.strip())
@@ -205,7 +206,7 @@ def android_env() -> dict[str, str]:
     return env
 
 
-def parse_junit_results(results_dir: Optional[Path] = None) -> dict[str, dict[str, Any]]:
+def parse_junit_results(results_dir: Path | None = None) -> dict[str, dict[str, Any]]:
     rdir = results_dir or (ANDROID_ROOT / "app" / "build" / "test-results" / "testDebugUnitTest")
     if not rdir.is_dir():
         return {}
@@ -372,9 +373,9 @@ class ConnectedPeerState:
     device_id: str
     device_name: str
     writer: asyncio.StreamWriter
-    last_state: Optional[dict[str, Any]] = None
+    last_state: dict[str, Any] | None = None
     updated_at_ms: int = 0
-    cached_art_b64: Optional[str] = None
+    cached_art_b64: str | None = None
     cached_art_hash: str = ""
 
 
@@ -391,24 +392,24 @@ class ReferenceTabletServer:
         self.host = "127.0.0.1"
         self.port = 0
 
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
-        self._thread: Optional[threading.Thread] = None
-        self._server: Optional[asyncio.AbstractServer] = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._thread: threading.Thread | None = None
+        self._server: asyncio.AbstractServer | None = None
         self._ready_ev = threading.Event()
         self._lock = threading.RLock()
 
-        self.active_pin: Optional[str] = None
+        self.active_pin: str | None = None
         self.pin_issued_at: float = 0.0
         self.paired_tokens: dict[str, tuple[str, str]] = {}  # device_id -> (device_name, token_sha256)
         self.peers: dict[asyncio.StreamWriter, ConnectedPeerState] = {}
         self.received_messages: list[dict[str, Any]] = []
         self.rejected_events: list[str] = []
-        self.active_state: Optional[dict[str, Any]] = None
-        self.active_device_id: Optional[str] = None
-        self.state_events: list[tuple[int, Optional[dict[str, Any]]]] = []
+        self.active_state: dict[str, Any] | None = None
+        self.active_device_id: str | None = None
+        self.state_events: list[tuple[int, dict[str, Any] | None]] = []
         self._state_cond = threading.Condition(self._lock)
 
-    def start(self) -> "ReferenceTabletServer":
+    def start(self) -> ReferenceTabletServer:
         self.generate_pin()
         self._thread = threading.Thread(target=self._run_loop, daemon=True)
         self._thread.start()
@@ -427,7 +428,7 @@ class ReferenceTabletServer:
         if self._thread:
             self._thread.join(timeout=3.0)
 
-    def __enter__(self) -> "ReferenceTabletServer":
+    def __enter__(self) -> ReferenceTabletServer:
         return self.start()
 
     def __exit__(self, *args: Any) -> None:
@@ -456,7 +457,7 @@ class ReferenceTabletServer:
             elif status == "paused":
                 paused.append(p)
 
-        winner: Optional[ConnectedPeerState] = None
+        winner: ConnectedPeerState | None = None
         if playing:
             winner = max(playing, key=lambda x: x.updated_at_ms)
         elif paused:
@@ -486,9 +487,9 @@ class ReferenceTabletServer:
 
     def wait_for_state(
         self,
-        predicate: Callable[[Optional[dict[str, Any]], int], bool],
+        predicate: Callable[[dict[str, Any] | None, int], bool],
         timeout: float = 5.0,
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         deadline = time.monotonic() + timeout
         with self._state_cond:
             while True:
@@ -505,7 +506,7 @@ class ReferenceTabletServer:
 
     def send_cmd_to_active(self, action: str) -> bool:
         with self._lock:
-            target: Optional[ConnectedPeerState] = None
+            target: ConnectedPeerState | None = None
             for p in self.peers.values():
                 if p.device_id == self.active_device_id:
                     target = p
@@ -559,7 +560,7 @@ class ReferenceTabletServer:
                 pass
 
     async def _handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        peer: Optional[ConnectedPeerState] = None
+        peer: ConnectedPeerState | None = None
         try:
             while True:
                 try:
@@ -615,7 +616,7 @@ class ReferenceTabletServer:
                             self.rejected_events.append("invalid_pin")
                         await self._write_line(writer, '{"type":"error","reason":"invalid_pin"}\n')
                         break
-                    reply_line: Optional[str] = None
+                    reply_line: str | None = None
                     should_break = False
                     with self._lock:
                         if self.active_pin is None:
@@ -752,7 +753,7 @@ def adapter_get_backend(platform_name: str, monkeypatch: Any = None) -> Any:
             sys.platform = orig_platform
 
 
-def adapter_default_config_path(platform_name: str, env_overrides: Optional[dict[str, str]] = None) -> Path:
+def adapter_default_config_path(platform_name: str, env_overrides: dict[str, str] | None = None) -> Path:
     cfg_mod = import_agent_module("config")
     old_env = os.environ.copy()
     old_plat = sys.platform
@@ -830,7 +831,7 @@ def adapter_save_config(cfg: Any, path: Path) -> None:
     raise AssertionError("No save_config/cfg.save found in vision_media_agent.config")
 
 
-def adapter_process_artwork(raw_bytes: bytes, aspect: str = "1:1") -> Optional[tuple[str, str]]:
+def adapter_process_artwork(raw_bytes: bytes, aspect: str = "1:1") -> tuple[str, str] | None:
     """Invoke artwork.py image pipeline returning (art_hash, art_b64) or None."""
     art_mod = import_agent_module("artwork")
     # Inspect public functions/classes in artwork.py
@@ -860,7 +861,7 @@ def adapter_process_artwork(raw_bytes: bytes, aspect: str = "1:1") -> Optional[t
 
 
 _ARTWORK_PROCESSOR_CACHE: dict[type, Any] = {}
-_CLI_SUPPORTS_PORT_CACHE: Optional[bool] = None
+_CLI_SUPPORTS_PORT_CACHE: bool | None = None
 
 
 def _build_snapshot_arg(uri: str, aspect: str) -> Any:
@@ -907,7 +908,7 @@ def _expects_snapshot_param(fn: Any) -> bool:
     return "MediaSnapshot" in ann
 
 
-def adapter_fetch_artwork(uri: str, aspect: str = "1:1") -> Optional[tuple[str, str]]:
+def adapter_fetch_artwork(uri: str, aspect: str = "1:1") -> tuple[str, str] | None:
     """Invoke artwork.py URI fetcher (file:// or http(s)://) returning (art_hash, art_b64) or None."""
     art_mod = import_agent_module("artwork")
     candidates = [
@@ -955,7 +956,7 @@ def adapter_fetch_artwork(uri: str, aspect: str = "1:1") -> Optional[tuple[str, 
     raise AssertionError("No artwork URL fetcher callable found in vision_media_agent.artwork")
 
 
-def _normalize_artwork_result(res: Any) -> Optional[tuple[str, str]]:
+def _normalize_artwork_result(res: Any) -> tuple[str, str] | None:
     if res is None:
         return None
     if isinstance(res, tuple) and len(res) >= 2:
@@ -973,7 +974,7 @@ def _normalize_artwork_result(res: Any) -> Optional[tuple[str, str]]:
 
 
 def adapter_discover_tablet(
-    host: Optional[str] = None,
+    host: str | None = None,
     port: int = 8765,
     config: Any = None,
     mdns_timeout: float = 0.2,
@@ -1133,7 +1134,7 @@ def recv_ndjson_line(sock: socket.socket, timeout: float = 3.0) -> str:
     return buf.decode("utf-8", errors="replace").strip()
 
 
-def run_agent_cli(args: list[str], env_extra: Optional[dict[str, str]] = None, timeout: float = 15.0) -> subprocess.CompletedProcess[str]:
+def run_agent_cli(args: list[str], env_extra: dict[str, str] | None = None, timeout: float = 15.0) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     existing_pp = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{MEDIA_AGENT_ROOT}:{existing_pp}" if existing_pp else str(MEDIA_AGENT_ROOT)
@@ -1153,7 +1154,7 @@ def run_agent_cli(args: list[str], env_extra: Optional[dict[str, str]] = None, t
 # JVM Bridge Helpers (zero writes to android-kiosk/)
 # ---------------------------------------------------------------------------
 
-def _find_gradle_cached_jar(pattern: str) -> Optional[Path]:
+def _find_gradle_cached_jar(pattern: str) -> Path | None:
     cache_root = Path.home() / ".gradle" / "caches" / "modules-2" / "files-2.1"
     matches = sorted(cache_root.glob(f"**/{pattern}"))
     return matches[-1] if matches else None
@@ -1232,8 +1233,8 @@ class JvmBridgeServer:
         self,
         bridge_classes_dir: Path,
         port: int = 0,
-        inactivity_ms: Optional[int] = None,
-        ping_interval_ms: Optional[int] = None,
+        inactivity_ms: int | None = None,
+        ping_interval_ms: int | None = None,
     ) -> None:
         self.bridge_classes_dir = bridge_classes_dir
         self.requested_port = port
@@ -1241,13 +1242,13 @@ class JvmBridgeServer:
         self.ping_interval_ms = ping_interval_ms
         self.port = 0
         self.initial_pin = ""
-        self.proc: Optional[subprocess.Popen[str]] = None
+        self.proc: subprocess.Popen[str] | None = None
         self.snapshots: list[dict[str, Any]] = []
         self._lines_q: list[str] = []
         self._cond = threading.Condition()
-        self._reader_thread: Optional[threading.Thread] = None
+        self._reader_thread: threading.Thread | None = None
 
-    def start(self) -> "JvmBridgeServer":
+    def start(self) -> JvmBridgeServer:
         java_bin = JAVA_HOME / "bin" / "java"
         cp_entries = [str(self.bridge_classes_dir)] + [
             str(p) for p in find_jvm_bridge_classpath(require_android_classes=True)
@@ -1366,7 +1367,7 @@ class JvmBridgeServer:
             except Exception:
                 self.proc.kill()
 
-    def __enter__(self) -> "JvmBridgeServer":
+    def __enter__(self) -> JvmBridgeServer:
         return self.start()
 
     def __exit__(self, *args: Any) -> None:
@@ -1386,7 +1387,7 @@ def adb_bin() -> Path:
     return Path(found)
 
 
-def get_connected_adb_serial() -> Optional[str]:
+def get_connected_adb_serial() -> str | None:
     try:
         proc = subprocess.run(
             [str(adb_bin()), "devices", "-l"],

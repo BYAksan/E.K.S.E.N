@@ -145,7 +145,7 @@ class _TcpWireTapProxy:
         self._server: asyncio.AbstractServer | None = None
         self._pump_tasks: list[asyncio.Task[Any]] = []
 
-    async def __aenter__(self) -> "_TcpWireTapProxy":
+    async def __aenter__(self) -> _TcpWireTapProxy:
         self._server = await asyncio.start_server(self._handle, "127.0.0.1", 0)
         self.port = int(self._server.sockets[0].getsockname()[1])
         return self
