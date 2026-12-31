@@ -3,20 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-import http.server
 import json
 import os
 import re
 import socket
 import subprocess
 import sys
-import threading
 from typing import Any
 
 import pytest
 
 from helpers import (
-    ANDROID_ROOT,
     MAX_LINE_BYTES,
     MEDIA_AGENT_ROOT,
     ReferenceTabletServer,
@@ -27,39 +24,20 @@ from helpers import (
     adapter_save_config,
     android_res_path,
     cli_host_args,
+    hanging_http_server,
     import_agent_module,
     inspect_jpeg_b64,
     isolated_env,
     make_test_image_bytes,
+    pair_on_jvm_token,
     parse_attrs,
     parse_themes,
+    read_kotlin,
     recv_ndjson_line,
     run_agent_cli,
 )
 
 pytestmark = pytest.mark.tier3
-
-
-def _read_kotlin(rel_path: str) -> str:
-    p = ANDROID_ROOT / "app" / "src" / "main" / "java" / "com" / "vision" / "kiosk" / rel_path
-    assert p.is_file(), f"Missing Kotlin source: {p}"
-    return p.read_text(encoding="utf-8")
-
-
-def _pair_on_jvm(jvm_server, device_id: str, device_name: str, pin: str | None = None) -> str:
-    use_pin = pin if pin is not None else jvm_server.initial_pin
-    with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.settimeout(5.0)
-        sock.sendall((json.dumps({"type": "pair", "pin": use_pin, "device_id": device_id, "device_name": device_name}) + "\n").encode())
-        buf = b""
-        while b"\n" not in buf:
-            chunk = sock.recv(4096)
-            if not chunk:
-                break
-            buf += chunk
-        msg = json.loads(buf.decode("utf-8").strip().splitlines()[0])
-        assert msg["type"] == "paired", f"Expected paired, got {msg}"
-        return msg["token"]
 
 
 # T3-01: Real TCP NDJSON pair -> auth -> state -> cmd roundtrip (JVM Server <-> Python CLI/client)
@@ -97,8 +75,8 @@ def test_t3_01_real_jvm_server_and_python_cli_pair_auth_cmd_roundtrip(jvm_server
 
 # T3-02: Multi-PC "Last Playing Wins" over real TCP sockets
 def test_t3_02_multi_pc_last_playing_wins_over_tcp(jvm_server):
-    t1 = _pair_on_jvm(jvm_server, "t3-pc1", "PC-1", pin=jvm_server.initial_pin)
-    t2 = _pair_on_jvm(jvm_server, "t3-pc2", "PC-2", pin=jvm_server.new_pin())
+    t1 = pair_on_jvm_token(jvm_server, "t3-pc1", "PC-1", pin=jvm_server.initial_pin)
+    t2 = pair_on_jvm_token(jvm_server, "t3-pc2", "PC-2", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s2:
         s1.sendall((json.dumps({"type": "auth", "device_id": "t3-pc1", "device_name": "PC-1", "token": t1}) + "\n").encode())
@@ -119,8 +97,8 @@ def test_t3_02_multi_pc_last_playing_wins_over_tcp(jvm_server):
 
 # T3-03: Multi-PC equal-tier updatedAtMs & STOPPED fallback
 def test_t3_03_multi_pc_stopped_fallback_to_other_playing_pc(jvm_server):
-    t1 = _pair_on_jvm(jvm_server, "t3-s1", "PC1", pin=jvm_server.initial_pin)
-    t2 = _pair_on_jvm(jvm_server, "t3-s2", "PC2", pin=jvm_server.new_pin())
+    t1 = pair_on_jvm_token(jvm_server, "t3-s1", "PC1", pin=jvm_server.initial_pin)
+    t2 = pair_on_jvm_token(jvm_server, "t3-s2", "PC2", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s2:
         s1.sendall((json.dumps({"type": "auth", "device_id": "t3-s1", "device_name": "PC1", "token": t1}) + "\n").encode())
@@ -457,24 +435,9 @@ def test_t3_07_discovery_precedence_chain_and_config_persistence(isolated_config
 # T3-08: LinuxMprisBackend + slow HTTP artwork non-blocking
 def test_t3_08_artwork_http_3s_timeout_does_not_block_async_event_loop():
     from helpers import adapter_fetch_artwork
-    stop_ev = threading.Event()
-
-    class HangHandler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            stop_ev.wait(timeout=5.0)
-        def log_message(self, *args):
-            pass
-
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), HangHandler)
-    t = threading.Thread(target=srv.serve_forever, daemon=True)
-    t.start()
-    try:
-        res = adapter_fetch_artwork(f"http://127.0.0.1:{srv.server_address[1]}/hang.jpg", aspect="1:1")
+    with hanging_http_server(hang_seconds=5.0) as base_url:
+        res = adapter_fetch_artwork(f"{base_url}/hang.jpg", aspect="1:1")
         assert res is None
-    finally:
-        stop_ev.set()
-        srv.shutdown()
-        srv.server_close()
 
 
 # T3-09: 1:1 Music vs 16:9 Video artwork pipeline
@@ -493,7 +456,7 @@ def test_t3_09_music_1_to_1_vs_video_16_to_9_artwork_pipeline():
 
 # T3-10: Settings reset revokes paired PC's token on live JVM server
 def test_t3_10_settings_reset_revokes_paired_pc_token_on_live_jvm_server(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "t3-rev", "RevPC", pin=jvm_server.initial_pin)
+    tok = pair_on_jvm_token(jvm_server, "t3-rev", "RevPC", pin=jvm_server.initial_pin)
     assert jvm_server.paired_count() == 1
     jvm_server.clear_paired()
     assert jvm_server.paired_count() == 0
@@ -509,10 +472,10 @@ def test_t3_10_settings_reset_revokes_paired_pc_token_on_live_jvm_server(jvm_ser
 
 # T3-11: NSD failure leaves TCP :8765 + last_host functional
 def test_t3_11_nsd_failure_fallback_leaves_tcp_server_functional(jvm_server):
-    nsd_src = _read_kotlin("media/MediaNsdAdvertiser.kt")
+    nsd_src = read_kotlin("media/MediaNsdAdvertiser.kt")
     assert "try" in nsd_src and "catch" in nsd_src
     # Live TCP server operates completely independently of NSD
-    tok = _pair_on_jvm(jvm_server, "t3-nsd", "NoNsdPC", pin=jvm_server.initial_pin)
+    tok = pair_on_jvm_token(jvm_server, "t3-nsd", "NoNsdPC", pin=jvm_server.initial_pin)
     assert len(tok) == 64
 
 
@@ -540,14 +503,14 @@ def test_t3_13_cyber_terminal_monospace_propagates_to_media_panel():
     assert themes["Theme.Vision.CyberTerminal"]["visionIsMonospace"] == "true"
     for other in ("Theme.Vision.Obsidian", "Theme.Vision.WarmStudio", "Theme.Vision.ClassicMirror"):
         assert themes[other]["visionIsMonospace"] == "false"
-    main_src = _read_kotlin("MainActivity.kt")
+    main_src = read_kotlin("MainActivity.kt")
     assert "applyMonospaceRecursive" in main_src
 
 
 # T3-14: Night Mode + active media (View.GONE art + 0.45f controls + clock)
 def test_t3_14_night_mode_active_media_contract():
-    main_src = _read_kotlin("MainActivity.kt")
-    media_src = _read_kotlin("ui/controllers/PcMediaTabController.kt")
+    main_src = read_kotlin("MainActivity.kt")
+    media_src = read_kotlin("ui/controllers/PcMediaTabController.kt")
     assert "pcMediaController.applyNightMode(" in main_src
     assert "clockRunnable" in main_src
     assert "NightModeHelper.NIGHT_BRIGHTNESS" in main_src
@@ -558,15 +521,15 @@ def test_t3_14_night_mode_active_media_contract():
 
 # T3-15: Night Mode + empty/pairing state (<= 0.35f / #000000 card)
 def test_t3_15_night_mode_empty_pairing_card_dimmed():
-    main_src = _read_kotlin("MainActivity.kt")
+    main_src = read_kotlin("MainActivity.kt")
     assert "0.35f" in main_src or "0.3f" in main_src or "0.25f" in main_src or "night_amber" in main_src.lower()
 
 
 # T3-17: Last selected mode ScreenMode.MEDIA survives restart
 def test_t3_17_screen_mode_media_persists_in_vision_prefs():
-    models = _read_kotlin("model/VisionModels.kt")
-    prefs = _read_kotlin("data/VisionPrefs.kt")
-    main_src = _read_kotlin("MainActivity.kt")
+    models = read_kotlin("model/VisionModels.kt")
+    prefs = read_kotlin("data/VisionPrefs.kt")
+    main_src = read_kotlin("MainActivity.kt")
     assert 'PC_MEDIA("pc_media")' in models.replace(" ", "")
     assert "ScreenMode" in prefs
     assert "ScreenMode.PC_MEDIA" in main_src
@@ -605,8 +568,8 @@ def test_t3_20_full_python_media_agent_pytest_suite_passes():
 
 # T3-21: Concurrent multi-client + malformed peer isolation on JVM server
 def test_t3_21_concurrent_multi_client_malformed_peer_isolation(jvm_server):
-    t_ok = _pair_on_jvm(jvm_server, "t3-ok", "HealthyPC", pin=jvm_server.initial_pin)
-    t_bad = _pair_on_jvm(jvm_server, "t3-bad", "BadPC", pin=jvm_server.new_pin())
+    t_ok = pair_on_jvm_token(jvm_server, "t3-ok", "HealthyPC", pin=jvm_server.initial_pin)
+    t_bad = pair_on_jvm_token(jvm_server, "t3-bad", "BadPC", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s_ok, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s_bad:
         s_ok.sendall((json.dumps({"type": "auth", "device_id": "t3-ok", "device_name": "HealthyPC", "token": t_ok}) + "\n").encode())
@@ -649,7 +612,7 @@ def test_t3_22_cli_pair_then_run_against_jvm_server(jvm_server, isolated_config_
 
 # T3-23: Artwork ratio switch 1:1 (360x360) <-> 16:9 (540x304)
 def test_t3_23_artwork_ratio_switch_music_1_to_1_and_video_16_to_9(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "t3-ratio", "RatioPC", pin=jvm_server.initial_pin)
+    tok = pair_on_jvm_token(jvm_server, "t3-ratio", "RatioPC", pin=jvm_server.initial_pin)
     _, b64_sq = adapter_process_artwork(make_test_image_bytes(600, 600), aspect="1:1")
     _, b64_wd = adapter_process_artwork(make_test_image_bytes(1280, 720), aspect="16:9")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
@@ -665,5 +628,5 @@ def test_t3_23_artwork_ratio_switch_music_1_to_1_and_video_16_to_9(jvm_server):
 # T3-24: Homelab offline/unconfigured + Media active
 def test_t3_24_homelab_unconfigured_does_not_block_media_server():
     # The media server lifecycle must not depend on the homelab being configured.
-    assert "MediaHostRuntime.attach(" in _read_kotlin("MainActivity.kt")
-    assert "homelab" not in _read_kotlin("media/MediaHostRuntime.kt").lower()
+    assert "MediaHostRuntime.attach(" in read_kotlin("MainActivity.kt")
+    assert "homelab" not in read_kotlin("media/MediaHostRuntime.kt").lower()

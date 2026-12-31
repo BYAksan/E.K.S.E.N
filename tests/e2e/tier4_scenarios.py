@@ -23,7 +23,9 @@ from helpers import (
     cli_host_args,
     isolated_env,
     make_test_image_bytes,
+    pair_on_jvm_token,
     parse_dumpsys_view_bounds,
+    read_kotlin,
     recv_ndjson_line,
     run_agent_cli,
 )
@@ -31,26 +33,10 @@ from helpers import (
 pytestmark = pytest.mark.tier4
 
 
-def _pair_on_jvm(jvm_server, device_id: str, device_name: str, pin: str | None = None) -> str:
-    use_pin = pin if pin is not None else jvm_server.initial_pin
-    with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.settimeout(5.0)
-        sock.sendall((json.dumps({"type": "pair", "pin": use_pin, "device_id": device_id, "device_name": device_name}) + "\n").encode())
-        buf = b""
-        while b"\n" not in buf:
-            chunk = sock.recv(4096)
-            if not chunk:
-                break
-            buf += chunk
-        msg = json.loads(buf.decode("utf-8").strip().splitlines()[0])
-        assert msg["type"] == "paired", f"Pairing failed: {msg}"
-        return msg["token"]
-
-
 # T4-01: Multi-PC Desk Switching (Work YouTube 16:9 <-> Personal Spotify 1:1)
 def test_t4_01_multi_pc_desk_switching_work_youtube_and_personal_spotify(jvm_server):
-    t_work = _pair_on_jvm(jvm_server, "work-pc", "Is-PC", pin=jvm_server.initial_pin)
-    t_home = _pair_on_jvm(jvm_server, "home-pc", "Ev-PC", pin=jvm_server.new_pin())
+    t_work = pair_on_jvm_token(jvm_server, "work-pc", "Is-PC", pin=jvm_server.initial_pin)
+    t_home = pair_on_jvm_token(jvm_server, "home-pc", "Ev-PC", pin=jvm_server.new_pin())
 
     h_yt, b_yt = adapter_process_artwork(make_test_image_bytes(1280, 720, color=(200, 30, 30)), aspect="16:9")
     h_sp, b_sp = adapter_process_artwork(make_test_image_bytes(640, 640, color=(30, 200, 80)), aspect="1:1")
@@ -105,15 +91,14 @@ def test_t4_03_yeni_pin_rotation_invalidates_old_pin(jvm_server):
         err = json.loads(s_old.recv(4096).decode("utf-8").strip().splitlines()[0])
         assert err["type"] == "error"
     # New PIN succeeds
-    tok = _pair_on_jvm(jvm_server, "rot-2", "Rot2", pin=new_pin)
+    tok = pair_on_jvm_token(jvm_server, "rot-2", "Rot2", pin=new_pin)
     assert len(tok) == 64
 
 
 # T4-04: Bedtime Night Mode Transition & Morning Restore (Contract + Kotlin/UI Verification)
 def test_t4_04_bedtime_night_mode_transition_and_morning_restore():
-    base = ANDROID_ROOT / "app" / "src" / "main" / "java" / "com" / "vision" / "kiosk"
-    main_src = (base / "MainActivity.kt").read_text(encoding="utf-8")
-    media_src = (base / "ui" / "controllers" / "PcMediaTabController.kt").read_text(encoding="utf-8")
+    main_src = read_kotlin("MainActivity.kt")
+    media_src = read_kotlin("ui/controllers/PcMediaTabController.kt")
     assert "pcMediaController.applyNightMode(active)" in main_src
     assert "nightActive && !bypassForWebVideo -> NightModeHelper.NIGHT_BRIGHTNESS" in main_src
     assert "clockRunnable" in main_src
@@ -125,7 +110,7 @@ def test_t4_04_bedtime_night_mode_transition_and_morning_restore():
 
 # T4-05: Night Mode Empty/Pairing Card Zero-Glare Check
 def test_t4_05_night_mode_empty_pairing_card_zero_glare():
-    main_src = (ANDROID_ROOT / "app" / "src" / "main" / "java" / "com" / "vision" / "kiosk" / "MainActivity.kt").read_text(encoding="utf-8")
+    main_src = read_kotlin("MainActivity.kt")
     colors_xml = (ANDROID_ROOT / "app" / "src" / "main" / "res" / "values" / "colors.xml").read_text(encoding="utf-8")
     assert "night_root_black" in colors_xml and "#000000" in colors_xml
     assert "night_amber_primary" in colors_xml
@@ -183,8 +168,8 @@ def test_t4_06_nsd_mdns_failure_recovers_via_cached_last_host(jvm_server, isolat
 
 # T4-07: Settings Paired-PC Reset & Re-Pair Lifecycle
 def test_t4_07_settings_paired_pc_reset_and_repair_lifecycle(jvm_server):
-    t1 = _pair_on_jvm(jvm_server, "rst-1", "PC1", pin=jvm_server.initial_pin)
-    t2 = _pair_on_jvm(jvm_server, "rst-2", "PC2", pin=jvm_server.new_pin())
+    t1 = pair_on_jvm_token(jvm_server, "rst-1", "PC1", pin=jvm_server.initial_pin)
+    t2 = pair_on_jvm_token(jvm_server, "rst-2", "PC2", pin=jvm_server.new_pin())
     assert jvm_server.paired_count() == 2
 
     jvm_server.clear_paired()
@@ -201,15 +186,15 @@ def test_t4_07_settings_paired_pc_reset_and_repair_lifecycle(jvm_server):
             assert s.recv(1024) == b""
 
     # Re-pair with fresh PIN succeeds
-    t_new = _pair_on_jvm(jvm_server, "rst-1", "PC1", pin=jvm_server.new_pin())
+    t_new = pair_on_jvm_token(jvm_server, "rst-1", "PC1", pin=jvm_server.new_pin())
     assert len(t_new) == 64 and t_new != t1
 
 
 # T4-08: Homelab Offline + Open-Meteo Offline Isolation
 def test_t4_08_homelab_and_open_meteo_offline_isolation(jvm_server):
-    main_src = (ANDROID_ROOT / "app" / "src" / "main" / "java" / "com" / "vision" / "kiosk" / "MainActivity.kt").read_text(encoding="utf-8")
+    main_src = read_kotlin("MainActivity.kt")
     assert "MediaHostRuntime.attach(" in main_src
-    tok = _pair_on_jvm(jvm_server, "iso-1", "OfflineDesk", pin=jvm_server.initial_pin)
+    tok = pair_on_jvm_token(jvm_server, "iso-1", "OfflineDesk", pin=jvm_server.initial_pin)
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.sendall((json.dumps({"type": "auth", "device_id": "iso-1", "device_name": "OfflineDesk", "token": tok}) + "\n").encode())
         sock.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "Local Play", "artist": "Artist", "art_hash": ""}) + "\n").encode())
@@ -304,12 +289,12 @@ def test_t4_12_tablet_process_restart_and_reconnect_resilience(jvm_bridge_dir):
 
     # Server instance 1 pairs PC
     with JvmBridgeServer(jvm_bridge_dir, port=fixed_port) as srv1:
-        tok = _pair_on_jvm(srv1, "t4-rst", "PersistPC", pin=srv1.initial_pin)
+        tok = pair_on_jvm_token(srv1, "t4-rst", "PersistPC", pin=srv1.initial_pin)
         assert len(tok) == 64
 
     # Simulate tablet process restart on same port with fresh pairing store -> old token rejected cleanly, rebind succeeds
     with JvmBridgeServer(jvm_bridge_dir, port=fixed_port) as srv2:
-        new_tok = _pair_on_jvm(srv2, "t4-rst", "PersistPC", pin=srv2.initial_pin)
+        new_tok = pair_on_jvm_token(srv2, "t4-rst", "PersistPC", pin=srv2.initial_pin)
         assert len(new_tok) == 64
         with socket.create_connection(("127.0.0.1", fixed_port), timeout=5.0) as sock:
             sock.sendall((json.dumps({"type": "auth", "device_id": "t4-rst", "device_name": "PersistPC", "token": new_tok}) + "\n").encode())
