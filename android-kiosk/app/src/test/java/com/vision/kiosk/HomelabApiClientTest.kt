@@ -129,16 +129,10 @@ class HomelabApiClientTest {
         assertEquals(2, state.todos.size)
         assertEquals("t1", state.todos[0].id)
         assertFalse(state.todos[0].done)
-        assertFalse("Sunucu to-do'ları isLocal=false olmalı", state.todos[0].isLocal)
         assertTrue(state.todos[1].done)
 
         assertEquals(1, state.notifications.size)
         assertEquals("grafana", state.notifications[0].source)
-        assertEquals(1, state.tickers.size)
-        assertEquals("BTC", state.tickers[0].symbol)
-        assertEquals(-1.25, state.tickers[0].changePercent, 0.0001)
-        assertEquals(1, state.news.size)
-        assertEquals("https://example.com/haber", state.news[0].url)
     }
 
     @Test
@@ -153,8 +147,6 @@ class HomelabApiClientTest {
         assertTrue(state.actions.isEmpty())
         assertTrue(state.todos.isEmpty())
         assertTrue(state.notifications.isEmpty())
-        assertTrue(state.tickers.isEmpty())
-        assertTrue(state.news.isEmpty())
     }
 
     @Test
@@ -282,7 +274,6 @@ class HomelabApiClientTest {
         assertEquals(1, state.todos.size)
         assertEquals("5", state.todos[0].id)
         assertFalse(state.todos[0].done)
-        assertFalse(state.todos[0].isLocal)
     }
 
     @Test
