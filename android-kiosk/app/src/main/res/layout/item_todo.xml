@@ -4,8 +4,9 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:clickable="false"
-    android:focusable="false"
+    android:focusable="true"
     android:gravity="center_vertical"
+    android:importantForAccessibility="yes"
     android:orientation="horizontal"
     android:paddingVertical="8dp">
 
@@ -14,7 +15,8 @@
         android:layout_width="16dp"
         android:layout_height="16dp"
         android:clickable="false"
-        android:focusable="false" />
+        android:focusable="false"
+        android:importantForAccessibility="yes" />
 
     <TextView
         android:id="@+id/todoTitle"

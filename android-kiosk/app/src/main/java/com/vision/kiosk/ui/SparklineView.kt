@@ -9,6 +9,7 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import androidx.core.graphics.ColorUtils
+import com.vision.kiosk.R
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -72,14 +73,22 @@ class SparklineView @JvmOverloads constructor(
     private var gradientHeight = -1
     private var decimalPrecision: Int? = null
 
+    init {
+        if (importantForAccessibility == IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        updateAccessibilityDescription()
+    }
+
     /**
      * Optional fixed decimal precision for axis labels (e.g. `2` for market prices).
      * When `null`, preserves default CPU% formatting.
      */
     fun setDecimalPrecision(decimals: Int? = null) {
         decimalPrecision = decimals?.coerceIn(0, 6)
-        minLabel = formatAxisLabel(minValue)
-        maxLabel = formatAxisLabel(maxValue)
+        minLabel = formatAxisLabel(minValue, decimalPrecision)
+        maxLabel = formatAxisLabel(maxValue, decimalPrecision)
+        updateAccessibilityDescription()
         invalidate()
     }
 
@@ -89,17 +98,21 @@ class SparklineView @JvmOverloads constructor(
         val range = SparklineScaler.range(values)
         minValue = range.start
         maxValue = range.endInclusive
-        minLabel = formatAxisLabel(minValue)
-        maxLabel = formatAxisLabel(maxValue)
+        minLabel = formatAxisLabel(minValue, decimalPrecision)
+        maxLabel = formatAxisLabel(maxValue, decimalPrecision)
+        updateAccessibilityDescription()
         invalidate()
     }
 
-    /** Tam sayıya yakın değerleri "23", aksi halde "23.4" (veya sabit [decimalPrecision]) biçiminde döner. */
-    private fun formatAxisLabel(v: Float): String {
-        val d = decimalPrecision
-        if (d != null) return "%.${d}f".format(Locale.US, v)
-        return if (abs(v - v.roundToInt()) < 0.05f) v.roundToInt().toString()
-        else "%.1f".format(Locale.US, v)
+    private fun updateAccessibilityDescription() {
+        contentDescription = formatAccessibilityDescription(
+            values = values,
+            decimalPrecision = decimalPrecision,
+            emptyLabel = context.getString(R.string.a11y_sparkline_empty),
+            summaryFormat = { last, min, max ->
+                context.getString(R.string.a11y_sparkline_summary_fmt, last, min, max)
+            }
+        )
     }
 
     /** Eksen etiketlerinin (muted) rengi. */
@@ -211,5 +224,35 @@ class SparklineView @JvmOverloads constructor(
             MeasureSpec.getSize(widthMeasureSpec)
         }
         setMeasuredDimension(w, resolveSize(defaultH, heightMeasureSpec))
+    }
+
+    companion object {
+        /** Tam sayıya yakın değerleri "23", aksi halde "23.4" (veya sabit [decimalPrecision]) biçiminde döner. */
+        fun formatAxisLabel(v: Float, decimalPrecision: Int? = null): String {
+            if (decimalPrecision != null) return "%.${decimalPrecision}f".format(Locale.US, v)
+            return if (abs(v - v.roundToInt()) < 0.05f) v.roundToInt().toString()
+            else "%.1f".format(Locale.US, v)
+        }
+
+        fun formatAccessibilityDescription(
+            values: List<Float>,
+            decimalPrecision: Int? = null,
+            emptyLabel: String,
+            summaryFormat: (last: String, min: String, max: String) -> String
+        ): String {
+            if (values.isEmpty()) return emptyLabel
+            var min = values[0]
+            var max = values[0]
+            for (v in values) {
+                if (v < min) min = v
+                if (v > max) max = v
+            }
+            val last = values[values.lastIndex]
+            return summaryFormat(
+                formatAxisLabel(last, decimalPrecision),
+                formatAxisLabel(min, decimalPrecision),
+                formatAxisLabel(max, decimalPrecision)
+            )
+        }
     }
 }

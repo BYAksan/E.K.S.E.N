@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.CheckBox
@@ -30,6 +31,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
+import androidx.core.view.ViewCompat
 import androidx.core.widget.doAfterTextChanged
 import com.vision.kiosk.data.AiProfileStore
 import com.vision.kiosk.data.ApiResult
@@ -566,8 +568,30 @@ class SettingsActivity : AppCompatActivity() {
 
         addHeading(getString(R.string.set_market_shown))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        watchlist().forEach { list.addView(marketRow(list, it)) }
+        val symbols = watchlist()
+        var focusTargetView: View? = null
+        val pendingSymbol = pendingMarketFocusSymbol
+        val pendingTarget = pendingMarketFocusTarget
+        pendingMarketFocusSymbol = null
+        pendingMarketFocusTarget = null
+        symbols.forEachIndexed { index, symbol ->
+            val built = marketRow(list, symbol, index, symbols.size)
+            list.addView(built.row)
+            if (symbol == pendingSymbol) {
+                focusTargetView = when (pendingTarget) {
+                    MarketFocusTarget.MOVE_UP -> built.upButton.takeIf { it.isEnabled } ?: built.row
+                    MarketFocusTarget.MOVE_DOWN -> built.downButton.takeIf { it.isEnabled } ?: built.row
+                    MarketFocusTarget.ROW, null -> built.row
+                }
+            }
+        }
         binding.content.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        focusTargetView?.let { target ->
+            binding.content.post {
+                target.requestFocus()
+                target.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+            }
+        }
         addAction(getString(R.string.set_market_add), R.attr.visionAccent) { openSubPage(SubPage.MARKET_ADD) }
     }
 
@@ -681,17 +705,54 @@ class SettingsActivity : AppCompatActivity() {
         else -> symbol
     }
 
-    /** Sürükleme tutamağı, ad, kod ve çıkarma düğmesi. */
+    private enum class MarketFocusTarget { ROW, MOVE_UP, MOVE_DOWN }
+
+    private data class MarketRowViews(
+        val row: View,
+        val upButton: View,
+        val downButton: View
+    )
+
+    private var pendingMarketFocusSymbol: String? = null
+    private var pendingMarketFocusTarget: MarketFocusTarget? = null
+
+    private fun moveMarketSymbol(symbol: String, delta: Int, focusTarget: MarketFocusTarget): Boolean {
+        val updated = reorderMarketSymbols(watchlist(), symbol, delta) ?: return false
+        saveWatchlist(updated)
+        pendingMarketFocusSymbol = symbol
+        pendingMarketFocusTarget = focusTarget
+        render()
+        return true
+    }
+
+    /** Sürükleme tutamağı, ad, kod, yukarı/aşağı taşıma ve çıkarma düğmeleri. */
     @SuppressLint("ClickableViewAccessibility")
-    private fun marketRow(list: LinearLayout, symbol: String): View {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    private fun marketRow(list: LinearLayout, symbol: String, index: Int, count: Int): MarketRowViews {
+        val title = symbolTitle(symbol)
+        val canMoveUp = index > 0
+        val canMoveDown = index < count - 1
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isFocusable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        if (canMoveUp) {
+            ViewCompat.addAccessibilityAction(row, getString(R.string.set_market_move_up_fmt, title)) { _, _ ->
+                moveMarketSymbol(symbol, -1, MarketFocusTarget.ROW)
+            }
+        }
+        if (canMoveDown) {
+            ViewCompat.addAccessibilityAction(row, getString(R.string.set_market_move_down_fmt, title)) { _, _ ->
+                moveMarketSymbol(symbol, +1, MarketFocusTarget.ROW)
+            }
+        }
         val line = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(50)
         }
         val handle = text("≡", 22f, R.attr.visionTextMuted).apply {
             gravity = Gravity.CENTER
-            contentDescription = getString(R.string.set_market_drag_fmt, symbolTitle(symbol))
+            contentDescription = getString(R.string.set_market_drag_fmt, title)
         }
         var startY = 0f
         handle.setOnTouchListener { view, event ->
@@ -732,7 +793,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         line.addView(handle, LinearLayout.LayoutParams(dp(40), dp(50)))
         line.addView(
-            text(symbolTitle(symbol), 17f, R.attr.visionTextPrimary).apply {
+            text(title, 17f, R.attr.visionTextPrimary).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             },
@@ -742,12 +803,32 @@ class SettingsActivity : AppCompatActivity() {
             text(symbolDetail(symbol), 13f, R.attr.visionTextMuted),
             LinearLayout.LayoutParams(dp(170), WRAP_CONTENT)
         )
+        val btnUp = text("↑", 18f, R.attr.visionTextMuted).apply {
+            gravity = Gravity.CENTER
+            isClickable = canMoveUp
+            isFocusable = canMoveUp
+            isEnabled = canMoveUp
+            alpha = if (canMoveUp) 1f else 0.3f
+            contentDescription = getString(R.string.set_market_move_up_fmt, title)
+            setOnClickListener { moveMarketSymbol(symbol, -1, MarketFocusTarget.MOVE_UP) }
+        }
+        val btnDown = text("↓", 18f, R.attr.visionTextMuted).apply {
+            gravity = Gravity.CENTER
+            isClickable = canMoveDown
+            isFocusable = canMoveDown
+            isEnabled = canMoveDown
+            alpha = if (canMoveDown) 1f else 0.3f
+            contentDescription = getString(R.string.set_market_move_down_fmt, title)
+            setOnClickListener { moveMarketSymbol(symbol, +1, MarketFocusTarget.MOVE_DOWN) }
+        }
+        line.addView(btnUp, LinearLayout.LayoutParams(dp(40), dp(50)))
+        line.addView(btnDown, LinearLayout.LayoutParams(dp(40), dp(50)))
         line.addView(
             text("×", 22f, R.attr.visionTextMuted).apply {
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
-                contentDescription = getString(R.string.set_market_remove_fmt, symbolTitle(symbol))
+                contentDescription = getString(R.string.set_market_remove_fmt, title)
                 setOnClickListener { removeSymbol(symbol) }
             },
             LinearLayout.LayoutParams(dp(48), dp(50))
@@ -757,7 +838,7 @@ class SettingsActivity : AppCompatActivity() {
             View(this).apply { setBackgroundColor(color(R.attr.visionDividerColor)) },
             LinearLayout.LayoutParams(MATCH_PARENT, dp(1))
         )
-        return row
+        return MarketRowViews(row, btnUp, btnDown)
     }
 
     private fun addSymbol(symbol: String, name: String?) {
@@ -1737,6 +1818,19 @@ class SettingsActivity : AppCompatActivity() {
             for (i in 0 until view.childCount) {
                 applyMonospaceRecursive(view.getChildAt(i))
             }
+        }
+    }
+
+    companion object {
+        fun reorderMarketSymbols(symbols: List<String>, symbol: String, delta: Int): List<String>? {
+            if (delta == 0) return null
+            val from = symbols.indexOf(symbol)
+            if (from < 0) return null
+            val to = from + delta
+            if (to !in symbols.indices) return null
+            val copy = symbols.toMutableList()
+            copy.add(to, copy.removeAt(from))
+            return copy
         }
     }
 }

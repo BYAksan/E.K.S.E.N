@@ -79,6 +79,8 @@
     <string name="set_market_none">Sonuç yok.</string>
     <string name="set_market_last">Listede en az bir satır kalmalı.</string>
     <string name="set_market_drag_fmt">%1$s satırını sürükle</string>
+    <string name="set_market_move_up_fmt">%1$s satırını yukarı taşı</string>
+    <string name="set_market_move_down_fmt">%1$s satırını aşağı taşı</string>
     <string name="set_market_remove_fmt">%1$s satırını çıkar</string>
 
     <string name="set_found">Ağda bulunanlar</string>

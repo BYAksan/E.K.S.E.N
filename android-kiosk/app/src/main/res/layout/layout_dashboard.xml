@@ -200,7 +200,8 @@
                 android:id="@+id/diskGauge"
                 android:layout_width="match_parent"
                 android:layout_height="24dp"
-                android:layout_marginTop="2dp" />
+                android:layout_marginTop="2dp"
+                android:contentDescription="@string/metric_disk" />
 
             <TextView
                 android:id="@+id/diskCaption"
@@ -243,7 +244,8 @@
                 android:id="@+id/cpuGauge"
                 android:layout_width="match_parent"
                 android:layout_height="24dp"
-                android:layout_marginTop="2dp" />
+                android:layout_marginTop="2dp"
+                android:contentDescription="@string/metric_cpu_short" />
 
             <TextView
                 android:id="@+id/cpuCaption"
@@ -294,7 +296,8 @@
                 android:id="@+id/ramGauge"
                 android:layout_width="match_parent"
                 android:layout_height="24dp"
-                android:layout_marginTop="2dp" />
+                android:layout_marginTop="2dp"
+                android:contentDescription="@string/metric_ram_short" />
 
             <TextView
                 android:id="@+id/ramPercentLabel"
@@ -337,7 +340,8 @@
                 android:id="@+id/tempGauge"
                 android:layout_width="match_parent"
                 android:layout_height="24dp"
-                android:layout_marginTop="2dp" />
+                android:layout_marginTop="2dp"
+                android:contentDescription="@string/metric_temp" />
 
             <TextView
                 android:id="@+id/tvTempBadge"

@@ -24,6 +24,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.vision.kiosk.data.ApiResult
 import com.vision.kiosk.data.HomelabApiClient
 import com.vision.kiosk.data.HomelabPoller
@@ -65,6 +68,7 @@ import com.vision.kiosk.ui.controllers.MonitorController
 import com.vision.kiosk.ui.MirrorScene
 import com.vision.kiosk.ui.FaceArt
 import com.vision.kiosk.ui.SectionRenderTracker
+import com.vision.kiosk.ui.ServiceHealthDrawable
 import com.vision.kiosk.ui.ThemeRes
 import com.vision.kiosk.util.HomelabHeadline
 import com.vision.kiosk.util.MonitorNavState
@@ -765,7 +769,17 @@ class MainActivity : AppCompatActivity() {
         view.animate().alpha(1f).setDuration(140L).start()
     }
 
+    private val tabAccessibilityDelegate = object : AccessibilityDelegateCompat() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.roleDescription = getString(R.string.a11y_role_tab)
+            info.isSelected = host.isSelected
+        }
+    }
+
     private fun stylePill(pill: View, icon: ImageView, label: TextView, active: Boolean, nightVisual: Boolean) {
+        pill.isSelected = active
+        ViewCompat.setAccessibilityDelegate(pill, tabAccessibilityDelegate)
         if (nightVisual) {
             val rootBlack = ContextCompat.getColor(this, R.color.night_root_black)
             pill.setBackgroundColor(rootBlack)
@@ -1954,21 +1968,33 @@ class MainActivity : AppCompatActivity() {
         ServiceHealth.DOWN -> R.attr.visionDanger
     }
 
-    /** Her servis bir nokta: çalışan dolu, duran halka. */
+    private fun serviceStateLabel(health: ServiceHealth): String = getString(
+        when (health) {
+            ServiceHealth.RUNNING -> R.string.service_running
+            ServiceHealth.WARNING -> R.string.service_warning
+            ServiceHealth.DOWN -> R.string.service_down
+        }
+    )
+
+    /** Her servis semantik şekille çizilir: çalışan dolu daire, uyarı üçgen, duran boş halka. */
     private fun renderServices(services: List<ServiceItem>) {
         shownServices = services
         if (!renderTracker.shouldRenderServices(SectionRenderTracker.ServicesSnapshot(services))) return
         val d = binding.dashboard
         val dp = resources.displayMetrics.density
+        val nightVisual = isNightOrEcoVisual()
         d.servicesRows.removeAllViews()
         for (s in services) {
             val health = ServiceStatus.classify(s.status)
-            val color = ThemeRes.color(this, serviceColorAttr(health))
+            val color = if (nightVisual) {
+                ContextCompat.getColor(this, R.color.night_amber_primary)
+            } else {
+                ThemeRes.color(this, serviceColorAttr(health))
+            }
             val dot = View(this).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    if (health == ServiceHealth.DOWN) setStroke((2 * dp).toInt(), color) else setColor(color)
-                }
+                background = ServiceHealthDrawable(health, color, 2f * dp)
+                contentDescription = getString(R.string.a11y_service_status_fmt, s.name, serviceStateLabel(health))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             }
             val size = (12 * dp).toInt()
             d.servicesRows.addView(dot, LinearLayout.LayoutParams(size, size).apply { marginEnd = (8 * dp).toInt() })
