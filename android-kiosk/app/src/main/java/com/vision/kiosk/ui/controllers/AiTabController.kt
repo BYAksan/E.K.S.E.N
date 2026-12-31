@@ -159,6 +159,7 @@ class AiTabController(
     private var autoScrollPaused = false
 
     private var isNightMode = false
+    private var appliedNightMode: Boolean? = null
     private var isTabVisible = false
     private var detailOpen = false
     private var hermesMode = prefs.aiSubMode != "native"
@@ -362,6 +363,7 @@ class AiTabController(
 
     fun applyTheme(themeRes: ThemeRes = ThemeRes) {
         if (isNightMode) {
+            appliedNightMode = null
             applyNightMode(true)
             return
         }
@@ -445,6 +447,8 @@ class AiTabController(
     }
 
     fun applyNightMode(enabled: Boolean) {
+        if (appliedNightMode == enabled) return
+        appliedNightMode = enabled
         isNightMode = enabled
         if (!enabled) {
             applyTheme(ThemeRes)

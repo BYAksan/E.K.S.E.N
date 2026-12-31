@@ -118,6 +118,7 @@ class PcMediaTabController(
     private val connectedCountText: TextView = root.findViewById(R.id.mediaConnectedCount)
 
     private var nightActive: Boolean = false
+    private var appliedNightMode: Boolean? = null
     private var isTabVisible: Boolean = false
     private var snapshot: MediaDisplaySnapshot = MediaDisplaySnapshot()
     private var connectedPcs: List<ConnectedPcInfo> = emptyList()
@@ -227,6 +228,8 @@ class PcMediaTabController(
     }
 
     fun applyNightMode(enabled: Boolean) {
+        if (appliedNightMode == enabled) return
+        appliedNightMode = enabled
         nightActive = enabled
         applyTheme()
         renderAll()
