@@ -26,6 +26,7 @@
         <item name="visionBadgeDrawable">@drawable/bg_badge</item>
         <item name="visionBadgeNeutralDrawable">@drawable/bg_pill_inactive</item>
         <item name="visionInputDrawable">@drawable/bg_input</item>
+        <item name="visionDialogDrawable">@drawable/bg_dialog_surface</item>
         <item name="visionDialogTheme">@style/Base.ThemeOverlay.Vision.Dialog</item>
         <item name="visionIsMonospace">false</item>
         <item name="visionClockFont">sans-serif-medium</item>
@@ -80,6 +81,7 @@
         <item name="visionDanger">@color/ivory_danger</item>
         <item name="visionPillActiveDrawable">@drawable/bg_pill_active_flat</item>
         <item name="visionInputDrawable">@drawable/bg_input_flat</item>
+        <item name="visionDialogDrawable">@drawable/bg_dialog_surface</item>
         <item name="visionRailActiveDrawable">@drawable/bg_rail_active</item>
         <item name="visionHeroDrawable">@drawable/bg_ring</item>
         <item name="visionHeroTint">?attr/visionTextPrimary</item>
@@ -137,6 +139,7 @@
         <item name="visionBadgeDrawable">@drawable/bg_badge</item>
         <item name="visionBadgeNeutralDrawable">@drawable/bg_pill_inactive</item>
         <item name="visionInputDrawable">@drawable/bg_input_flat</item>
+        <item name="visionDialogDrawable">@drawable/bg_dialog_surface</item>
         <item name="visionDialogTheme">@style/Base.ThemeOverlay.Vision.Dialog</item>
         <item name="visionRailActiveDrawable">@drawable/bg_rail_active</item>
         <item name="visionHeroDrawable">@drawable/bg_ring</item>

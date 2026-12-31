@@ -27,6 +27,7 @@
     <attr name="visionBadgeDrawable" format="reference" />
     <attr name="visionBadgeNeutralDrawable" format="reference" />
     <attr name="visionInputDrawable" format="reference" />
+    <attr name="visionDialogDrawable" format="reference" />
     <attr name="visionDialogTheme" format="reference" />
     <attr name="visionIsMonospace" format="boolean" />
     <declare-styleable name="DayStripView">

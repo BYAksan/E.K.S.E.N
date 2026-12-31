@@ -56,6 +56,29 @@ class MarketWidgetController(
     private var fetchJob: Job? = null
     private var historyJob: Job? = null
     private var activeDetailDialog: AlertDialog? = null
+    private var activeDetailViews: DetailDialogViews? = null
+
+    private data class DetailDialogViews(
+        val quote: MarketQuote,
+        val root: View,
+        val titleTv: TextView,
+        val symbolTv: TextView,
+        val statusBadge: TextView,
+        val priceTv: TextView,
+        val changeTv: TextView,
+        val rangeTv: TextView,
+        val sparklineContainer: View,
+        val sparkline: SparklineView,
+        val historyStatus: TextView,
+        val converterBox: View,
+        val converterTitle: TextView,
+        val unitLabel: TextView,
+        val converterArrow: TextView,
+        val tryLabel: TextView,
+        val unitInput: EditText,
+        val tryInput: EditText,
+        val btnClose: TextView
+    )
 
     private val headerTitle: TextView
     private val statusLabel: TextView
@@ -212,6 +235,9 @@ class MarketWidgetController(
         }
         containerView.alpha = 1.0f
         renderState()
+        if (activeDetailDialog?.isShowing == true) {
+            activeDetailViews?.let { applyDetailDialogTheme(it, themeRes) }
+        }
     }
 
     fun applyNightMode(enabled: Boolean) {
@@ -225,6 +251,7 @@ class MarketWidgetController(
         historyJob?.cancel()
         activeDetailDialog?.dismiss()
         activeDetailDialog = null
+        activeDetailViews = null
         scope.cancel()
     }
 
@@ -302,58 +329,68 @@ class MarketWidgetController(
         historyJob?.cancel()
 
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_market_detail, null)
+        val root = view.findViewById<View>(R.id.marketDetailRoot)
         val titleTv = view.findViewById<TextView>(R.id.marketDetailTitle)
         val symbolTv = view.findViewById<TextView>(R.id.marketDetailSymbol)
         val statusBadge = view.findViewById<TextView>(R.id.marketDetailStatusBadge)
         val priceTv = view.findViewById<TextView>(R.id.marketDetailPrice)
         val changeTv = view.findViewById<TextView>(R.id.marketDetailChange)
         val rangeTv = view.findViewById<TextView>(R.id.marketDetailRange)
+        val sparklineContainer = view.findViewById<View>(R.id.marketDetailSparklineContainer)
         val sparkline = view.findViewById<SparklineView>(R.id.marketDetailSparkline)
         val historyStatus = view.findViewById<TextView>(R.id.marketDetailHistoryStatus)
         val converterBox = view.findViewById<View>(R.id.marketConverterBox)
+        val converterTitle = view.findViewById<TextView>(R.id.marketConverterTitle)
         val unitLabel = view.findViewById<TextView>(R.id.marketConverterUnitLabel)
+        val converterArrow = view.findViewById<TextView>(R.id.marketConverterArrow)
+        val tryLabel = view.findViewById<TextView>(R.id.marketConverterTryLabel)
         val unitInput = view.findViewById<EditText>(R.id.marketConverterUnitInput)
         val tryInput = view.findViewById<EditText>(R.id.marketConverterTryInput)
         val btnClose = view.findViewById<TextView>(R.id.btnMarketDetailClose)
+
+        val detailViews = DetailDialogViews(
+            quote = quote,
+            root = root,
+            titleTv = titleTv,
+            symbolTv = symbolTv,
+            statusBadge = statusBadge,
+            priceTv = priceTv,
+            changeTv = changeTv,
+            rangeTv = rangeTv,
+            sparklineContainer = sparklineContainer,
+            sparkline = sparkline,
+            historyStatus = historyStatus,
+            converterBox = converterBox,
+            converterTitle = converterTitle,
+            unitLabel = unitLabel,
+            converterArrow = converterArrow,
+            tryLabel = tryLabel,
+            unitInput = unitInput,
+            tryInput = tryInput,
+            btnClose = btnClose
+        )
 
         titleTv.text = quote.displayName
         symbolTv.text = quote.symbol
         statusBadge.text = context.getString(
             if (quote.isMarketClosed) R.string.market_closed_badge else R.string.market_live_badge
         )
-        statusBadge.setTextColor(
-            ThemeRes.color(
-                context,
-                if (quote.isMarketClosed) R.attr.visionTextMuted else R.attr.visionSuccess
-            )
-        )
         priceTv.text = formatPrice(quote)
 
         val chg = quote.changePercent
         val sign = if (chg > 0.005) "+" else ""
         changeTv.text = "$sign${pctFmt.format(chg)}%"
-        changeTv.setTextColor(
-            when {
-                chg > 0.005 -> ThemeRes.color(context, R.attr.visionSuccess)
-                chg < -0.005 -> ThemeRes.color(context, R.attr.visionDanger)
-                else -> ThemeRes.color(context, R.attr.visionTextMuted)
-            }
-        )
 
         updateRangeText(rangeTv, quote, quote.dayLow, quote.dayHigh)
 
         val decimals = decimalsFor(quote.symbol)
-        val accentColor = ThemeRes.color(context, R.attr.visionAccent)
         sparkline.setDecimalPrecision(decimals)
-        sparkline.setLineColor(accentColor)
-        sparkline.setFillColor(accentColor)
-        sparkline.setGridColor(ThemeRes.color(context, R.attr.visionDividerColor))
-        sparkline.setAxisTextColor(ThemeRes.color(context, R.attr.visionTextMuted))
         sparkline.visibility = View.INVISIBLE
         historyStatus.visibility = View.VISIBLE
         historyStatus.text = context.getString(R.string.market_detail_history_loading)
 
         setupConverterIfSupported(quote, converterBox, unitLabel, unitInput, tryInput)
+        applyDetailDialogTheme(detailViews)
 
         val dialogTheme = ThemeRes.resId(context, R.attr.visionDialogTheme)
         val builder = if (dialogTheme != 0) AlertDialog.Builder(context, dialogTheme) else AlertDialog.Builder(context)
@@ -361,10 +398,14 @@ class MarketWidgetController(
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.setOnDismissListener {
             historyJob?.cancel()
-            if (activeDetailDialog === dialog) activeDetailDialog = null
+            if (activeDetailDialog === dialog) {
+                activeDetailDialog = null
+                activeDetailViews = null
+            }
         }
         btnClose.setOnClickListener { dialog.dismiss() }
         activeDetailDialog = dialog
+        activeDetailViews = detailViews
         dialog.show()
 
         // 5 günlük / 1 saatlik sparkline geçmişini anında yükle.
@@ -391,6 +432,53 @@ class MarketWidgetController(
                 }
             }
         }
+    }
+
+    private fun applyDetailDialogTheme(views: DetailDialogViews, themeRes: ThemeRes = ThemeRes) {
+        val primaryColor = themeRes.color(context, R.attr.visionTextPrimary, isNightMode)
+        val secondaryColor = themeRes.color(context, R.attr.visionTextSecondary, isNightMode)
+        val mutedColor = themeRes.color(context, R.attr.visionTextMuted, isNightMode)
+        val accentColor = themeRes.color(context, R.attr.visionAccent, isNightMode)
+        val successColor = themeRes.color(context, R.attr.visionSuccess, isNightMode)
+        val dangerColor = themeRes.color(context, R.attr.visionDanger, isNightMode)
+        val dividerColor = themeRes.color(context, R.attr.visionDividerColor, isNightMode)
+
+        views.root.background = themeRes.drawable(context, R.attr.visionDialogDrawable, isNightMode)
+        views.titleTv.setTextColor(primaryColor)
+        views.symbolTv.setTextColor(mutedColor)
+        views.statusBadge.background = themeRes.drawable(context, R.attr.visionBadgeNeutralDrawable, isNightMode)
+        views.statusBadge.setTextColor(if (views.quote.isMarketClosed) mutedColor else successColor)
+        views.priceTv.setTextColor(primaryColor)
+
+        val chg = views.quote.changePercent
+        views.changeTv.setTextColor(
+            when {
+                chg > 0.005 -> successColor
+                chg < -0.005 -> dangerColor
+                else -> mutedColor
+            }
+        )
+        views.rangeTv.setTextColor(secondaryColor)
+
+        views.sparklineContainer.background = themeRes.drawable(context, R.attr.visionCardAltDrawable, isNightMode)
+        views.sparkline.setLineColor(accentColor)
+        views.sparkline.setFillColor(accentColor)
+        views.sparkline.setGridColor(dividerColor)
+        views.sparkline.setAxisTextColor(mutedColor)
+        views.historyStatus.setTextColor(mutedColor)
+
+        views.converterBox.background = themeRes.drawable(context, R.attr.visionCardAltDrawable, isNightMode)
+        views.converterTitle.setTextColor(primaryColor)
+        views.unitLabel.setTextColor(mutedColor)
+        views.converterArrow.setTextColor(accentColor)
+        views.tryLabel.setTextColor(mutedColor)
+        views.unitInput.background = themeRes.drawable(context, R.attr.visionInputDrawable, isNightMode)
+        views.unitInput.setTextColor(primaryColor)
+        views.tryInput.background = themeRes.drawable(context, R.attr.visionInputDrawable, isNightMode)
+        views.tryInput.setTextColor(primaryColor)
+
+        views.btnClose.background = themeRes.drawable(context, R.attr.visionCardAltDrawable, isNightMode)
+        views.btnClose.setTextColor(primaryColor)
     }
 
     private fun updateRangeText(rangeTv: TextView, quote: MarketQuote, low: Double?, high: Double?) {
