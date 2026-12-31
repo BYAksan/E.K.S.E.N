@@ -64,6 +64,7 @@ import com.vision.kiosk.ui.DayStripMath
 import com.vision.kiosk.ui.controllers.MonitorController
 import com.vision.kiosk.ui.MirrorScene
 import com.vision.kiosk.ui.FaceArt
+import com.vision.kiosk.ui.SectionRenderTracker
 import com.vision.kiosk.ui.ThemeRes
 import com.vision.kiosk.util.HomelabHeadline
 import com.vision.kiosk.ui.controllers.AiTabController
@@ -87,7 +88,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -177,6 +177,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pcMediaController: PcMediaTabController
     private lateinit var appsController: AppsTabController
     private lateinit var marketController: MarketWidgetController
+    private val renderTracker = SectionRenderTracker()
 
     private val dateFormat = SimpleDateFormat("dd MMMM yyyy, EEEE", Locale("tr", "TR"))
     private val infoDateFormat = SimpleDateFormat("dd MMMM, EEEE", Locale("tr", "TR"))
@@ -187,7 +188,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onHostStatsChanged() {
-            if (currentMode == ScreenMode.DASHBOARD) renderDashboard()
+            if (currentMode == ScreenMode.DASHBOARD) {
+                renderDashboard()
+            } else {
+                renderTracker.markTabDirty(ScreenMode.DASHBOARD)
+            }
         }
 
         override fun onMediaSnapshot(snapshot: MediaDisplaySnapshot) {
@@ -200,7 +205,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onConnectedPcsChanged(pcs: List<ConnectedPcInfo>) {
-            if (currentMode == ScreenMode.DASHBOARD) renderDashboard()
+            if (currentMode == ScreenMode.DASHBOARD) {
+                renderDashboard()
+            } else {
+                renderTracker.markTabDirty(ScreenMode.DASHBOARD)
+            }
             handler.post {
                 if (!isDestroyed && !isFinishing) {
                     connectedPcs = pcs
@@ -393,6 +402,7 @@ class MainActivity : AppCompatActivity() {
         pushPcMediaState()
 
         batteryMonitor.start()
+        appsController.onStart()
         startClock()
         // Eski sürümün önbelleğinde gün doğumu / yağış yoksa bir kez yenile.
         refreshWeather(force = PrefsWeatherCache(prefs).load()?.sunriseMinutes == -1)
@@ -443,9 +453,15 @@ class MainActivity : AppCompatActivity() {
 
         aiController.onProfilesChanged()
         aiController.onHermesUrlChanged()
-        appsController.onHostChanged(prefs.lowLevelHost)
-        appsController.onCustomShortcutsChanged(prefs.customAppShortcutsJson)
-        appsController.onHomelabStateChanged(connected, if (connected) poller?.lastState() else null)
+        appsController.onResume(
+            host = prefs.lowLevelHost,
+            customJson = prefs.customAppShortcutsJson,
+            connected = connected,
+            state = if (connected) poller?.lastState() else null
+        )
+        // Ayarlardan dönüşte görünüm tercihleri değişmiş olabilir: her bölüm yeniden çizilir.
+        renderTracker.invalidateAllSnapshots()
+        renderTracker.markAllTabsDirty()
         if (prefs.marketWatchlistJson != lastMarketWatchlistJson) {
             lastMarketWatchlistJson = prefs.marketWatchlistJson
             marketController.refresh(force = true)
@@ -695,6 +711,9 @@ class MainActivity : AppCompatActivity() {
             else -> Unit
         }
         applyVisualState()
+        if (renderTracker.onTabSelected(mode)) {
+            renderVisibleTab(mode)
+        }
         if (mode == ScreenMode.MAGIC_MIRROR && animate) binding.magicMirror.mmDayStrip.playReveal()
     }
 
@@ -790,7 +809,11 @@ class MainActivity : AppCompatActivity() {
             hasUnreadWorkNotif = false
         }
         updateInfoUnreadDot()
-        renderNotifications()
+        if (currentMode == ScreenMode.INFO_PANEL) {
+            renderNotifications()
+        } else {
+            renderTracker.markTabDirty(ScreenMode.INFO_PANEL)
+        }
     }
 
     /** Mesai filtresi kapalıysa her zaman mesai sayılır. */
@@ -967,26 +990,60 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderDayStrip() {
+        if (currentMode == ScreenMode.MAGIC_MIRROR) {
+            renderMagicMirrorDayStrip()
+        } else {
+            renderTracker.markTabDirty(ScreenMode.MAGIC_MIRROR)
+        }
+        if (currentMode == ScreenMode.INFO_PANEL) {
+            renderInfoRainNote()
+        } else {
+            renderTracker.markTabDirty(ScreenMode.INFO_PANEL)
+        }
+    }
+
+    private fun renderMagicMirrorDayStrip() {
         val todos = if (connected) poller?.lastState()?.todos.orEmpty() else emptyList()
         val tasks = todos.mapNotNull { todo ->
             DayStripMath.parseMinutes(todo.dueTime)?.let { DayStripMath.Task(it, todo.title, todo.done) }
         }
         val data = weatherData
         val rain = data?.rainByHour.orEmpty()
-        val now = nowMinutes()
-        binding.magicMirror.mmDayStrip.setData(
-            now, data?.sunriseMinutes ?: -1, data?.sunsetMinutes ?: -1, rain, tasks
-        )
-        binding.magicMirror.mmFace.data = FaceArt.Data(
+        val cal = Calendar.getInstance()
+        val now = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val dayKey = "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.DAY_OF_YEAR)}"
+        val city = data?.cityName ?: prefs.cityName
+        val temperature = data?.let { "${it.temperatureC.roundToInt()}°" }.orEmpty()
+        val sunrise = data?.sunriseMinutes ?: -1
+        val sunset = data?.sunsetMinutes ?: -1
+        val snapshot = SectionRenderTracker.DayStripSnapshot(
+            dayKey = dayKey,
             minutes = now,
-            date = Date(),
-            city = data?.cityName ?: prefs.cityName,
-            temperature = data?.let { "${it.temperatureC.roundToInt()}°" }.orEmpty(),
-            sunrise = data?.sunriseMinutes ?: -1,
-            sunset = data?.sunsetMinutes ?: -1,
+            city = city,
+            temperature = temperature,
+            sunriseMinutes = sunrise,
+            sunsetMinutes = sunset,
+            rainByHour = rain,
             tasks = tasks
         )
+        if (!renderTracker.shouldRenderDayStrip(snapshot)) return
+        binding.magicMirror.mmDayStrip.setData(now, sunrise, sunset, rain, tasks)
+        binding.magicMirror.mmFace.data = FaceArt.Data(
+            minutes = now,
+            date = cal.time,
+            city = city,
+            temperature = temperature,
+            sunrise = sunrise,
+            sunset = sunset,
+            tasks = tasks
+        )
+    }
+
+    private fun renderInfoRainNote() {
+        val rain = weatherData?.rainByHour.orEmpty()
+        val now = nowMinutes()
         val rainHour = DayStripMath.nextRainHour(rain, now)
+        if (!renderTracker.shouldRenderRainNote(SectionRenderTracker.RainNoteSnapshot(rainHour))) return
         val note = binding.infoPanel.infoRainNote
         note.visibility = if (rainHour == null) View.GONE else View.VISIBLE
         if (rainHour != null) note.text = getString(R.string.rain_note_fmt, rainHour)
@@ -1099,7 +1156,6 @@ class MainActivity : AppCompatActivity() {
         dash.monitorAdd.setTextColor(if (active) amberSecondary else ThemeRes.color(this, R.attr.visionAccent))
         if (monitorController.night != active) {
             monitorController.night = active
-            renderDashboard()
         }
 
         // Sekme 1 — MagicMirror
@@ -1180,9 +1236,12 @@ class MainActivity : AppCompatActivity() {
         val c = Calendar.getInstance()
         applyClockDrift(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
 
-        if (!active) {
-            renderWeather()
-            renderAll()
+        val visualChanged = renderTracker.onVisualStateChanged(active, currentMode)
+        if (visualChanged) {
+            if (!active) {
+                renderWeather()
+            }
+            renderVisibleTab(currentMode)
         }
     }
 
@@ -1203,12 +1262,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderAll() {
-        renderDayStrip()
         renderBadge()
-        renderHealth()
-        renderDashboard()
-        renderNotifications()
-        renderTodos()
+        if (renderTracker.onDataUpdated(currentMode)) {
+            renderVisibleTab(currentMode)
+        }
+    }
+
+    private fun renderVisibleTab(mode: ScreenMode) {
+        when (mode) {
+            ScreenMode.MAGIC_MIRROR -> renderMagicMirrorDayStrip()
+            ScreenMode.INFO_PANEL -> {
+                renderInfoRainNote()
+                renderHealth()
+                renderNotifications()
+                renderTodos()
+            }
+            ScreenMode.DASHBOARD -> renderDashboard()
+            else -> Unit
+        }
     }
 
     private fun renderBadge() {
@@ -1266,6 +1337,17 @@ class MainActivity : AppCompatActivity() {
         val h = binding.infoPanel
         val state = poller?.lastState()
         val host = if (connected) state?.host else null
+        val services = if (host != null && state != null) state.services else emptyList()
+        val running = services.count { ServiceStatus.classify(it.status) == ServiceHealth.RUNNING }
+        val anyDown = services.any { ServiceStatus.classify(it.status) == ServiceHealth.DOWN }
+        val snapshot = SectionRenderTracker.HealthSnapshot(
+            connected = connected,
+            host = host,
+            runningServices = running,
+            totalServices = services.size,
+            anyServiceDown = anyDown
+        )
+        if (!renderTracker.shouldRenderHealth(snapshot)) return
         if (host != null && state != null) {
             h.healthBar.visibility = View.VISIBLE
             h.healthCpu.text = "CPU: ${"%.1f".format(Locale.US, host.cpuPercent)}%"
@@ -1273,9 +1355,6 @@ class MainActivity : AppCompatActivity() {
                 "${"%.1f".format(Locale.US, host.ramTotalMb / 1024.0)} GB"
             h.healthTemp.text = "Sıcaklık: ${"%.1f".format(Locale.US, host.tempC)}°C"
             h.healthTemp.setTextColor(tempColor(host.tempC))
-            val services = state.services
-            val running = services.count { ServiceStatus.classify(it.status) == ServiceHealth.RUNNING }
-            val anyDown = services.any { ServiceStatus.classify(it.status) == ServiceHealth.DOWN }
             h.healthServices.text = "Servisler: $running/${services.size} Aktif"
             h.healthServices.setTextColor(
                 ThemeRes.color(
@@ -1427,6 +1506,15 @@ class MainActivity : AppCompatActivity() {
         } else {
             emptyList()
         }
+
+        val snapshot = SectionRenderTracker.NotificationsSnapshot(
+            connected = connected,
+            // Boş liste yazısı ve gövde gizleme de çizimi etkiler.
+            filterKey = "${notifFilter.name}/${isWorkTime()}/${prefs.hideWorkNotificationText}",
+            homelabItems = homelabItems,
+            workItems = workItems
+        )
+        if (!renderTracker.shouldRenderNotifications(snapshot)) return
 
         n.notificationsList.removeAllViews()
         val totalCount = homelabItems.size + workItems.size
@@ -1587,6 +1675,8 @@ class MainActivity : AppCompatActivity() {
     private fun renderTodos() {
         val t = binding.infoPanel
         val todos = if (connected) poller?.lastState()?.todos.orEmpty() else emptyList()
+        val snapshot = SectionRenderTracker.TodosSnapshot(connected = connected, todos = todos)
+        if (!renderTracker.shouldRenderTodos(snapshot)) return
         t.todoList.removeAllViews()
         val done = todos.count { it.done }
         t.todoCountBadge.text = "$done/${todos.size}"
@@ -1833,6 +1923,7 @@ class MainActivity : AppCompatActivity() {
     /** Her servis bir nokta: çalışan dolu, duran halka. */
     private fun renderServices(services: List<ServiceItem>) {
         shownServices = services
+        if (!renderTracker.shouldRenderServices(SectionRenderTracker.ServicesSnapshot(services))) return
         val d = binding.dashboard
         val dp = resources.displayMetrics.density
         d.servicesRows.removeAllViews()
@@ -1873,6 +1964,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderActions(actions: List<ActionItem>) {
+        if (!renderTracker.shouldRenderActions(SectionRenderTracker.ActionsSnapshot(actions))) return
         val list = binding.dashboard.actionsList
         list.removeAllViews()
         for (a in actions) {
