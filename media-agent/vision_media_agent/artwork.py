@@ -5,14 +5,21 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import http.client
 import io
+import ipaddress
 import logging
+import os
 import re
+import socket
+import stat
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections import OrderedDict
+from collections.abc import Iterable
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageOps, UnidentifiedImageError
@@ -29,6 +36,7 @@ ASPECT_MAX_BOXES: dict[str, tuple[int, int]] = {
 }
 HTTP_TIMEOUT_SECONDS = 3.0
 MAX_SOURCE_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_HTTP_REDIRECTS = 3
 NEGATIVE_CACHE_TTL_SECONDS = 15.0
 MAX_CACHE_ENTRIES = 64
 
@@ -224,24 +232,289 @@ def youtube_hires_thumbnail_urls(url: str | None) -> tuple[str, ...]:
     return tuple(f"https://i.ytimg.com/vi/{video_id}/{name}.jpg" for name in ("maxresdefault", "hq720"))
 
 
-def _read_file_url(parsed: urllib.parse.ParseResult, max_bytes: int) -> bytes | None:
-    raw_path = urllib.request.url2pathname(parsed.path)
+def _default_allowed_file_roots() -> tuple[Path, ...]:
+    """Return known local media player / browser artwork cache roots."""
+    home = Path.home()
+    roots: list[Path] = [
+        home / ".cache" / "spotify",
+        home / ".cache" / "chromium",
+        home / ".cache" / "google-chrome",
+        home / ".cache" / "mozilla",
+        home / ".cache" / "vlc",
+        home / ".cache" / "rhythmbox",
+        home / ".cache" / "BraveSoftware",
+        home / ".cache" / "microsoft-edge",
+        home / ".config" / "spotify",
+        home / ".config" / "chromium",
+        home / ".config" / "google-chrome",
+        Path(tempfile.gettempdir()) / "firefox-mpris",
+    ]
+    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
+    if xdg_cache:
+        xdg_path = Path(xdg_cache)
+        for name in ("spotify", "chromium", "google-chrome", "mozilla", "vlc", "rhythmbox"):
+            roots.append(xdg_path / name)
+    return tuple(roots)
+
+
+def _normalize_allowed_file_roots(roots: Iterable[Path | str] | None) -> tuple[Path, ...]:
+    raw_roots = _default_allowed_file_roots() if roots is None else tuple(Path(r) for r in roots)
+    resolved: list[Path] = []
+    for root in raw_roots:
+        try:
+            resolved.append(root.expanduser().resolve())
+        except OSError:
+            continue
+    return tuple(resolved)
+
+
+def _normalize_allowed_http_hosts(hosts: Iterable[str] | None) -> frozenset[str] | None:
+    if hosts is None:
+        return None
+    return frozenset(h.strip().lower().rstrip(".") for h in hosts if h and h.strip())
+
+
+def _is_public_ip(raw_ip: str) -> bool:
+    """Return True only if raw_ip is a globally routable, non-multicast public IP."""
+    cleaned = raw_ip.split("%", 1)[0]
+    try:
+        ip = ipaddress.ip_address(cleaned)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return (
+        ip.is_global
+        and not ip.is_multicast
+        and not ip.is_private
+        and not ip.is_loopback
+        and not ip.is_link_local
+        and not ip.is_reserved
+        and not ip.is_unspecified
+    )
+
+
+def _is_host_allowed(host: str, allowed_http_hosts: frozenset[str] | None) -> bool:
+    normalized = host.strip().lower().rstrip(".")
+    if not normalized:
+        return False
+    if allowed_http_hosts is None:
+        return True
+    return any(normalized == allowed or normalized.endswith(f".{allowed}") for allowed in allowed_http_hosts)
+
+
+def _resolve_and_validate_host(
+    host: str,
+    port: int,
+    *,
+    allow_private_hosts: bool = False,
+    allowed_http_hosts: frozenset[str] | None = None,
+) -> list[tuple[int, int, int, tuple]]:
+    """Resolve host and verify every returned IP satisfies the egress policy."""
+    if not _is_host_allowed(host, allowed_http_hosts):
+        raise urllib.error.URLError(f"Artwork host not allowed: {host}")
+
+    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    if not infos:
+        raise urllib.error.URLError(f"No addresses resolved for artwork host: {host}")
+
+    validated: list[tuple[int, int, int, tuple]] = []
+    for family, socktype, proto, _canonname, sockaddr in infos:
+        ip_str = str(sockaddr[0])
+        if not allow_private_hosts and not _is_public_ip(ip_str):
+            raise urllib.error.URLError(f"Artwork host {host} resolved to non-public IP: {ip_str}")
+        validated.append((family, socktype, proto, sockaddr))
+    return validated
+
+
+def _connect_validated_socket(
+    host: str,
+    port: int,
+    *,
+    timeout: float | None,
+    source_address: tuple[str, int] | None,
+    allow_private_hosts: bool,
+    allowed_http_hosts: frozenset[str] | None,
+) -> socket.socket:
+    """Connect directly to a validated IP address to prevent DNS rebinding."""
+    addrs = _resolve_and_validate_host(
+        host,
+        port,
+        allow_private_hosts=allow_private_hosts,
+        allowed_http_hosts=allowed_http_hosts,
+    )
+    last_err: OSError | None = None
+    for family, socktype, proto, sockaddr in addrs:
+        sock: socket.socket | None = None
+        try:
+            sock = socket.socket(family, socktype, proto)
+            if timeout is not None:
+                sock.settimeout(timeout)
+            if source_address is not None:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+            return sock
+        except OSError as exc:
+            last_err = exc
+            if sock is not None:
+                sock.close()
+    if last_err is not None:
+        raise last_err
+    raise urllib.error.URLError(f"Could not connect to artwork host: {host}")
+
+
+def _make_safe_http_handlers(
+    *,
+    allow_private_hosts: bool,
+    allowed_http_hosts: frozenset[str] | None,
+    max_redirects: int,
+) -> tuple[urllib.request.BaseHandler, ...]:
+    class _ValidatedHTTPConnection(http.client.HTTPConnection):
+        def connect(self) -> None:
+            self.sock = _connect_validated_socket(
+                self.host,
+                self.port,
+                timeout=self.timeout,
+                source_address=self.source_address,
+                allow_private_hosts=allow_private_hosts,
+                allowed_http_hosts=allowed_http_hosts,
+            )
+
+    class _ValidatedHTTPSConnection(http.client.HTTPSConnection):
+        def connect(self) -> None:
+            raw_sock = _connect_validated_socket(
+                self.host,
+                self.port,
+                timeout=self.timeout,
+                source_address=self.source_address,
+                allow_private_hosts=allow_private_hosts,
+                allowed_http_hosts=allowed_http_hosts,
+            )
+            try:
+                self.sock = self._context.wrap_socket(raw_sock, server_hostname=self.host)
+            except BaseException:
+                raw_sock.close()
+                raise
+
+    class _SafeHTTPHandler(urllib.request.HTTPHandler):
+        def http_open(self, req: urllib.request.Request):
+            return self.do_open(_ValidatedHTTPConnection, req)
+
+    class _SafeHTTPSHandler(urllib.request.HTTPSHandler):
+        def https_open(self, req: urllib.request.Request):
+            return self.do_open(_ValidatedHTTPSConnection, req, context=self._context)
+
+    class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+        max_redirections = max_redirects
+
+        def __init__(self) -> None:
+            self._redirect_count = 0
+
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            self._redirect_count += 1
+            if self._redirect_count > max_redirects:
+                raise urllib.error.URLError(f"Too many artwork redirects (>{max_redirects})")
+
+            resolved_url = urllib.parse.urljoin(req.full_url, newurl)
+            parsed = urllib.parse.urlparse(resolved_url)
+            scheme = parsed.scheme.lower()
+            if scheme not in ("http", "https"):
+                raise urllib.error.URLError(f"Disallowed redirect scheme: {scheme}")
+
+            host = parsed.hostname
+            if not host:
+                raise urllib.error.URLError("Redirect URL missing hostname")
+            port = parsed.port or (443 if scheme == "https" else 80)
+            _resolve_and_validate_host(
+                host,
+                port,
+                allow_private_hosts=allow_private_hosts,
+                allowed_http_hosts=allowed_http_hosts,
+            )
+            return super().redirect_request(req, fp, code, msg, headers, resolved_url)
+
+    return (
+        urllib.request.ProxyHandler({}),
+        _SafeHTTPHandler(),
+        _SafeHTTPSHandler(),
+        _SafeRedirectHandler(),
+    )
+
+
+def _read_file_url(
+    parsed: urllib.parse.ParseResult,
+    max_bytes: int,
+    *,
+    allowed_file_roots: tuple[Path, ...] | None = None,
+) -> bytes | None:
     if parsed.netloc and parsed.netloc.lower() != "localhost":
-        raw_path = urllib.request.url2pathname(f"//{parsed.netloc}{parsed.path}")
-    file_path = Path(raw_path)
-    if not file_path.is_file():
         return None
-    if file_path.stat().st_size > max_bytes:
+    raw_path = urllib.request.url2pathname(parsed.path)
+    if not raw_path or "\x00" in raw_path:
         return None
-    return file_path.read_bytes()
+
+    roots = _normalize_allowed_file_roots(allowed_file_roots)
+    if not roots:
+        return None
+
+    try:
+        resolved_path = Path(raw_path).resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+
+    if not any(resolved_path.is_relative_to(root) for root in roots):
+        return None
+
+    try:
+        st = resolved_path.stat()
+        if not stat.S_ISREG(st.st_mode):
+            return None
+        if st.st_size > max_bytes:
+            return None
+        with open(resolved_path, "rb") as fh:
+            fd_stat = os.fstat(fh.fileno())
+            if not stat.S_ISREG(fd_stat.st_mode):
+                return None
+            data = fh.read(max_bytes + 1)
+    except OSError:
+        return None
+
+    if len(data) > max_bytes:
+        return None
+    return data
 
 
-def _fetch_http_url(url: str, timeout: float, max_bytes: int) -> bytes | None:
+def _fetch_http_url(
+    url: str,
+    timeout: float,
+    max_bytes: int,
+    *,
+    allow_private_hosts: bool = False,
+    allowed_http_hosts: frozenset[str] | None = None,
+    max_redirects: int = MAX_HTTP_REDIRECTS,
+) -> bytes | None:
+    parsed = urllib.parse.urlparse(url)
+    scheme = parsed.scheme.lower()
+    if scheme not in ("http", "https"):
+        raise urllib.error.URLError(f"Disallowed artwork scheme: {scheme}")
+    host = parsed.hostname
+    if not host:
+        raise urllib.error.URLError("Artwork URL missing hostname")
+    # Access port early so invalid ports raise ValueError before opening.
+    _ = parsed.port
+
+    opener = urllib.request.build_opener(
+        *_make_safe_http_handlers(
+            allow_private_hosts=allow_private_hosts,
+            allowed_http_hosts=allowed_http_hosts,
+            max_redirects=max_redirects,
+        )
+    )
     req = urllib.request.Request(
         url,
         headers={"User-Agent": "vision-media-agent/0.1"},
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with opener.open(req, timeout=timeout) as resp:
         chunks: list[bytes] = []
         total = 0
         while True:
@@ -263,10 +536,19 @@ class ArtworkProcessor:
         http_timeout: float = HTTP_TIMEOUT_SECONDS,
         negative_ttl: float = NEGATIVE_CACHE_TTL_SECONDS,
         max_cache_entries: int = MAX_CACHE_ENTRIES,
+        *,
+        allowed_file_roots: Iterable[Path | str] | None = None,
+        allow_private_hosts: bool = False,
+        allowed_http_hosts: Iterable[str] | None = None,
+        max_redirects: int = MAX_HTTP_REDIRECTS,
     ) -> None:
         self.http_timeout = http_timeout
         self.negative_ttl = negative_ttl
         self.max_cache_entries = max_cache_entries
+        self.allowed_file_roots = _normalize_allowed_file_roots(allowed_file_roots)
+        self.allow_private_hosts = allow_private_hosts
+        self.allowed_http_hosts = _normalize_allowed_http_hosts(allowed_http_hosts)
+        self.max_redirects = max_redirects
         self._cache: OrderedDict[tuple[str, str], tuple[str, str]] = OrderedDict()
         self._negative_cache: dict[tuple[str, str], float] = {}
 
@@ -303,15 +585,35 @@ class ArtworkProcessor:
 
         try:
             if scheme == "file":
-                raw_bytes = await asyncio.to_thread(_read_file_url, parsed, MAX_SOURCE_IMAGE_BYTES)
+                raw_bytes = await asyncio.to_thread(
+                    _read_file_url,
+                    parsed,
+                    MAX_SOURCE_IMAGE_BYTES,
+                    allowed_file_roots=self.allowed_file_roots,
+                )
             elif scheme in ("http", "https"):
                 raw_bytes = await asyncio.wait_for(
-                    asyncio.to_thread(_fetch_http_url, art_url, self.http_timeout, MAX_SOURCE_IMAGE_BYTES),
+                    asyncio.to_thread(
+                        _fetch_http_url,
+                        art_url,
+                        self.http_timeout,
+                        MAX_SOURCE_IMAGE_BYTES,
+                        allow_private_hosts=self.allow_private_hosts,
+                        allowed_http_hosts=self.allowed_http_hosts,
+                        max_redirects=self.max_redirects,
+                    ),
                     timeout=self.http_timeout + 0.5,
                 )
             else:
                 return None
-        except (OSError, TimeoutError, asyncio.TimeoutError, urllib.error.URLError, ValueError) as exc:
+        except (
+            OSError,
+            TimeoutError,
+            asyncio.TimeoutError,
+            urllib.error.URLError,
+            http.client.HTTPException,
+            ValueError,
+        ) as exc:
             logger.debug("Artwork fetch failed for %s: %s", art_url, exc)
             self._put_negative(url_key)
             return None
