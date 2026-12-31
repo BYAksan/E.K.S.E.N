@@ -49,17 +49,6 @@ enum class ScreenMode(val key: String) {
     }
 }
 
-/** Güç/görsel efekt profili; varsayılan Dengeli (düşük güç). */
-enum class VisualProfile(val key: String) {
-    BALANCED("balanced"),
-    RICH("rich");
-
-    companion object {
-        fun fromKey(key: String?): VisualProfile =
-            entries.firstOrNull { it.key == key } ?: BALANCED
-    }
-}
-
 /** OpenAI-uyumlu AI asistan bağlantı profili. */
 data class AiProfile(
     val id: String,

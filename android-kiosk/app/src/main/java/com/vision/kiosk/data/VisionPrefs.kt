@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.vision.kiosk.model.ScreenMode
 import com.vision.kiosk.model.VisionTheme
-import com.vision.kiosk.model.VisualProfile
 
 /**
  * SharedPreferences sarmalayıcısı. Kiosk ayarları burada tutulur;
@@ -147,11 +146,6 @@ class VisionPrefs private constructor(context: Context) {
         get() = validateMediaPort(prefs.getInt(KEY_MEDIA_PORT, DEFAULT_MEDIA_PORT))
         set(value) = prefs.edit().putInt(KEY_MEDIA_PORT, validateMediaPort(value)).apply()
 
-    var visualProfile: VisualProfile
-        // Ayar kaldırıldı (Sade ile Zengin ayırt edilmiyordu); herkes az güç harcayan yolu kullanır.
-        get() = VisualProfile.BALANCED
-        set(value) = prefs.edit().putString(KEY_VISUAL_PROFILE, value.key).apply()
-
     var aiProfilesJson: String
         get() = prefs.getString(KEY_AI_PROFILES_JSON, "[]") ?: "[]"
         set(value) = prefs.edit().putString(KEY_AI_PROFILES_JSON, value).apply()
@@ -240,7 +234,6 @@ class VisionPrefs private constructor(context: Context) {
         private const val KEY_CACHED_WEATHER_TIMESTAMP = "cached_weather_timestamp"
         private const val KEY_PAIRED_MEDIA_DEVICES_JSON = "paired_media_devices_json"
         private const val KEY_MEDIA_PORT = "media_port"
-        private const val KEY_VISUAL_PROFILE = "visual_profile"
         private const val KEY_AI_PROFILES_JSON = "ai_profiles_json"
         private const val KEY_ACTIVE_AI_PROFILE_ID = "active_ai_profile_id"
         private const val KEY_AI_CHAT_HISTORY_JSON = "ai_chat_history_json"

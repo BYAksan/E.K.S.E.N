@@ -30,7 +30,6 @@ import com.vision.kiosk.model.MediaDisplaySnapshot
 import com.vision.kiosk.model.MediaKind
 import com.vision.kiosk.model.MediaPlaybackStatus
 import com.vision.kiosk.model.MediaState
-import com.vision.kiosk.model.VisualProfile
 import com.vision.kiosk.ui.MediaDisplayHelper
 import com.vision.kiosk.ui.ResponsiveMetrics
 import com.vision.kiosk.ui.ThemeRes
@@ -46,9 +45,8 @@ import java.util.Locale
  * PC & Medya sekmesi kontrolörü (Vision v2.1 — Medya v2.1).
  * - Bağlı PC seçici çipleri + `Toplantıda / On Air` rozeti..
  * - Medya alt sekmesi: Responsive yüksek kaliteli kapak (`MAX_ARTWORK_PX = 720`, `ARGB_8888`),
- *   canlı ilerleme çubuğu (`SeekBar` + 1 Hz yerel interpolasyon), `Vol-` / `Mute` / `Vol+` şeridi.
- *   `BALANCED` profilde sakin ambient renk tonu; `RICH` profilde API 31+ `RenderEffect.createBlurEffect`
- *   (Helio G99 GPU yükünü azaltmak için `64px` önceden küçültülmüş kopya üzerinde).
+ *   canlı ilerleme çubuğu (`SeekBar` + 1 Hz yerel interpolasyon), `Vol-` / `Mute` / `Vol+` şeridi
+ *   ve kapak kenar rengine uyumlu sakin sahne arka planı.
  */
 class PcMediaTabController(
     private val root: View,
@@ -116,7 +114,6 @@ class PcMediaTabController(
     private val btnNewPin: TextView = root.findViewById(R.id.btnNewMediaPin)
     private val connectedCountText: TextView = root.findViewById(R.id.mediaConnectedCount)
 
-    private var visualProfile: VisualProfile = prefs.visualProfile
     private var nightActive: Boolean = false
     private var isTabVisible: Boolean = false
     private var snapshot: MediaDisplaySnapshot = MediaDisplaySnapshot()
@@ -180,7 +177,6 @@ class PcMediaTabController(
             renderPairingCard()
         }
 
-        applyVisualProfile(visualProfile)
         applyTheme()
         renderAll()
     }
@@ -219,10 +215,6 @@ class PcMediaTabController(
 
     fun updateNightClock(timeText: String) {
         nightClock.text = timeText
-    }
-
-    fun applyVisualProfile(profile: VisualProfile) {
-        visualProfile = profile
     }
 
     fun applyNightMode(enabled: Boolean) {
@@ -349,7 +341,6 @@ class PcMediaTabController(
 
     fun onTabShown() {
         isTabVisible = true
-        visualProfile = prefs.visualProfile
         renderAll()
         restartProgressTickIfNeeded()
     }

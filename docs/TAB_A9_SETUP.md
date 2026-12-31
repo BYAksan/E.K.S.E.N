@@ -67,13 +67,13 @@ adb shell dumpsys deviceidle whitelist | grep com.vision.kiosk
 Ayrıca tablet arayüzünde: **Ayarlar → Uygulamalar → Vision → Pil → Kısıtlamasız** seçeneğini işaretleyin (varsa **Ayarlar → Pil → Arka plan kullanım sınırları → Asla uyutulmayan uygulamalar** listesine **Vision** ekleyin).
 
 ### 2.3 PC USB Güç Doğrulaması (`dumpsys battery`)
-Vision v2 varsayılan olarak **`Dengeli / Düşük Güç`** profiliyle çalışır; ancak PC USB portunun sağladığı akım port tipine göre değişir:
+Vision her zaman düşük güç tüketen sabit görsel yolu kullanır; ancak PC USB portunun sağladığı akım port tipine göre değişir:
 
 | Port Tipi | Tipik Çıkış Akımı | Masa Başı Kiosk Beklentisi |
 |---|---|---|
-| **USB-A 2.0** | `~500 mA` (2.5 W) | Sınırda; parlaklık ~%25–35 ve `Dengeli` profille şarjı tutabilir, yoğun videoda yavaş düşebilir. |
-| **USB-A 3.0 / 3.1** | `~900 mA` (4.5 W) | `Dengeli` profille çoğunlukla şarjı sabit tutar veya yavaşça doldurur. |
-| **USB-C (Anakart / Hub / PD)** | `1.5 A – 3.0 A` (7.5–15 W) | `Dengeli` ve `Zengin Görsel` profillerde rahatça %80'de sabit kalır. |
+| **USB-A 2.0** | `~500 mA` (2.5 W) | Sınırda; parlaklık ~%25–35 ile şarjı tutabilir, yoğun videoda yavaş düşebilir. |
+| **USB-A 3.0 / 3.1** | `~900 mA` (4.5 W) | Çoğunlukla şarjı sabit tutar veya yavaşça doldurur. |
+| **USB-C (Anakart / Hub / PD)** | `1.5 A – 3.0 A` (7.5–15 W) | Rahatça %80'de sabit kalır. |
 
 Vision açıkken (normal masa başı parlaklığında ~%30) şu komutu çalıştırın:
 
@@ -83,7 +83,7 @@ adb shell dumpsys battery | grep -E "AC powered|USB powered|status|level|current
 
 İpuçları:
 - `current now` değerinin işareti ve birimi modele göre **µA** veya **mA** olabilir; birkaç dakika arayla `level` değerinin düşmediğini ve `temperature` değerinin serin kaldığını (`< 38°C`) doğrulayın.
-- `USB powered: true` iken `level` sürekli düşüyorsa: kısa/kalın bir veri kablosu deneyin, USB-A 2.0 yerine USB-A 3.0 veya USB-C portuna geçin, parlaklığı düşürün ve Vision'da **`Dengeli / Düşük Güç`** profilinin seçili olduğundan emin olun.
+- `USB powered: true` iken `level` sürekli düşüyorsa: kısa/kalın bir veri kablosu deneyin, USB-A 2.0 yerine USB-A 3.0 veya USB-C portuna geçin ve ekran parlaklığını düşürün.
 
 ---
 
@@ -246,7 +246,7 @@ Tüm maddeleri tek tek işaretleyin:
 - [ ] **6 Sekme:** Üst bardan `MagicMirror`, `Bilgi`, `Homelab`, `AI`, `PC & Medya` ve `Uygulamalar` sekmelerine taşma/kesilme olmadan geçiliyor.
 - [ ] **Responsive Ölçek:** **Ayarlar → Sistem Tanısı** satırında `Vision v2.0.0`, gerçek `1340×800` piksel ve `dp`/`dpi` değerleri görünüyor; `MagicMirror` saati ekrandan taşmıyor.
 - [ ] **4 Tema:** `Obsidyen Enstrüman`, `Sıcak Atölye`, `Klasik MagicMirror` ve `Siber Terminal` (monospace dahil) temiz uygulanıyor.
-- [ ] **Görsel Profil:** Varsayılan **`Dengeli / Düşük Güç`** açık; **`Zengin Görsel`** açıldığında `PC & Medya` arka planı yumuşak blur (`RenderEffect`) ve daha akıcı geçişlerle çalışıyor.
+- [ ] **Görsel Geçişler & Medya Sahnesi:** Sekme geçişleri takılmadan çalışıyor; `PC & Medya` ekranında kapak kenar rengine uyumlu sakin sahne arka planı görünüyor.
 - [ ] **Gece Modu:** Açıldığında kök zemin saf `#000000`, saat/tarih sıcak kehribar netliğinde ve diğer kartlar loş sönümlü (`0.18f` / `0.25f`).
 - [ ] **Piyasa & Hava:** `Bilgi` sekmesinde Ankara hava durumu ve `Piyasalar` (`USD/TRY`, `EUR/TRY`, `Gram Altın`, `BIST 100`, `BTC/USD`) canlı veya saat damgalı önbellekten geliyor.
 - [ ] **AI & Bas-Konuş PTT:** `homelab:8080` (`llama-swap`) streaming yanıt veriyor; mikrofon butonuna ilk basışta izin istenip `tr-TR` dikte çalışıyor; **TTS** anahtarı açıkken yanıt bitiminde okuyor, sekme değişince susuyor.
