@@ -2,6 +2,17 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 3.0.0 (2026-12-31)
+- Yan menü artık içeriğin üstüne kayıyor: sol kenardan sağa kaydırınca ya da kenardaki tutamaca dokununca açılır, 6 saniye sonra kapanır.
+- Monitör sekmesinde sunucu ayrıntısından listeye dönüş şeridi ve geri tuşu.
+- Gece ve eko modunda soluklaştırma yerine okunur kehribar renkler.
+- Düğme ve sekmelerde en az 48dp dokunma alanı ve dokunma geri bildirimi.
+- Ekran okuyucu etiketleri; servis durumu renge ek olarak şekille (daire, üçgen, halka) ve ölçümlerde uyarı etiketiyle gösteriliyor. Piyasa satırları yukarı/aşağı taşınabiliyor.
+- Temalar ortak çizimlere ve tek yazı ölçeğine taşındı.
+- Güvenlik: eşleşmiş tabletin adresi sabitlenip kimliği doğrulanıyor, `/bagla` sayfasında CSRF koruması, bağlantı sınırları, kapak indirmede adres ve dosya denetimi.
+- Performans: görünmeyen ya da değişmeyen bölümler yeniden çizilmiyor, MagicMirror sahnesi saniyede 30 kare, bilgisayar programında ve homelab API'sinde daha az iş.
+- Bilgisayar programının yeni özellikleri için bilgisayarlarda yeniden indirilmesi gerekir.
+
 ## 2.20.1 (2026-12-31)
 - Tabletten okunan uygulamaların (Teams, Outlook) iş bilgisayarından gelen kopyaları artık listelenmiyor; okunmuş mailler eski satır olarak kalmıyor.
 
