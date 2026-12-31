@@ -8,6 +8,8 @@
     </item>
     <item>
         <layer-list>
+            <!-- Tam boy katman: clipToOutline yazıyı alt çizgiye kırpmasın. -->
+            <item><shape><solid android:color="@android:color/transparent" /></shape></item>
             <item
                 android:bottom="7dp"
                 android:gravity="bottom"

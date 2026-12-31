@@ -28,32 +28,32 @@
     </style>
 
     <!-- Anlamsal tipografi ölçeği (gövde/etiket/altyazı alt sınırı 12sp) -->
-    <style name="TextAppearance.Vision.Clock" parent="TextAppearance.AppCompat">
+    <style name="TextAppearance.Vision.Clock" parent="">
         <item name="android:textSize">200dp</item>
         <item name="android:fontFamily">?attr/visionClockFont</item>
     </style>
 
-    <style name="TextAppearance.Vision.Display" parent="TextAppearance.AppCompat">
+    <style name="TextAppearance.Vision.Display" parent="">
         <item name="android:textSize">72dp</item>
     </style>
 
-    <style name="TextAppearance.Vision.Headline" parent="TextAppearance.AppCompat">
+    <style name="TextAppearance.Vision.Headline" parent="">
         <item name="android:textSize">28sp</item>
     </style>
 
-    <style name="TextAppearance.Vision.Title" parent="TextAppearance.AppCompat">
+    <style name="TextAppearance.Vision.Title" parent="">
         <item name="android:textSize">20sp</item>
     </style>
 
-    <style name="TextAppearance.Vision.Body" parent="TextAppearance.AppCompat">
+    <style name="TextAppearance.Vision.Body" parent="">
         <item name="android:textSize">15sp</item>
     </style>
 
-    <style name="TextAppearance.Vision.Label" parent="TextAppearance.AppCompat">
+    <style name="TextAppearance.Vision.Label" parent="">
         <item name="android:textSize">13sp</item>
     </style>
 
-    <style name="TextAppearance.Vision.Caption" parent="TextAppearance.AppCompat">
+    <style name="TextAppearance.Vision.Caption" parent="">
         <item name="android:textSize">12sp</item>
     </style>
 

@@ -2,6 +2,8 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <layer-list>
+            <!-- Tam boy katman: clipToOutline yazıyı alt çizgiye kırpmasın. -->
+            <item><shape><solid android:color="@android:color/transparent" /></shape></item>
             <item android:gravity="bottom" android:height="2dp">
                 <shape>
                     <solid android:color="?attr/visionAccent" />
@@ -11,6 +13,8 @@
     </item>
     <item>
         <layer-list>
+            <!-- Tam boy katman: clipToOutline yazıyı alt çizgiye kırpmasın. -->
+            <item><shape><solid android:color="@android:color/transparent" /></shape></item>
             <item android:gravity="bottom" android:height="1dp">
                 <shape>
                     <solid android:color="?attr/visionBorderColor" />
