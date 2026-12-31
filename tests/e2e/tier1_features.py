@@ -876,7 +876,7 @@ def test_f13_settings_activity_has_negative_cancel_button_on_reset_dialog():
 # Feature: F13
 def test_f13_settings_activity_preserves_night_brightness_and_monospace():
     src = _read_kotlin("SettingsActivity.kt")
-    assert "0.02f" in src
+    assert "NightModeHelper.NIGHT_BRIGHTNESS" in src
     assert "applyMonospaceRecursive" in src
 
 

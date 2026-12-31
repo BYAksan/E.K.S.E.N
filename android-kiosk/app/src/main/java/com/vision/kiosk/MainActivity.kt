@@ -17,6 +17,8 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.WebView
+import android.widget.AbsSeekBar
 import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -738,6 +740,15 @@ class MainActivity : AppCompatActivity() {
             rawY >= loc[1] && rawY <= loc[1] + view.height
     }
 
+    /** Dokunulan yerde yana sürüklenen bir şey (çubuk, kayan sıra, web sayfası) varsa sola çekme ona kalır. */
+    private fun hasSidewaysContent(view: View, rawX: Float, rawY: Float): Boolean {
+        if (!isTouchInsideView(view, rawX, rawY)) return false
+        if (view is AbsSeekBar || view is WebView) return true
+        if (view.canScrollHorizontally(1) || view.canScrollHorizontally(-1)) return true
+        if (view !is ViewGroup) return false
+        return (0 until view.childCount).any { hasSidewaysContent(view.getChildAt(it), rawX, rawY) }
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             lastTouchMs = SystemClock.elapsedRealtime()
@@ -758,7 +769,9 @@ class MainActivity : AppCompatActivity() {
             return super.dispatchTouchEvent(ev)
         }
 
-        when (edgeSwipeDetector.onTouchEvent(ev.actionMasked, ev.x, ev.y, railOpen = false)) {
+        val leftSwipeAllowed = ev.actionMasked == MotionEvent.ACTION_DOWN &&
+            !hasSidewaysContent(binding.root, ev.rawX, ev.rawY)
+        when (edgeSwipeDetector.onTouchEvent(ev.actionMasked, ev.x, ev.y, false, leftSwipeAllowed)) {
             SideRailGestureDetector.Result.TRIGGER_OPEN -> {
                 val cancelEvent = MotionEvent.obtain(ev)
                 cancelEvent.action = MotionEvent.ACTION_CANCEL
@@ -1356,8 +1369,8 @@ class MainActivity : AppCompatActivity() {
         val bypassForWebVideo = nightActive && currentMode == ScreenMode.APPS && appsController.isNightDimBypassed()
         val lp = window.attributes
         lp.screenBrightness = when {
-            nightActive && !bypassForWebVideo -> 0.02f
-            !nightActive && idleEcoController.isEcoActive -> 0.06f
+            nightActive && !bypassForWebVideo -> NightModeHelper.NIGHT_BRIGHTNESS
+            !nightActive && idleEcoController.isEcoActive -> NightModeHelper.ECO_BRIGHTNESS
             else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         }
         window.attributes = lp

@@ -2,6 +2,10 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 3.0.1 (2026-12-31)
+- Gece ve eko modunda ekran artık o kadar kısılmıyor (gece %2 yerine %15, eko %6 yerine %20).
+- Yan menü, ekranda sola çekince de açılıyor. İlerleme çubuğu, yana kayan sıralar ve web sayfaları üzerinde hareket onlara kalıyor.
+
 ## 3.0.0 (2026-12-31)
 - Yan menü artık içeriğin üstüne kayıyor: sol kenardan sağa kaydırınca ya da kenardaki tutamaca dokununca açılır, 6 saniye sonra kapanır.
 - Monitör sekmesinde sunucu ayrıntısından listeye dönüş şeridi ve geri tuşu.

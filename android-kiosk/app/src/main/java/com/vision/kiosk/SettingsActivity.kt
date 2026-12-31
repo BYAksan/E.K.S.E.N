@@ -1814,7 +1814,7 @@ class SettingsActivity : AppCompatActivity() {
         ).isActive
         val lp = window.attributes
         lp.screenBrightness =
-            if (fromMain || scheduled) 0.02f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            if (fromMain || scheduled) NightModeHelper.NIGHT_BRIGHTNESS else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window.attributes = lp
     }
 

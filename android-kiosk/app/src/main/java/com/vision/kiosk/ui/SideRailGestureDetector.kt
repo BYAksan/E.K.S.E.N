@@ -3,7 +3,8 @@ package com.vision.kiosk.ui
 import kotlin.math.abs
 
 /**
- * Pure-Kotlin left-edge swipe-right gesture detector for opening the overlay side rail.
+ * Pure-Kotlin gesture detector for opening the overlay side rail: a swipe right from the left
+ * edge, or a longer swipe left from anywhere that has nothing to scroll sideways.
  *
  * Keeps the active edge zone narrow ([EDGE_SWIPE_ZONE_DP]) so horizontal gestures on cards
  * or charts inside the content area are never hijacked. Normal taps inside the edge zone
@@ -12,7 +13,8 @@ import kotlin.math.abs
 class SideRailGestureDetector(
     private val edgeZonePx: Float,
     private val triggerDistancePx: Float,
-    private val cancelVerticalPx: Float
+    private val cancelVerticalPx: Float,
+    private val leftSwipeDistancePx: Float = triggerDistancePx * LEFT_SWIPE_DISTANCE_FACTOR
 ) {
     enum class Result {
         /** Pass the event through to the view hierarchy unchanged. */
@@ -24,16 +26,25 @@ class SideRailGestureDetector(
     }
 
     private var tracking = false
+    private var trackingLeft = false
     private var triggered = false
     private var startX = 0f
     private var startY = 0f
 
     fun reset() {
         tracking = false
+        trackingLeft = false
         triggered = false
     }
 
-    fun onTouchEvent(actionMasked: Int, x: Float, y: Float, railOpen: Boolean): Result {
+    /** [leftSwipeAllowed] yalnız ACTION_DOWN'da okunur: parmağın altında yana kayan bir şey yoksa true. */
+    fun onTouchEvent(
+        actionMasked: Int,
+        x: Float,
+        y: Float,
+        railOpen: Boolean,
+        leftSwipeAllowed: Boolean = false
+    ): Result {
         if (railOpen) {
             reset()
             return Result.PASS_THROUGH
@@ -43,10 +54,9 @@ class SideRailGestureDetector(
             ACTION_DOWN -> {
                 triggered = false
                 tracking = x <= edgeZonePx
-                if (tracking) {
-                    startX = x
-                    startY = y
-                }
+                trackingLeft = leftSwipeAllowed
+                startX = x
+                startY = y
                 Result.PASS_THROUGH
             }
 
@@ -55,24 +65,29 @@ class SideRailGestureDetector(
                     Result.CONSUME
                 } else {
                     tracking = false
+                    trackingLeft = false
                     Result.PASS_THROUGH
                 }
             }
 
             ACTION_MOVE -> {
                 if (triggered) return Result.CONSUME
-                if (!tracking) return Result.PASS_THROUGH
+                if (!tracking && !trackingLeft) return Result.PASS_THROUGH
 
                 val dx = x - startX
                 val dy = abs(y - startY)
+                val fromEdge = tracking && dx >= triggerDistancePx && dx > dy * HORIZONTAL_DOMINANCE_RATIO
+                val toLeft = trackingLeft && -dx >= leftSwipeDistancePx && -dx > dy * HORIZONTAL_DOMINANCE_RATIO
                 when {
-                    dx >= triggerDistancePx && dx > dy * HORIZONTAL_DOMINANCE_RATIO -> {
+                    fromEdge || toLeft -> {
                         tracking = false
+                        trackingLeft = false
                         triggered = true
                         Result.TRIGGER_OPEN
                     }
-                    dy > cancelVerticalPx && dy > dx -> {
+                    dy > cancelVerticalPx && dy > abs(dx) -> {
                         tracking = false
+                        trackingLeft = false
                         Result.PASS_THROUGH
                     }
                     else -> Result.PASS_THROUGH
@@ -93,6 +108,8 @@ class SideRailGestureDetector(
         const val EDGE_SWIPE_ZONE_DP = 24f
         const val EDGE_SWIPE_TRIGGER_DP = 24f
         const val EDGE_SWIPE_CANCEL_Y_DP = 16f
+        /** Ekranın ortasından sola çekme, yanlışlıkla açılmasın diye kenar hareketinden uzun. */
+        private const val LEFT_SWIPE_DISTANCE_FACTOR = 4f
         private const val HORIZONTAL_DOMINANCE_RATIO = 1.5f
 
         // Mirror android.view.MotionEvent constants to keep this class pure Kotlin for JVM unit tests.

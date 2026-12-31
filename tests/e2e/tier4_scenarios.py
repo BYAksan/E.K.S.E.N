@@ -115,7 +115,7 @@ def test_t4_04_bedtime_night_mode_transition_and_morning_restore():
     main_src = (base / "MainActivity.kt").read_text(encoding="utf-8")
     media_src = (base / "ui" / "controllers" / "PcMediaTabController.kt").read_text(encoding="utf-8")
     assert "pcMediaController.applyNightMode(active)" in main_src
-    assert "nightActive && !bypassForWebVideo -> 0.02f" in main_src
+    assert "nightActive && !bypassForWebVideo -> NightModeHelper.NIGHT_BRIGHTNESS" in main_src
     assert "clockRunnable" in main_src
     assert "artworkColumn.visibility = View.GONE" in media_src
     assert "btn.alpha = 1.0f" in media_src

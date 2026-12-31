@@ -8,6 +8,10 @@ package com.vision.kiosk.util
  */
 object NightModeHelper {
 
+    /** Pencere parlaklığı (0–1). Daha düşüğünde Tab A9'da kehribar yazı okunmuyor. */
+    const val NIGHT_BRIGHTNESS = 0.15f
+    const val ECO_BRIGHTNESS = 0.20f
+
     enum class ManualOverride { NONE, FORCE_ON, FORCE_OFF }
 
     data class NightState(

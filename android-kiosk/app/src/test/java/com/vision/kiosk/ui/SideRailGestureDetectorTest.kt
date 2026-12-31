@@ -78,4 +78,33 @@ class SideRailGestureDetectorTest {
         assertEquals(Result.PASS_THROUGH, d.onTouchEvent(ACTION_MOVE, 100f, 300f, railOpen = true))
         assertEquals(Result.PASS_THROUGH, d.onTouchEvent(ACTION_CANCEL, 100f, 300f, railOpen = true))
     }
+
+    @Test
+    fun longLeftSwipeFromAnywhereOpensWhenAllowed() {
+        val d = SideRailGestureDetector(48f, 48f, 32f)
+        d.onTouchEvent(SideRailGestureDetector.ACTION_DOWN, 800f, 400f, false, true)
+        assertEquals(
+            SideRailGestureDetector.Result.PASS_THROUGH,
+            d.onTouchEvent(SideRailGestureDetector.ACTION_MOVE, 700f, 400f, false)
+        )
+        assertEquals(
+            SideRailGestureDetector.Result.TRIGGER_OPEN,
+            d.onTouchEvent(SideRailGestureDetector.ACTION_MOVE, 600f, 405f, false)
+        )
+    }
+
+    @Test
+    fun leftSwipeOverSidewaysContentOrSteepDragDoesNotOpen() {
+        val d = SideRailGestureDetector(48f, 48f, 32f)
+        d.onTouchEvent(SideRailGestureDetector.ACTION_DOWN, 800f, 400f, false, false)
+        assertEquals(
+            SideRailGestureDetector.Result.PASS_THROUGH,
+            d.onTouchEvent(SideRailGestureDetector.ACTION_MOVE, 300f, 400f, false)
+        )
+        d.onTouchEvent(SideRailGestureDetector.ACTION_DOWN, 800f, 400f, false, true)
+        assertEquals(
+            SideRailGestureDetector.Result.PASS_THROUGH,
+            d.onTouchEvent(SideRailGestureDetector.ACTION_MOVE, 600f, 600f, false)
+        )
+    }
 }
