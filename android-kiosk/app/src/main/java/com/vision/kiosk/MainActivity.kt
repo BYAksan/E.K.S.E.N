@@ -7,16 +7,20 @@ import android.content.res.ColorStateList
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.TypedValue
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.webkit.WebView
 import android.widget.AbsSeekBar
 import android.view.animation.DecelerateInterpolator
@@ -64,6 +68,7 @@ import com.vision.kiosk.util.TabletWorkNotifications
 import com.vision.kiosk.util.WorkHours
 import com.vision.kiosk.ui.MetricGaugeMath
 import com.vision.kiosk.ui.ResponsiveMetrics
+import com.vision.kiosk.ui.SideRailAccessibilityPolicy
 import com.vision.kiosk.ui.SideRailGestureDetector
 import com.vision.kiosk.ui.SystemUi
 import com.vision.kiosk.model.VisionTheme
@@ -96,6 +101,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -203,6 +209,7 @@ class MainActivity : AppCompatActivity() {
     private var lastTouchMs = -60_000L
     private var imeVisible = false
     private var isRailOpen = true
+    private var preRailFocusView: WeakReference<View>? = null
     private lateinit var edgeSwipeDetector: SideRailGestureDetector
     private val railInterpolator = DecelerateInterpolator()
     private val edgeHandlePillDrawable = GradientDrawable()
@@ -611,7 +618,40 @@ class MainActivity : AppCompatActivity() {
 
     private fun scheduleRailAutoHide() {
         handler.removeCallbacks(hideTopBarRunnable)
-        handler.postDelayed(hideTopBarRunnable, TOP_BAR_AUTO_HIDE_MS)
+        val accessibilityManager = getSystemService(AccessibilityManager::class.java)
+        val touchExplorationEnabled = accessibilityManager?.isTouchExplorationEnabled == true
+        val recommendedTimeoutMs = if (
+            !touchExplorationEnabled &&
+            accessibilityManager != null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        ) {
+            accessibilityManager.getRecommendedTimeoutMillis(
+                TOP_BAR_AUTO_HIDE_MS.toInt(),
+                AccessibilityManager.FLAG_CONTENT_ICONS or
+                    AccessibilityManager.FLAG_CONTENT_TEXT or
+                    AccessibilityManager.FLAG_CONTENT_CONTROLS
+            ).toLong()
+        } else {
+            null
+        }
+        val delayMs = SideRailAccessibilityPolicy.resolveAutoHideDelayMs(
+            baseTimeoutMs = TOP_BAR_AUTO_HIDE_MS,
+            touchExplorationEnabled = touchExplorationEnabled,
+            recommendedTimeoutMs = recommendedTimeoutMs
+        )
+        if (delayMs != null) {
+            handler.postDelayed(hideTopBarRunnable, delayMs)
+        }
+    }
+
+    private fun isInsideRailOverlay(view: View): Boolean {
+        if (view === binding.railScrim) return true
+        var current: Any? = view
+        while (current is View) {
+            if (current === binding.topBar) return true
+            current = current.parent
+        }
+        return false
     }
 
     private fun showMediaToolsAndScheduleHide() {
@@ -625,28 +665,57 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openRail(animate: Boolean) {
+        val wasRailOpen = isRailOpen
+        if (!wasRailOpen) {
+            val focused = currentFocus
+            preRailFocusView = if (focused != null && !isInsideRailOverlay(focused)) {
+                WeakReference(focused)
+            } else {
+                null
+            }
+        }
         isRailOpen = true
         edgeSwipeDetector.reset()
 
+        val content = binding.contentFrame
         val rail = binding.topBar
         val scrim = binding.railScrim
         val handle = binding.railEdgeHandle
+        val state = SideRailAccessibilityPolicy.modalStateFor(isRailOpen = true)
 
         rail.animate().cancel()
         scrim.animate().cancel()
         handle.animate().cancel()
 
+        content.importantForAccessibility = state.contentImportantForAccessibility
+        content.descendantFocusability = state.contentDescendantFocusability
+
         rail.visibility = View.VISIBLE
-        rail.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-        rail.isClickable = true
-        rail.isFocusable = true
-        rail.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        rail.descendantFocusability = state.railDescendantFocusability
+        rail.isClickable = state.railInteractive
+        rail.isFocusable = state.railInteractive
+        rail.importantForAccessibility = state.railImportantForAccessibility
+        ViewCompat.setAccessibilityPaneTitle(rail, getString(R.string.rail_pane_title))
 
         scrim.visibility = View.VISIBLE
-        scrim.isClickable = true
+        scrim.isClickable = state.scrimInteractive
+        scrim.isFocusable = state.scrimInteractive
+        scrim.importantForAccessibility = state.scrimImportantForAccessibility
 
-        handle.isClickable = false
-        handle.isFocusable = false
+        handle.isClickable = state.handleInteractive
+        handle.isFocusable = state.handleInteractive
+        handle.importantForAccessibility = state.handleImportantForAccessibility
+
+        val activeTab = tabPillView(currentMode)
+        if (!activeTab.requestFocus() && content.hasFocus()) {
+            content.clearFocus()
+        }
+        activeTab.post {
+            if (isRailOpen) {
+                if (!activeTab.hasFocus()) activeTab.requestFocus()
+                activeTab.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+            }
+        }
 
         if (animate) {
             rail.animate()
@@ -680,26 +749,50 @@ class MainActivity : AppCompatActivity() {
         isRailOpen = false
         handler.removeCallbacks(hideTopBarRunnable)
 
+        val content = binding.contentFrame
         val rail = binding.topBar
         val scrim = binding.railScrim
         val handle = binding.railEdgeHandle
         val closedX = -railWidthPx()
         val targetHandleAlpha = edgeHandleTargetAlpha()
+        val state = SideRailAccessibilityPolicy.modalStateFor(isRailOpen = false)
 
         rail.animate().cancel()
         scrim.animate().cancel()
         handle.animate().cancel()
 
-        rail.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        rail.isClickable = false
-        rail.isFocusable = false
-        rail.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        content.importantForAccessibility = state.contentImportantForAccessibility
+        content.descendantFocusability = state.contentDescendantFocusability
 
-        scrim.isClickable = false
+        ViewCompat.setAccessibilityPaneTitle(rail, null)
+        rail.descendantFocusability = state.railDescendantFocusability
+        rail.isClickable = state.railInteractive
+        rail.isFocusable = state.railInteractive
+        rail.importantForAccessibility = state.railImportantForAccessibility
+
+        scrim.isClickable = state.scrimInteractive
+        scrim.isFocusable = state.scrimInteractive
+        scrim.importantForAccessibility = state.scrimImportantForAccessibility
 
         handle.visibility = View.VISIBLE
-        handle.isClickable = true
-        handle.isFocusable = true
+        handle.isClickable = state.handleInteractive
+        handle.isFocusable = state.handleInteractive
+        handle.importantForAccessibility = state.handleImportantForAccessibility
+
+        val prevFocus = preRailFocusView?.get()
+        preRailFocusView = null
+        val restored = prevFocus != null &&
+            SideRailAccessibilityPolicy.shouldRestorePreviousFocus(
+                hasPreviousFocus = true,
+                isAttachedToWindow = prevFocus.isAttachedToWindow,
+                isShown = prevFocus.isShown
+            ) &&
+            prevFocus.requestFocus()
+        val focusTarget = if (restored) prevFocus!! else handle
+        if (!restored) {
+            handle.requestFocus()
+        }
+        focusTarget.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
 
         if (animate) {
             rail.animate()
@@ -803,11 +896,40 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        when (
+            SideRailAccessibilityPolicy.classifyOpenRailKeyEvent(
+                isRailOpen = isRailOpen,
+                keyCode = event.keyCode,
+                action = event.action,
+                repeatCount = event.repeatCount
+            )
+        ) {
+            SideRailAccessibilityPolicy.OpenRailKeyAction.CLOSE_RAIL -> {
+                closeRail(animate = true)
+                return true
+            }
+            SideRailAccessibilityPolicy.OpenRailKeyAction.CONSUME_ONLY -> {
+                return true
+            }
+            SideRailAccessibilityPolicy.OpenRailKeyAction.REFRESH_AUTO_HIDE -> {
+                scheduleRailAutoHide()
+            }
+            SideRailAccessibilityPolicy.OpenRailKeyAction.NONE -> Unit
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     private fun setupTopBar() {
         binding.railEdgeHandle.setOnClickListener { openRail(animate = true) }
-        binding.railScrim.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN && isRailOpen) {
+        binding.railScrim.setOnClickListener {
+            if (isRailOpen) {
                 closeRail(animate = true)
+            }
+        }
+        binding.railScrim.setOnTouchListener { v, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && isRailOpen) {
+                v.performClick()
             }
             true
         }
