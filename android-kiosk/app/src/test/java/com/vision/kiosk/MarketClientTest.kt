@@ -265,6 +265,102 @@ class MarketClientTest {
     }
 
     @Test
+    fun fetchQuoteHistory_directSymbol_returnsSeriesAndDayRange() = runBlocking {
+        installDefaultDispatcher()
+        val res = client.fetchQuoteHistory("btc-usd")
+        assertTrue("Expected Success, got $res", res is ApiResult.Success)
+        val hist = (res as ApiResult.Success).data
+        assertEquals("BTC-USD", hist.symbol)
+        assertEquals(listOf(91000f, 93000f, 95000f), hist.points)
+        assertEquals(90500.0, hist.dayLow!!, 0.0001)
+        assertEquals(95500.0, hist.dayHigh!!, 0.0001)
+        assertEquals(now, hist.updatedAtMs)
+    }
+
+    @Test
+    fun fetchQuoteHistory_missingMeta_fallsBackToClosesMinMax() = runBlocking {
+        val bodyWithoutMeta = """
+            {
+              "chart": {
+                "result": [
+                  {
+                    "timestamp": [100, 200, 300],
+                    "indicators": {
+                      "quote": [{"close": [91000.0, 95000.0, 92000.0]}]
+                    }
+                  }
+                ],
+                "error": null
+              }
+            }
+        """.trimIndent()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(bodyWithoutMeta))
+        val res = client.fetchQuoteHistory("BTC-USD")
+        assertTrue("Expected Success, got $res", res is ApiResult.Success)
+        val hist = (res as ApiResult.Success).data
+        assertEquals(91000.0, hist.dayLow!!, 0.0001)
+        assertEquals(95000.0, hist.dayHigh!!, 0.0001)
+    }
+
+    @Test
+    fun fetchQuoteHistory_httpError_returnsApiErrorWithStatusCode() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(500).setBody("server down"))
+        val res = client.fetchQuoteHistory("BTC-USD")
+        assertTrue("Expected Error, got $res", res is ApiResult.Error)
+        val err = res as ApiResult.Error
+        assertEquals(500, err.code)
+        assertTrue("Expected HTTP 500 in message, got: ${err.message}", err.message.contains("HTTP 500"))
+    }
+
+    @Test
+    fun fetchQuoteHistory_invalidJson_returnsParseErrorWithPrefix() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("not valid json"))
+        val res = client.fetchQuoteHistory("BTC-USD")
+        assertTrue("Expected Error, got $res", res is ApiResult.Error)
+        val err = res as ApiResult.Error
+        assertEquals(200, err.code)
+        assertTrue(
+            "Expected history parse error prefix, got: ${err.message}",
+            err.message.startsWith("Geçmiş verisi çözümlenemedi (BTC-USD):")
+        )
+    }
+
+    @Test
+    fun fetchQuoteHistory_chartError_returnsApiErrorWithDescription() = runBlocking {
+        val chartErrorBody = """
+            {
+              "chart": {
+                "result": null,
+                "error": {
+                  "code": "Not Found",
+                  "description": "No data found for symbol"
+                }
+              }
+            }
+        """.trimIndent()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(chartErrorBody))
+        val res = client.fetchQuoteHistory("BTC-USD")
+        assertTrue("Expected Error, got $res", res is ApiResult.Error)
+        val err = res as ApiResult.Error
+        assertEquals(200, err.code)
+        assertTrue(
+            "Expected history parse error prefix, got: ${err.message}",
+            err.message.startsWith("Geçmiş verisi çözümlenemedi (BTC-USD):")
+        )
+        assertTrue(
+            "Expected Yahoo error description, got: ${err.message}",
+            err.message.contains("No data found for symbol")
+        )
+    }
+
+    @Test
+    fun fetchQuoteHistory_offline_returnsOffline() = runBlocking {
+        server.shutdown()
+        val res = client.fetchQuoteHistory("BTC-USD")
+        assertTrue("Expected Offline, got $res", res is ApiResult.Offline)
+    }
+
+    @Test
     fun offlineWithCache_returnsStaleRealQuotes() = runBlocking {
         installDefaultDispatcher()
         client.fetchQuotes(listOf("USDTRY=X"))

@@ -138,12 +138,12 @@ class MarketClient(
 
         for ((yahooSym, res) in fetchPairs) {
             when (res) {
-                is SingleFetchResult.Ok -> rawQuotes[yahooSym] = res.quote
-                is SingleFetchResult.IoFail -> {
+                is YahooFetchResult.Ok -> rawQuotes[yahooSym] = res.data
+                is YahooFetchResult.IoFail -> {
                     sawIoFailure = true
                     lastError = res.reason
                 }
-                is SingleFetchResult.HttpFail -> {
+                is YahooFetchResult.HttpFail -> {
                     lastError = res.reason
                 }
             }
@@ -205,14 +205,14 @@ class MarketClient(
                 gcJob.await() to usdJob.await()
             }
             val gc = when (gcRes) {
-                is HistoryFetchResult.Ok -> gcRes.series
-                is HistoryFetchResult.IoFail -> return@withContext ApiResult.Offline(gcRes.reason)
-                is HistoryFetchResult.HttpFail -> return@withContext ApiResult.Error(gcRes.code, gcRes.reason)
+                is YahooFetchResult.Ok -> gcRes.data
+                is YahooFetchResult.IoFail -> return@withContext ApiResult.Offline(gcRes.reason)
+                is YahooFetchResult.HttpFail -> return@withContext ApiResult.Error(gcRes.code, gcRes.reason)
             }
             val usd = when (usdRes) {
-                is HistoryFetchResult.Ok -> usdRes.series
-                is HistoryFetchResult.IoFail -> return@withContext ApiResult.Offline(usdRes.reason)
-                is HistoryFetchResult.HttpFail -> return@withContext ApiResult.Error(usdRes.code, usdRes.reason)
+                is YahooFetchResult.Ok -> usdRes.data
+                is YahooFetchResult.IoFail -> return@withContext ApiResult.Offline(usdRes.reason)
+                is YahooFetchResult.HttpFail -> return@withContext ApiResult.Error(usdRes.code, usdRes.reason)
             }
             val gramPoints = alignGramGoldSeries(gc, usd)
             if (gramPoints.isEmpty()) {
@@ -240,8 +240,8 @@ class MarketClient(
         }
 
         when (val res = fetchSingleHistory(sym)) {
-            is HistoryFetchResult.Ok -> {
-                val pts = res.series.closes.map { it.toFloat() }
+            is YahooFetchResult.Ok -> {
+                val pts = res.data.closes.map { it.toFloat() }
                 if (pts.isEmpty()) {
                     ApiResult.Error(200, "Grafik verisi bulunamadı.")
                 } else {
@@ -249,15 +249,15 @@ class MarketClient(
                         QuoteHistory(
                             symbol = sym,
                             points = pts,
-                            dayLow = res.series.dayLow ?: res.series.closes.minOrNull(),
-                            dayHigh = res.series.dayHigh ?: res.series.closes.maxOrNull(),
+                            dayLow = res.data.dayLow ?: res.data.closes.minOrNull(),
+                            dayHigh = res.data.dayHigh ?: res.data.closes.maxOrNull(),
                             updatedAtMs = now
                         )
                     )
                 }
             }
-            is HistoryFetchResult.IoFail -> ApiResult.Offline(res.reason)
-            is HistoryFetchResult.HttpFail -> ApiResult.Error(res.code, res.reason)
+            is YahooFetchResult.IoFail -> ApiResult.Offline(res.reason)
+            is YahooFetchResult.HttpFail -> ApiResult.Error(res.code, res.reason)
         }
     }
 
@@ -347,21 +347,35 @@ class MarketClient(
         return if (bestIdx in rates.indices) rates[bestIdx] else null
     }
 
-    private sealed class SingleFetchResult {
-        data class Ok(val quote: RawChartQuote) : SingleFetchResult()
-        data class IoFail(val reason: String) : SingleFetchResult()
-        data class HttpFail(val reason: String) : SingleFetchResult()
+    private sealed class YahooFetchResult<out T> {
+        data class Ok<T>(val data: T) : YahooFetchResult<T>()
+        data class IoFail(val reason: String) : YahooFetchResult<Nothing>()
+        data class HttpFail(val code: Int, val reason: String) : YahooFetchResult<Nothing>()
     }
 
-    private sealed class HistoryFetchResult {
-        data class Ok(val series: RawHistorySeries) : HistoryFetchResult()
-        data class IoFail(val reason: String) : HistoryFetchResult()
-        data class HttpFail(val code: Int, val reason: String) : HistoryFetchResult()
-    }
+    private fun fetchSingleChart(symbol: String): YahooFetchResult<RawChartQuote> =
+        fetchYahooChart(
+            symbol = symbol,
+            query = "interval=1d&range=2d",
+            parseErrorPrefix = "Yanıt çözümlenemedi"
+        ) { body -> parseChartJson(symbol, body) }
 
-    private fun fetchSingleChart(symbol: String): SingleFetchResult {
+    private fun fetchSingleHistory(symbol: String): YahooFetchResult<RawHistorySeries> =
+        fetchYahooChart(
+            symbol = symbol,
+            query = "interval=1h&range=5d",
+            parseErrorPrefix = "Geçmiş verisi çözümlenemedi",
+            parser = ::parseHistoryJson
+        )
+
+    private fun <T> fetchYahooChart(
+        symbol: String,
+        query: String,
+        parseErrorPrefix: String,
+        parser: (String) -> T
+    ): YahooFetchResult<T> {
         val encoded = URLEncoder.encode(symbol, "UTF-8")
-        val url = "${baseUrl.trim().trimEnd('/')}/v8/finance/chart/$encoded?interval=1d&range=2d"
+        val url = "${baseUrl.trim().trimEnd('/')}/v8/finance/chart/$encoded?$query"
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
@@ -373,61 +387,28 @@ class MarketClient(
             client.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    return@use SingleFetchResult.HttpFail(
-                        "HTTP ${response.code} ($symbol): ${response.message.ifBlank { "istek hatası" }}"
-                    )
-                }
-                try {
-                    SingleFetchResult.Ok(parseChartJson(symbol, body))
-                } catch (e: Exception) {
-                    SingleFetchResult.HttpFail(
-                        "Yanıt çözümlenemedi ($symbol): ${e.message ?: "geçersiz JSON"}"
-                    )
-                }
-            }
-        } catch (e: IOException) {
-            SingleFetchResult.IoFail("Ağ hatası ($symbol): ${e.message ?: e.javaClass.simpleName}")
-        } catch (e: Exception) {
-            SingleFetchResult.IoFail("İstek hatası ($symbol): ${e.message ?: e.javaClass.simpleName}")
-        }
-    }
-
-    private fun fetchSingleHistory(symbol: String): HistoryFetchResult {
-        val encoded = URLEncoder.encode(symbol, "UTF-8")
-        val url = "${baseUrl.trim().trimEnd('/')}/v8/finance/chart/$encoded?interval=1h&range=5d"
-        val request = Request.Builder()
-            .url(url)
-            .header("Accept", "application/json")
-            .header("User-Agent", "Mozilla/5.0 (compatible; VisionKiosk/2.1)")
-            .get()
-            .build()
-
-        return try {
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    return@use HistoryFetchResult.HttpFail(
+                    return@use YahooFetchResult.HttpFail(
                         response.code,
                         "HTTP ${response.code} ($symbol): ${response.message.ifBlank { "istek hatası" }}"
                     )
                 }
                 try {
-                    HistoryFetchResult.Ok(parseHistoryJson(body))
+                    YahooFetchResult.Ok(parser(body))
                 } catch (e: Exception) {
-                    HistoryFetchResult.HttpFail(
+                    YahooFetchResult.HttpFail(
                         response.code,
-                        "Geçmiş verisi çözümlenemedi ($symbol): ${e.message ?: "geçersiz JSON"}"
+                        "$parseErrorPrefix ($symbol): ${e.message ?: "geçersiz JSON"}"
                     )
                 }
             }
         } catch (e: IOException) {
-            HistoryFetchResult.IoFail("Ağ hatası ($symbol): ${e.message ?: e.javaClass.simpleName}")
+            YahooFetchResult.IoFail("Ağ hatası ($symbol): ${e.message ?: e.javaClass.simpleName}")
         } catch (e: Exception) {
-            HistoryFetchResult.IoFail("İstek hatası ($symbol): ${e.message ?: e.javaClass.simpleName}")
+            YahooFetchResult.IoFail("İstek hatası ($symbol): ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
-    private fun parseChartJson(symbol: String, body: String): RawChartQuote {
+    private fun extractChartResultItem(body: String): JSONObject {
         val root = JSONObject(body)
         val chart = root.getJSONObject("chart")
         val err = chart.optJSONObject("error")
@@ -438,7 +419,20 @@ class MarketClient(
         if (results.length() == 0) {
             throw IllegalArgumentException("Boş chart sonucu")
         }
-        val item = results.getJSONObject(0)
+        return results.getJSONObject(0)
+    }
+
+    private fun extractPrimaryQuoteObject(item: JSONObject): JSONObject? =
+        item.optJSONObject("indicators")
+            ?.optJSONArray("quote")
+            ?.optJSONObject(0)
+
+    private fun optPositiveDouble(obj: JSONObject?, key: String): Double? =
+        obj?.optDouble(key, Double.NaN)
+            ?.takeIf { !it.isNaN() && it > 0.0 }
+
+    private fun parseChartJson(symbol: String, body: String): RawChartQuote {
+        val item = extractChartResultItem(body)
         val meta = item.getJSONObject("meta")
         val currency = meta.optString("currency", "")
 
@@ -448,19 +442,13 @@ class MarketClient(
             prevClose = meta.optDouble("previousClose", Double.NaN)
         }
 
-        val quoteObj = item.optJSONObject("indicators")
-            ?.optJSONArray("quote")
-            ?.optJSONObject(0)
+        val quoteObj = extractPrimaryQuoteObject(item)
         val closes = quoteObj?.optJSONArray("close")?.let { extractValidNumbers(it) }.orEmpty()
         val lows = quoteObj?.optJSONArray("low")?.let { extractValidNumbers(it) }.orEmpty()
         val highs = quoteObj?.optJSONArray("high")?.let { extractValidNumbers(it) }.orEmpty()
 
-        val dayLow = meta.optDouble("regularMarketDayLow", Double.NaN)
-            .takeIf { !it.isNaN() && it > 0.0 }
-            ?: lows.lastOrNull()
-        val dayHigh = meta.optDouble("regularMarketDayHigh", Double.NaN)
-            .takeIf { !it.isNaN() && it > 0.0 }
-            ?: highs.lastOrNull()
+        val dayLow = optPositiveDouble(meta, "regularMarketDayLow") ?: lows.lastOrNull()
+        val dayHigh = optPositiveDouble(meta, "regularMarketDayHigh") ?: highs.lastOrNull()
 
         if (price.isNaN() && closes.isNotEmpty()) {
             price = closes.last()
@@ -486,22 +474,10 @@ class MarketClient(
     }
 
     private fun parseHistoryJson(body: String): RawHistorySeries {
-        val root = JSONObject(body)
-        val chart = root.getJSONObject("chart")
-        val err = chart.optJSONObject("error")
-        if (err != null) {
-            throw IllegalArgumentException(err.optString("description", "Yahoo Finance hatası"))
-        }
-        val results = chart.getJSONArray("result")
-        if (results.length() == 0) {
-            throw IllegalArgumentException("Boş chart sonucu")
-        }
-        val item = results.getJSONObject(0)
+        val item = extractChartResultItem(body)
         val meta = item.optJSONObject("meta")
         val tsArr = item.optJSONArray("timestamp")
-        val quoteObj = item.optJSONObject("indicators")
-            ?.optJSONArray("quote")
-            ?.optJSONObject(0)
+        val quoteObj = extractPrimaryQuoteObject(item)
         val closeArr = quoteObj?.optJSONArray("close")
 
         val timestamps = mutableListOf<Long>()
@@ -520,12 +496,8 @@ class MarketClient(
             }
         }
 
-        val dayLow = meta?.optDouble("regularMarketDayLow", Double.NaN)
-            ?.takeIf { !it.isNaN() && it > 0.0 }
-            ?: closes.minOrNull()
-        val dayHigh = meta?.optDouble("regularMarketDayHigh", Double.NaN)
-            ?.takeIf { !it.isNaN() && it > 0.0 }
-            ?: closes.maxOrNull()
+        val dayLow = optPositiveDouble(meta, "regularMarketDayLow") ?: closes.minOrNull()
+        val dayHigh = optPositiveDouble(meta, "regularMarketDayHigh") ?: closes.maxOrNull()
 
         return RawHistorySeries(
             timestamps = timestamps,
