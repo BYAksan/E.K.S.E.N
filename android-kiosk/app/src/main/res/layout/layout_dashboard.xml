@@ -100,11 +100,10 @@
 
                 <TextView
                     android:id="@+id/btnRetry"
+                    style="@style/VisionInteractiveRounded"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="?attr/visionButtonDrawable"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:gravity="center"
                     android:minHeight="48dp"
                     android:paddingHorizontal="20dp"
@@ -114,12 +113,11 @@
 
                 <TextView
                     android:id="@+id/btnOpenSettings"
+                    style="@style/VisionInteractiveRounded"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
                     android:background="?attr/visionPillInactiveDrawable"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:gravity="center"
                     android:minHeight="48dp"
                     android:paddingHorizontal="20dp"

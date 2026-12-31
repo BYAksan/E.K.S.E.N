@@ -209,11 +209,10 @@
 
         <TextView
             android:id="@+id/btnMarketDetailClose"
+            style="@style/VisionInteractiveRounded"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:background="?attr/visionButtonDrawable"
-            android:clickable="true"
-            android:focusable="true"
             android:gravity="center"
             android:minWidth="96dp"
             android:paddingHorizontal="20dp"

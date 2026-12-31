@@ -1639,12 +1639,14 @@ class AiTabController(
                 )
                 holder.modelLabel.setTextColor(ThemeRes.color(context, R.attr.visionTextMuted))
                 holder.timeLabel.setTextColor(ThemeRes.color(context, R.attr.visionTextMuted))
-                holder.thinkingToggle.background = ThemeRes.drawable(context, R.attr.visionBadgeNeutralDrawable)
+                holder.thinkingToggle.background =
+                    ThemeRes.insetDrawable(context, R.attr.visionBadgeNeutralDrawable, verticalInsetDp = 6)
                 holder.thinkingToggle.setTextColor(ThemeRes.color(context, R.attr.visionTextSecondary))
                 holder.thinkingText.background = ThemeRes.drawable(context, R.attr.visionCardAltDrawable)
                 holder.thinkingText.setTextColor(ThemeRes.color(context, R.attr.visionTextMuted))
                 holder.contentText.setTextColor(ThemeRes.color(context, R.attr.visionTextBody))
             }
+            ThemeRes.applyClipToOutline(holder.bubble, holder.thinkingToggle)
 
             // Editöryel temalar: balon yok; soru büyük yazı, yanıt düz metin.
             if (flat) {

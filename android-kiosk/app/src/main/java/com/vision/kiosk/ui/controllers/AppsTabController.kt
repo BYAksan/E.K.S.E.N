@@ -519,7 +519,7 @@ class AppsTabController(
             setPadding(dp(8), dp(6), dp(8), dp(6))
             isClickable = true
             isFocusable = true
-            foreground = selectableForeground()
+            foreground = ThemeRes.selectableForeground(context)
             setOnClickListener { onShortcutClicked(shortcut, resolvedPkg) }
             if (shortcut.id !in BUILT_IN_IDS && shortcut.category != AppShortcutsRegistry.CATEGORY_HOMELAB) {
                 setOnLongClickListener {
@@ -569,12 +569,6 @@ class AppsTabController(
         ).apply { topMargin = dp(10) })
 
         return tile
-    }
-
-    private fun selectableForeground(): Drawable? {
-        val value = TypedValue()
-        context.theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)
-        return ContextCompat.getDrawable(context, value.resourceId)
     }
 
     private fun showAddShortcutDialog() {

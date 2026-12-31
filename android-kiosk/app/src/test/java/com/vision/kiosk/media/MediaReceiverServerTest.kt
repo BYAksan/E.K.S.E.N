@@ -840,7 +840,9 @@ class MediaReceiverServerTest {
         val srv = MediaReceiverServer(
             port = 0,
             pairingManager = pairingManager,
-            clockMs = { fakeNowMs }
+            clockMs = { fakeNowMs },
+            // 16 bağlantı da aynı adresten gelir; bağlantı sınırı bu testin konusu değil.
+            maxConnectionsPerIp = 16
         )
         server = srv
         srv.start()

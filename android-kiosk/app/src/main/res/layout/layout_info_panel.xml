@@ -89,11 +89,12 @@
 
                 <ImageButton
                     android:id="@+id/btnWeatherRefresh"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    style="@style/VisionInteractiveBorderless"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:contentDescription="@string/dash_retry"
-                    android:padding="13dp"
+                    android:padding="15dp"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/ic_refresh"
                     app:tint="?attr/visionTextMuted" />
 
@@ -185,7 +186,7 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="36dp"
+                android:layout_height="48dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -233,13 +234,13 @@
     
                     <TextView
                         android:id="@+id/btnNotifFilterAll"
+                        style="@style/VisionInteractiveRounded"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
+                        android:layout_height="48dp"
                         android:background="?attr/visionPillActiveDrawable"
-                        android:clickable="true"
-                        android:focusable="true"
                         android:gravity="center"
-                        android:minHeight="36dp"
+                        android:minHeight="48dp"
+                        android:minWidth="48dp"
                         android:paddingHorizontal="8dp"
                         android:text="@string/notif_filter_all"
                         android:textColor="?attr/visionPillActiveTextColor"
@@ -247,14 +248,14 @@
     
                     <TextView
                         android:id="@+id/btnNotifFilterHomelab"
+                        style="@style/VisionInteractiveRounded"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
+                        android:layout_height="48dp"
                         android:layout_marginStart="2dp"
                         android:background="?attr/visionPillInactiveDrawable"
-                        android:clickable="true"
-                        android:focusable="true"
                         android:gravity="center"
-                        android:minHeight="36dp"
+                        android:minHeight="48dp"
+                        android:minWidth="48dp"
                         android:paddingHorizontal="8dp"
                         android:text="@string/notif_filter_homelab"
                         android:textColor="?attr/visionTextSecondary"
@@ -262,14 +263,14 @@
     
                     <TextView
                         android:id="@+id/btnNotifFilterWork"
+                        style="@style/VisionInteractiveRounded"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
+                        android:layout_height="48dp"
                         android:layout_marginStart="2dp"
                         android:background="?attr/visionPillInactiveDrawable"
-                        android:clickable="true"
-                        android:focusable="true"
                         android:gravity="center"
-                        android:minHeight="36dp"
+                        android:minHeight="48dp"
+                        android:minWidth="48dp"
                         android:paddingHorizontal="8dp"
                         android:text="@string/notif_filter_work"
                         android:textColor="?attr/visionTextSecondary"
@@ -342,7 +343,7 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="36dp"
+                android:layout_height="48dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -427,14 +428,13 @@
 
     <LinearLayout
         android:id="@+id/healthBar"
+        style="@style/VisionInteractiveRounded"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="48dp"
         android:layout_marginTop="8dp"
         android:background="?attr/visionCardDrawable"
-        android:clickable="true"
-        android:focusable="true"
-        android:foreground="?android:attr/selectableItemBackground"
         android:gravity="center_vertical"
+        android:minHeight="48dp"
         android:orientation="horizontal"
         android:paddingHorizontal="16dp"
         android:visibility="gone">

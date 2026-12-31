@@ -78,11 +78,10 @@
 
             <TextView
                 android:id="@+id/btnAddAppShortcut"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:background="?attr/visionButtonDrawable"
-                android:clickable="true"
-                android:focusable="true"
                 android:gravity="center"
                 android:paddingHorizontal="16dp"
                 android:text="@string/apps_add_shortcut"
@@ -90,12 +89,11 @@
                 android:textAppearance="@style/TextAppearance.Vision.Label" />
             <TextView
                 android:id="@+id/btnScanHomelabApps"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:layout_marginStart="12dp"
                 android:background="?attr/visionButtonDrawable"
-                android:clickable="true"
-                android:focusable="true"
                 android:gravity="center"
                 android:paddingHorizontal="16dp"
                 android:text="@string/apps_homelab_scan"
@@ -131,6 +129,7 @@
 
             <ImageButton
                 android:id="@+id/btnWebBack"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="?attr/visionButtonDrawable"
@@ -142,6 +141,7 @@
 
             <ImageButton
                 android:id="@+id/btnWebReload"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_marginStart="8dp"
@@ -182,12 +182,11 @@
 
             <TextView
                 android:id="@+id/btnWebNightBypass"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:layout_marginEnd="8dp"
                 android:background="?attr/visionPillInactiveDrawable"
-                android:clickable="true"
-                android:focusable="true"
                 android:gravity="center"
                 android:paddingHorizontal="14dp"
                 android:text="@string/apps_web_night_bypass"
@@ -198,6 +197,7 @@
 
             <ImageButton
                 android:id="@+id/btnWebClose"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="?attr/visionDangerButtonDrawable"
@@ -287,12 +287,11 @@
 
                 <TextView
                     android:id="@+id/btnWebRetry"
+                    style="@style/VisionInteractiveRounded"
                     android:layout_width="wrap_content"
                     android:layout_height="48dp"
                     android:layout_marginTop="18dp"
                     android:background="?attr/visionPrimaryButtonDrawable"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:gravity="center"
                     android:paddingHorizontal="24dp"
                     android:text="@string/apps_web_retry"

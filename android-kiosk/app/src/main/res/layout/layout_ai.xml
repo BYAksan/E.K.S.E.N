@@ -213,22 +213,22 @@
 
         <ImageButton
             android:id="@+id/btnAiHubBack"
+            style="@style/VisionInteractiveBorderless"
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:layout_marginEnd="8dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/ai_hub_back_cd"
             android:padding="12dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_arrow_back"
             app:tint="?attr/visionTextPrimary" />
 
         <TextView
             android:id="@+id/btnAiModeHermes"
+            style="@style/VisionInteractiveRounded"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:background="?attr/visionPillActiveDrawable"
-            android:clickable="true"
-            android:focusable="true"
             android:gravity="center"
             android:minWidth="92dp"
             android:paddingHorizontal="16dp"
@@ -240,12 +240,11 @@
 
         <TextView
             android:id="@+id/btnAiModeNative"
+            style="@style/VisionInteractiveRounded"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:layout_marginStart="8dp"
             android:background="?attr/visionPillInactiveDrawable"
-            android:clickable="true"
-            android:focusable="true"
             android:gravity="center"
             android:minWidth="112dp"
             android:paddingHorizontal="16dp"
@@ -269,12 +268,11 @@
 
             <TextView
                 android:id="@+id/aiHermesUrlChip"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:background="?attr/visionBadgeNeutralDrawable"
-                android:clickable="true"
                 android:ellipsize="middle"
-                android:focusable="true"
                 android:fontFamily="monospace"
                 android:gravity="center"
                 android:maxWidth="280dp"
@@ -286,23 +284,27 @@
 
             <ImageButton
                 android:id="@+id/btnAiHermesBack"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_marginStart="6dp"
                 android:background="?attr/visionButtonDrawable"
                 android:contentDescription="@string/ai_hermes_back_cd"
                 android:padding="12dp"
+                android:scaleType="fitCenter"
                 android:src="@drawable/ic_arrow_back"
                 app:tint="?attr/visionTextPrimary" />
 
             <ImageButton
                 android:id="@+id/btnAiHermesReload"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_marginStart="6dp"
                 android:background="?attr/visionButtonDrawable"
                 android:contentDescription="@string/ai_hermes_reload_cd"
                 android:padding="12dp"
+                android:scaleType="fitCenter"
                 android:src="@drawable/ic_refresh"
                 app:tint="?attr/visionTextPrimary" />
         </LinearLayout>
@@ -393,11 +395,10 @@
 
                 <TextView
                     android:id="@+id/btnAiHermesRetry"
+                    style="@style/VisionInteractiveRounded"
                     android:layout_width="wrap_content"
                     android:layout_height="48dp"
                     android:background="?attr/visionPrimaryButtonDrawable"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:gravity="center"
                     android:paddingHorizontal="22dp"
                     android:text="@string/ai_hermes_retry"
@@ -407,12 +408,11 @@
 
                 <TextView
                     android:id="@+id/btnAiHermesChangeUrl"
+                    style="@style/VisionInteractiveRounded"
                     android:layout_width="wrap_content"
                     android:layout_height="48dp"
                     android:layout_marginStart="10dp"
                     android:background="?attr/visionButtonDrawable"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:gravity="center"
                     android:paddingHorizontal="22dp"
                     android:text="@string/ai_hermes_change_url"
@@ -457,6 +457,7 @@
                 android:layout_height="48dp"
                 android:background="?attr/visionInputDrawable"
                 android:contentDescription="@string/ai_profile_select_hint"
+                android:foreground="?android:attr/selectableItemBackground"
                 android:paddingHorizontal="4dp"
                 android:spinnerMode="dropdown" />
 
@@ -467,28 +468,30 @@
                 android:layout_marginStart="8dp"
                 android:background="?attr/visionInputDrawable"
                 android:contentDescription="@string/ai_model_select_hint"
+                android:foreground="?android:attr/selectableItemBackground"
                 android:paddingHorizontal="4dp"
                 android:spinnerMode="dropdown" />
 
             <ImageButton
                 android:id="@+id/btnAiRefreshModels"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_marginStart="6dp"
                 android:background="?attr/visionButtonDrawable"
                 android:contentDescription="@string/ai_models_refresh_cd"
                 android:padding="12dp"
+                android:scaleType="fitCenter"
                 android:src="@drawable/ic_refresh"
                 app:tint="?attr/visionTextPrimary" />
 
             <TextView
                 android:id="@+id/btnAiTtsToggle"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:layout_marginStart="8dp"
                 android:background="?attr/visionPillInactiveDrawable"
-                android:clickable="true"
-                android:focusable="true"
                 android:gravity="center"
                 android:minWidth="88dp"
                 android:paddingHorizontal="12dp"
@@ -499,12 +502,11 @@
 
             <TextView
                 android:id="@+id/btnAiCopyAll"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:layout_marginStart="8dp"
                 android:background="?attr/visionButtonDrawable"
-                android:clickable="true"
-                android:focusable="true"
                 android:gravity="center"
                 android:paddingHorizontal="12dp"
                 android:singleLine="true"
@@ -514,12 +516,11 @@
 
             <TextView
                 android:id="@+id/btnAiNewChat"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:layout_marginStart="8dp"
                 android:background="?attr/visionButtonDrawable"
-                android:clickable="true"
-                android:focusable="true"
                 android:gravity="center"
                 android:paddingHorizontal="14dp"
                 android:singleLine="true"
@@ -589,15 +590,14 @@
 
         <TextView
             android:id="@+id/btnAiJumpBottom"
+            style="@style/VisionInteractiveRounded"
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:layout_gravity="bottom|end"
             android:layout_margin="12dp"
             android:background="?attr/visionPillActiveDrawable"
-            android:clickable="true"
             android:contentDescription="@string/ai_jump_bottom_cd"
             android:elevation="4dp"
-            android:focusable="true"
             android:gravity="center"
             android:text="↓"
             android:textColor="?attr/visionPillActiveTextColor"
@@ -622,11 +622,10 @@
 
             <TextView
                 android:id="@+id/btnAiChipSummarize"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:background="?attr/visionPillInactiveDrawable"
-                android:clickable="true"
-                android:focusable="true"
                 android:gravity="center"
                 android:minWidth="84dp"
                 android:paddingHorizontal="16dp"
@@ -637,12 +636,11 @@
 
             <TextView
                 android:id="@+id/btnAiChipTranslate"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:layout_marginStart="8dp"
                 android:background="?attr/visionPillInactiveDrawable"
-                android:clickable="true"
-                android:focusable="true"
                 android:gravity="center"
                 android:minWidth="84dp"
                 android:paddingHorizontal="16dp"
@@ -653,12 +651,11 @@
 
             <TextView
                 android:id="@+id/btnAiChipCode"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:layout_marginStart="8dp"
                 android:background="?attr/visionPillInactiveDrawable"
-                android:clickable="true"
-                android:focusable="true"
                 android:gravity="center"
                 android:minWidth="84dp"
                 android:paddingHorizontal="16dp"
@@ -669,12 +666,11 @@
 
             <TextView
                 android:id="@+id/btnAiChipWorkNote"
+                style="@style/VisionInteractiveRounded"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:layout_marginStart="8dp"
                 android:background="?attr/visionPillInactiveDrawable"
-                android:clickable="true"
-                android:focusable="true"
                 android:gravity="center"
                 android:minWidth="84dp"
                 android:paddingHorizontal="16dp"
@@ -697,11 +693,13 @@
 
         <ImageButton
             android:id="@+id/btnAiMic"
+            style="@style/VisionInteractiveRounded"
             android:layout_width="56dp"
             android:layout_height="56dp"
             android:background="?attr/visionButtonDrawable"
             android:contentDescription="@string/ai_mic_cd"
             android:padding="15dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_mic"
             app:tint="?attr/visionTextPrimary" />
 
@@ -726,11 +724,13 @@
 
         <ImageButton
             android:id="@+id/btnAiSendOrStop"
+            style="@style/VisionInteractiveRounded"
             android:layout_width="56dp"
             android:layout_height="56dp"
             android:background="?attr/visionPrimaryButtonDrawable"
             android:contentDescription="@string/ai_send_cd"
             android:padding="15dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_send"
             app:tint="?attr/visionPrimaryButtonTextColor" />
     </LinearLayout>

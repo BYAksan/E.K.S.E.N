@@ -18,11 +18,10 @@
 
         <LinearLayout
             android:id="@+id/railMirrorTab"
+            style="@style/VisionInteractiveRailTab"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginBottom="2dp"
-            android:clickable="true"
-            android:focusable="true"
             android:gravity="center"
             android:orientation="vertical">
 
@@ -45,11 +44,10 @@
 
         <LinearLayout
             android:id="@+id/railInfoTab"
+            style="@style/VisionInteractiveRailTab"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginBottom="2dp"
-            android:clickable="true"
-            android:focusable="true"
             android:gravity="center"
             android:orientation="vertical">
 
@@ -72,11 +70,10 @@
 
         <LinearLayout
             android:id="@+id/railAiTab"
+            style="@style/VisionInteractiveRailTab"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginBottom="2dp"
-            android:clickable="true"
-            android:focusable="true"
             android:gravity="center"
             android:orientation="vertical">
 
@@ -99,11 +96,10 @@
 
         <LinearLayout
             android:id="@+id/railPcTab"
+            style="@style/VisionInteractiveRailTab"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginBottom="2dp"
-            android:clickable="true"
-            android:focusable="true"
             android:gravity="center"
             android:orientation="vertical">
 
@@ -126,11 +122,10 @@
 
         <LinearLayout
             android:id="@+id/railMonitorTab"
+            style="@style/VisionInteractiveRailTab"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginBottom="2dp"
-            android:clickable="true"
-            android:focusable="true"
             android:gravity="center"
             android:orientation="vertical">
 
@@ -153,11 +148,10 @@
 
         <LinearLayout
             android:id="@+id/railAppsTab"
+            style="@style/VisionInteractiveRailTab"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginBottom="2dp"
-            android:clickable="true"
-            android:focusable="true"
             android:gravity="center"
             android:orientation="vertical">
 
@@ -185,11 +179,10 @@
 
         <LinearLayout
             android:id="@+id/railSettingsTab"
+            style="@style/VisionInteractiveRailTab"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginBottom="2dp"
-            android:clickable="true"
-            android:focusable="true"
             android:gravity="center"
             android:orientation="vertical"
             android:background="?attr/visionRailActiveDrawable">

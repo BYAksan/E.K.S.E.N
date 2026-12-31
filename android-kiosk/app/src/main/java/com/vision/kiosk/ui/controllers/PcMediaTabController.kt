@@ -478,6 +478,7 @@ class PcMediaTabController(
                 }
                 isClickable = true
                 isFocusable = true
+                ThemeRes.applyInteractiveForeground(this, clipToBackgroundOutline = true)
                 setOnClickListener {
                     selectedDeviceId = pc.deviceId
                     prefs.selectedPcDeviceId = pc.deviceId
@@ -581,6 +582,7 @@ class PcMediaTabController(
                 }
                 isClickable = true
                 isFocusable = true
+                ThemeRes.applyInteractiveForeground(this, clipToBackgroundOutline = true)
                 setOnClickListener { onSelectSource(name, targetDeviceId()) }
             }
             sourceRow.addView(chip)

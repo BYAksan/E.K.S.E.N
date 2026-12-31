@@ -105,6 +105,7 @@ class MonitorController(
             warnAt = 60.0, dangerAt = 80.0
         )
         row.monitorRow.setOnClickListener { onServerClick() }
+        ThemeRes.applyInteractiveForeground(row.monitorRow)
         row.monitorRow.setOnLongClickListener(null)
         row.monitorRow.isLongClickable = false
     }
@@ -136,6 +137,7 @@ class MonitorController(
         }
         row.root.alpha = if (s == null && pc.homelab) 0.5f else 1f
         row.monitorRow.setOnClickListener(null)
+        row.monitorRow.foreground = null
         row.monitorRow.setOnLongClickListener {
             onRemoveRequest(pc)
             true

@@ -814,6 +814,17 @@ class MainActivity : AppCompatActivity() {
         binding.badgeConnection.setOnClickListener {
             if (prefs.homelabBaseUrl.isBlank() || !connected) openSettings()
         }
+        ThemeRes.applyClipToOutline(
+            binding.btnModeMagicMirror,
+            binding.btnModeInfoPanel,
+            binding.btnModeAi,
+            binding.btnModePcMedia,
+            binding.btnModeDashboard,
+            binding.btnModeApps,
+            binding.badgeOnAir,
+            binding.badgeConnection,
+            binding.badgeBatteryPower
+        )
     }
 
     private fun toggleFlip180() {
@@ -1008,7 +1019,8 @@ class MainActivity : AppCompatActivity() {
         if (nightVisual) {
             binding.badgeOnAir.setBackgroundColor(ContextCompat.getColor(this, R.color.night_root_black))
         } else {
-            binding.badgeOnAir.background = ThemeRes.drawable(this, R.attr.visionDangerButtonDrawable)
+            binding.badgeOnAir.background =
+                ThemeRes.insetDrawable(this, R.attr.visionDangerButtonDrawable, verticalInsetDp = 5)
         }
         binding.badgeOnAir.visibility = View.VISIBLE
     }
@@ -1068,7 +1080,8 @@ class MainActivity : AppCompatActivity() {
             dotColor = ContextCompat.getColor(this, R.color.night_amber_secondary)
             textColor = ContextCompat.getColor(this, R.color.night_amber_primary)
         } else {
-            binding.badgeBatteryPower.background = ThemeRes.drawable(this, R.attr.visionBadgeNeutralDrawable)
+            binding.badgeBatteryPower.background =
+                ThemeRes.insetDrawable(this, R.attr.visionBadgeNeutralDrawable, verticalInsetDp = 5)
             dotColor = when (snap.state) {
                 BatteryPowerState.CHARGING -> ThemeRes.color(this, R.attr.visionSuccess)
                 BatteryPowerState.CAP_STABLE -> ThemeRes.color(this, R.attr.visionAccent)
@@ -1624,7 +1637,7 @@ class MainActivity : AppCompatActivity() {
         when {
             connected -> {
                 binding.badgeConnection.background =
-                    ThemeRes.drawable(this, R.attr.visionBadgeDrawable)
+                    ThemeRes.insetDrawable(this, R.attr.visionBadgeDrawable, verticalInsetDp = 5)
                 binding.badgeDot.backgroundTintList =
                     ColorStateList.valueOf(ThemeRes.color(this, R.attr.visionSuccess))
                 binding.badgeText.text = getString(R.string.badge_connected)
@@ -1632,7 +1645,7 @@ class MainActivity : AppCompatActivity() {
             }
             urlBlank -> {
                 binding.badgeConnection.background =
-                    ThemeRes.drawable(this, R.attr.visionBadgeNeutralDrawable)
+                    ThemeRes.insetDrawable(this, R.attr.visionBadgeNeutralDrawable, verticalInsetDp = 5)
                 binding.badgeDot.backgroundTintList =
                     ColorStateList.valueOf(ThemeRes.color(this, R.attr.visionTextMuted))
                 binding.badgeText.text = getString(R.string.badge_no_url)
@@ -1640,7 +1653,7 @@ class MainActivity : AppCompatActivity() {
             }
             else -> {
                 binding.badgeConnection.background =
-                    ThemeRes.drawable(this, R.attr.visionBadgeDrawable)
+                    ThemeRes.insetDrawable(this, R.attr.visionBadgeDrawable, verticalInsetDp = 5)
                 binding.badgeDot.backgroundTintList =
                     ColorStateList.valueOf(ThemeRes.color(this, R.attr.visionWarning))
                 binding.badgeText.text = getString(R.string.badge_waiting)
@@ -1802,6 +1815,12 @@ class MainActivity : AppCompatActivity() {
             renderNotifFilterChips()
             renderNotifications()
         }
+        ThemeRes.applyClipToOutline(
+            info.btnNotifFilterAll,
+            info.btnNotifFilterHomelab,
+            info.btnNotifFilterWork,
+            info.healthBar
+        )
         renderNotifFilterChips()
     }
 
@@ -1814,10 +1833,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun styleFilterChip(tv: TextView, active: Boolean) {
         val night = isNightOrEcoVisual()
-        tv.background = ThemeRes.drawable(
+        tv.background = ThemeRes.insetDrawable(
             this,
             if (active) R.attr.visionPillActiveDrawable else R.attr.visionPillInactiveDrawable,
-            night
+            verticalInsetDp = 6,
+            night = night
         )
         tv.setTextColor(
             ThemeRes.color(
