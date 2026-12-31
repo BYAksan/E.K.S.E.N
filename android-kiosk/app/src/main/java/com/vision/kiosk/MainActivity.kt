@@ -19,6 +19,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -63,6 +64,7 @@ import com.vision.kiosk.ui.MirrorScene
 import com.vision.kiosk.ui.FaceArt
 import com.vision.kiosk.ui.ThemeRes
 import com.vision.kiosk.util.HomelabHeadline
+import com.vision.kiosk.util.MonitorNavState
 import com.vision.kiosk.ui.controllers.AiTabController
 import com.vision.kiosk.ui.controllers.AppsTabController
 import com.vision.kiosk.ui.controllers.MarketWidgetController
@@ -97,6 +99,30 @@ class MainActivity : AppCompatActivity() {
 
     /** Monitör listesinde sunucu satırına dokununca eski ayrıntı görünümü açılır. */
     private var showServerDetail = false
+
+    private val backCallback = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            if (currentMode == ScreenMode.APPS && appsController.handleBackPressed()) {
+                return
+            }
+            if (currentMode == ScreenMode.AI && aiController.handleBackPressed()) {
+                return
+            }
+            val nav = MonitorNavState.onBackPressed(
+                isDashboardMode = currentMode == ScreenMode.DASHBOARD,
+                showServerDetail = showServerDetail,
+                hasPairedPcs = MediaHostRuntime.getMonitoredPcs().isNotEmpty()
+            )
+            if (nav.consumed) {
+                showServerDetail = nav.showServerDetail
+                renderDashboard()
+                return
+            }
+            isEnabled = false
+            onBackPressedDispatcher.onBackPressed()
+            isEnabled = true
+        }
+    }
 
     private val monitorController by lazy {
         val d = binding.dashboard
@@ -273,6 +299,7 @@ class MainActivity : AppCompatActivity() {
         lastMarketWatchlistJson = prefs.marketWatchlistJson
 
         initControllers()
+        onBackPressedDispatcher.addCallback(this, backCallback)
         setupTopBar()
         setupInfoPanel()
         setupDashboard()
@@ -469,17 +496,6 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        if (currentMode == ScreenMode.APPS && appsController.handleBackPressed()) {
-            return
-        }
-        if (currentMode == ScreenMode.AI && aiController.handleBackPressed()) {
-            return
-        }
-        super.onBackPressed()
-    }
-
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -561,7 +577,17 @@ class MainActivity : AppCompatActivity() {
     private fun setupTopBar() {
         binding.btnModeMagicMirror.setOnClickListener { applyMode(ScreenMode.MAGIC_MIRROR, save = true) }
         binding.btnModeInfoPanel.setOnClickListener { applyMode(ScreenMode.INFO_PANEL, save = true) }
-        binding.btnModeDashboard.setOnClickListener { applyMode(ScreenMode.DASHBOARD, save = true) }
+        binding.btnModeDashboard.setOnClickListener {
+            val nextDetail = MonitorNavState.onDashboardTabTapped(
+                alreadyInDashboard = currentMode == ScreenMode.DASHBOARD,
+                showServerDetail = showServerDetail
+            )
+            if (nextDetail != showServerDetail) {
+                showServerDetail = nextDetail
+                renderDashboard()
+            }
+            applyMode(ScreenMode.DASHBOARD, save = true)
+        }
         binding.btnModeAi.setOnClickListener { applyMode(ScreenMode.AI, save = true) }
         binding.btnModePcMedia.setOnClickListener { applyMode(ScreenMode.PC_MEDIA, save = true) }
         binding.btnModeApps.setOnClickListener { applyMode(ScreenMode.APPS, save = true) }
@@ -1135,6 +1161,7 @@ class MainActivity : AppCompatActivity() {
         // Sekme 3 — Homelab
         // Monitör listesi kehribar renkle zaten loş; sunucu görünümü tema renklerinde olduğu için kısılır.
         val serverDim = if (active) 0.25f else 1.0f
+        binding.dashboard.btnDashBack.alpha = serverDim
         binding.dashboard.dashboardOnlineContainer.alpha = serverDim
         binding.dashboard.dashboardOfflineContainer.alpha = serverDim
 
@@ -1572,9 +1599,13 @@ class MainActivity : AppCompatActivity() {
             info.tag = info.tag != true
             renderDashboard()
         }
-        binding.dashboard.dashHeadline.setOnClickListener {
-            if (showServerDetail) {
-                showServerDetail = false
+        binding.dashboard.btnDashBack.setOnClickListener {
+            val nextDetail = MonitorNavState.onBackButtonClicked(
+                showServerDetail = showServerDetail,
+                hasPairedPcs = MediaHostRuntime.getMonitoredPcs().isNotEmpty()
+            )
+            if (nextDetail != showServerDetail) {
+                showServerDetail = nextDetail
                 renderDashboard()
             }
         }
@@ -1689,9 +1720,15 @@ class MainActivity : AppCompatActivity() {
         val d = binding.dashboard
         val pcs = MediaHostRuntime.getMonitoredPcs()
         val hasServer = prefs.homelabBaseUrl.isNotBlank()
-        val list = if (pcs.isEmpty()) !hasServer else !showServerDetail
-        d.dashboardMonitorContainer.visibility = if (list) View.VISIBLE else View.GONE
-        if (!list) return false
+        val nav = MonitorNavState.visibility(
+            hasPairedPcs = pcs.isNotEmpty(),
+            hasServer = hasServer,
+            showServerDetail = showServerDetail
+        )
+        d.dashboardMonitorContainer.visibility = if (nav.showList) View.VISIBLE else View.GONE
+        d.dashboardDetailWrapper.visibility = if (nav.showList) View.GONE else View.VISIBLE
+        d.btnDashBack.visibility = if (nav.showBackStrip) View.VISIBLE else View.GONE
+        if (!nav.showList) return false
         d.dashboardOnlineContainer.visibility = View.GONE
         d.dashboardOfflineContainer.visibility = View.GONE
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Vision</string>
-    <string name="mode_magic_mirror">MagicMirror</string>
+    <string name="app_name">E.K.S.E.N.</string>
+    <string name="mode_magic_mirror">Ayna</string>
     <string name="mode_info_short">Bilgi</string>
     <string name="mode_homelab_short">Monitör</string>
     <string name="mode_ai">AI</string>
@@ -40,6 +40,7 @@
     <string name="dash_offline_set_url_hint">Ayarlar\'dan sunucu adresini tanımlayın.</string>
     <string name="dash_retry">Şimdi Dene</string>
     <string name="dash_open_settings">Ayarları Aç</string>
+    <string name="dash_back_cd">Monitör listesine dön</string>
     <string name="metric_temp">Sıcaklık</string>
     <string name="temp_normal">Normal</string>
     <string name="temp_high">Yüksek</string>
@@ -172,7 +173,7 @@
     <string name="location_all_fmt">İller · %1$s</string>
     <string name="set_run_setup">İlk kurulumu yeniden aç</string>
     <string name="set_location_data">Konum verisi</string>
-    <string name="setup_brand">E.K.S.E.N</string>
+    <string name="setup_brand">E.K.S.E.N.</string>
     <string name="setup_ai">Yapay zekâ</string>
     <string name="setup_title">İlk kurulum</string>
     <string name="setup_step_look">Görünüm</string>
