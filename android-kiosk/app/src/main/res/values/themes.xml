@@ -12,7 +12,6 @@
         <item name="android:textColorSecondary">?attr/visionTextSecondary</item>
 
         <item name="visionTopBarBg">?attr/visionBackground</item>
-        <item name="visionAccentSecondary">?attr/visionAccent</item>
         <item name="visionButtonPrimaryBg">?attr/visionAccent</item>
         <item name="visionPrimaryButtonTextColor">?attr/visionBackground</item>
         <item name="visionCardDrawable">@drawable/bg_card</item>
@@ -52,7 +51,6 @@
 
         <item name="visionTrackOffColor">?attr/visionBorderColor</item>
         <item name="visionNightTrackColor">@color/night_amber_track_visible</item>
-        <item name="visionCheckIconColor">?attr/visionPrimaryButtonTextColor</item>
 
         <!-- FaceArt varsayılan saat yüzü tokenları -->
         <item name="visionFaceTrack">@color/dial_face_track</item>
@@ -118,7 +116,6 @@
         <item name="visionFlat">true</item>
 
         <item name="visionTopBarBg">?attr/visionBackground</item>
-        <item name="visionAccentSecondary">?attr/visionAccent</item>
         <item name="visionButtonPrimaryBg">?attr/visionAccent</item>
         <item name="visionPrimaryButtonTextColor">@android:color/white</item>
         <item name="visionPillActiveBg">?attr/visionSurfaceAlt</item>
@@ -161,7 +158,6 @@
 
         <item name="visionTrackOffColor">?attr/visionBorderColor</item>
         <item name="visionNightTrackColor">@color/night_amber_track_visible</item>
-        <item name="visionCheckIconColor">?attr/visionPrimaryButtonTextColor</item>
 
         <item name="visionFaceTrack">@color/dial_face_track</item>
         <item name="visionFaceTick">@color/dial_face_tick</item>
@@ -219,7 +215,6 @@
         <item name="visionTextSecondary">@color/warm_text_secondary</item>
         <item name="visionTextMuted">@color/warm_text_muted</item>
         <item name="visionAccent">@color/warm_accent</item>
-        <item name="visionAccentSecondary">@color/warm_accent_secondary</item>
         <item name="visionSuccess">@color/warm_success</item>
         <item name="visionWarning">@color/warm_warning</item>
         <item name="visionDanger">@color/warm_danger</item>
@@ -238,7 +233,6 @@
         <item name="visionTextSecondary">@color/classic_text_secondary</item>
         <item name="visionTextMuted">@color/classic_text_muted</item>
         <item name="visionAccent">@color/classic_accent</item>
-        <item name="visionAccentSecondary">@color/classic_accent_secondary</item>
         <item name="visionSuccess">@color/classic_success</item>
         <item name="visionWarning">@color/classic_warning</item>
         <item name="visionDanger">@color/classic_danger</item>
@@ -264,7 +258,6 @@
         <item name="visionTextSecondary">@color/cyber_text_secondary</item>
         <item name="visionTextMuted">@color/cyber_text_muted</item>
         <item name="visionAccent">@color/cyber_accent</item>
-        <item name="visionAccentSecondary">@color/cyber_accent_secondary</item>
         <item name="visionSuccess">@color/cyber_success</item>
         <item name="visionWarning">@color/cyber_warning</item>
         <item name="visionDanger">@color/cyber_danger</item>
@@ -291,7 +284,6 @@
         <item name="visionTextSecondary">@color/paper_text_secondary</item>
         <item name="visionTextMuted">@color/paper_text_muted</item>
         <item name="visionAccent">@color/paper_accent</item>
-        <item name="visionAccentSecondary">@color/paper_accent_secondary</item>
         <item name="visionPillActiveBg">@color/paper_pill_active_fill</item>
     </style>
 

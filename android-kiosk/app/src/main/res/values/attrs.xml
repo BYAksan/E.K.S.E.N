@@ -11,7 +11,6 @@
     <attr name="visionTextSecondary" format="color" />
     <attr name="visionTextMuted" format="color" />
     <attr name="visionAccent" format="color" />
-    <attr name="visionAccentSecondary" format="color" />
     <attr name="visionSuccess" format="color" />
     <attr name="visionWarning" format="color" />
     <attr name="visionDanger" format="color" />
@@ -66,7 +65,6 @@
     <!-- Özel Canvas görünümleri için durum ve kontrast tokenları -->
     <attr name="visionTrackOffColor" format="color" />
     <attr name="visionNightTrackColor" format="color" />
-    <attr name="visionCheckIconColor" format="color" />
 
     <!-- FaceArt saat yüzü anlamsal tokenları -->
     <attr name="visionFaceTrack" format="color" />
