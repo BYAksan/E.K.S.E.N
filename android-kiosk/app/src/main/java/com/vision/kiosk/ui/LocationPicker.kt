@@ -118,14 +118,12 @@ class LocationPicker(
 
     private fun cell(label: String, active: Boolean, click: () -> Unit) = TextView(context).apply {
         text = label
-        textSize = 16f
+        applyMinTextSize(16f)
         setTextColor(color(if (active) R.attr.visionTextPrimary else R.attr.visionTextMuted))
         gravity = Gravity.CENTER_VERTICAL
-        minHeight = dp(46)
-        isClickable = true
-        isFocusable = true
         isSelected = active
         setOnClickListener { click() }
+        applyInteractiveControl()
     }
 
     private fun note(message: String) {

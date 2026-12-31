@@ -63,6 +63,9 @@ import com.vision.kiosk.ui.LocationPicker
 import com.vision.kiosk.ui.SystemUi
 import com.vision.kiosk.ui.ThemePreview
 import com.vision.kiosk.ui.ThemeRes
+import com.vision.kiosk.ui.UiKit
+import com.vision.kiosk.ui.applyInteractiveControl
+import com.vision.kiosk.ui.applyMinTouchTarget
 import com.vision.kiosk.ui.WrapLayout
 import com.vision.kiosk.util.BatteryPowerMath
 import com.vision.kiosk.util.BatteryPowerMonitor
@@ -757,6 +760,7 @@ class SettingsActivity : AppCompatActivity() {
         val handle = text("≡", R.style.TextAppearance_Vision_Title, R.attr.visionTextMuted).apply {
             gravity = Gravity.CENTER
             contentDescription = getString(R.string.set_market_drag_fmt, title)
+            applyMinTouchTarget()
         }
         var startY = 0f
         handle.setOnTouchListener { view, event ->
@@ -795,7 +799,7 @@ class SettingsActivity : AppCompatActivity() {
             }
             true
         }
-        line.addView(handle, LinearLayout.LayoutParams(dp(40), dp(50)))
+        line.addView(handle, LinearLayout.LayoutParams(dp(UiKit.MIN_TOUCH_TARGET_DP), dp(50)))
         line.addView(
             text(title, R.style.TextAppearance_Vision_Body, R.attr.visionTextPrimary).apply {
                 maxLines = 1
@@ -809,33 +813,28 @@ class SettingsActivity : AppCompatActivity() {
         )
         val btnUp = text("↑", R.style.TextAppearance_Vision_Title, R.attr.visionTextMuted).apply {
             gravity = Gravity.CENTER
-            isClickable = canMoveUp
-            isFocusable = canMoveUp
-            isEnabled = canMoveUp
             alpha = if (canMoveUp) 1f else 0.3f
             contentDescription = getString(R.string.set_market_move_up_fmt, title)
             setOnClickListener { moveMarketSymbol(symbol, -1, MarketFocusTarget.MOVE_UP) }
+            applyInteractiveControl(enabled = canMoveUp)
         }
         val btnDown = text("↓", R.style.TextAppearance_Vision_Title, R.attr.visionTextMuted).apply {
             gravity = Gravity.CENTER
-            isClickable = canMoveDown
-            isFocusable = canMoveDown
-            isEnabled = canMoveDown
             alpha = if (canMoveDown) 1f else 0.3f
             contentDescription = getString(R.string.set_market_move_down_fmt, title)
             setOnClickListener { moveMarketSymbol(symbol, +1, MarketFocusTarget.MOVE_DOWN) }
+            applyInteractiveControl(enabled = canMoveDown)
         }
-        line.addView(btnUp, LinearLayout.LayoutParams(dp(40), dp(50)))
-        line.addView(btnDown, LinearLayout.LayoutParams(dp(40), dp(50)))
+        line.addView(btnUp, LinearLayout.LayoutParams(dp(UiKit.MIN_TOUCH_TARGET_DP), dp(50)))
+        line.addView(btnDown, LinearLayout.LayoutParams(dp(UiKit.MIN_TOUCH_TARGET_DP), dp(50)))
         line.addView(
             text("×", R.style.TextAppearance_Vision_Title, R.attr.visionTextMuted).apply {
                 gravity = Gravity.CENTER
-                isClickable = true
-                isFocusable = true
                 contentDescription = getString(R.string.set_market_remove_fmt, title)
                 setOnClickListener { removeSymbol(symbol) }
+                applyInteractiveControl()
             },
-            LinearLayout.LayoutParams(dp(48), dp(50))
+            LinearLayout.LayoutParams(dp(UiKit.MIN_TOUCH_TARGET_DP), dp(50))
         )
         row.addView(line)
         row.addView(
@@ -894,10 +893,6 @@ class SettingsActivity : AppCompatActivity() {
                     if (on) R.attr.visionTextPrimary else R.attr.visionTextMuted
                 ).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    minHeight = dp(46)
-                    minWidth = dp(48)
-                    isClickable = true
-                    isFocusable = true
                     isSelected = on
                     setOnClickListener {
                         if (on) removeSymbol(symbol) else {
@@ -905,6 +900,7 @@ class SettingsActivity : AppCompatActivity() {
                             render()
                         }
                     }
+                    applyInteractiveControl()
                 }
             )
         }
@@ -1009,13 +1005,11 @@ class SettingsActivity : AppCompatActivity() {
                 if (scanning) R.attr.visionTextMuted else R.attr.visionAccent
             ).apply {
                 gravity = Gravity.CENTER_VERTICAL or Gravity.END
-                minHeight = dp(44)
-                isClickable = true
-                isFocusable = true
                 setOnClickListener {
                     scanNetwork(force = true)
                     render()
                 }
+                applyInteractiveControl()
             }
         )
         binding.content.addView(line)
@@ -1651,14 +1645,12 @@ class SettingsActivity : AppCompatActivity() {
             val active = key == selected
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                isClickable = true
-                isFocusable = true
                 isSelected = active
-                ThemeRes.applyInteractiveForeground(this)
                 setOnClickListener {
                     save(key)
                     render()
                 }
+                applyInteractiveControl()
             }
             item.addView(
                 text(
@@ -1666,10 +1658,10 @@ class SettingsActivity : AppCompatActivity() {
                     if (active) R.attr.visionTextPrimary else R.attr.visionTextMuted
                 ).apply {
                     gravity = Gravity.CENTER
-                    minWidth = dp(48)
-                    setPadding(dp(8), 0, dp(8), 0)
+                    applyMinTouchTarget()
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
                 },
-                LinearLayout.LayoutParams(WRAP_CONTENT, dp(46))
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
             )
             item.addView(underline(active), LinearLayout.LayoutParams(MATCH_PARENT, dp(2)))
             box.addView(item, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))

@@ -20,6 +20,9 @@ import com.vision.kiosk.media.MediaHostRuntime
 import com.vision.kiosk.model.AgentState
 import com.vision.kiosk.model.PcAgent
 import com.vision.kiosk.ui.AgentMascotView
+import com.vision.kiosk.ui.UiKit
+import com.vision.kiosk.ui.applyInteractiveControl
+import com.vision.kiosk.ui.applyMinTextSize
 
 /** AI giriş ekranının iki sekmesi: uygulama simgeleri ve bilgisayardaki etkin ajanlar. */
 class AiAgentsPane(private val context: Context, root: View) {
@@ -102,7 +105,7 @@ class AiAgentsPane(private val context: Context, root: View) {
             for (agent in chunk) {
                 row.addView(
                     tile(agent),
-                    LinearLayout.LayoutParams(dp(TILE_DP), dp(TILE_HEIGHT_DP)).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
+                    LinearLayout.LayoutParams(dp(TILE_DP), WRAP).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
                 )
             }
             list.addView(row, LinearLayout.LayoutParams(WRAP, WRAP))
@@ -126,22 +129,27 @@ class AiAgentsPane(private val context: Context, root: View) {
                 setStroke(dp(if (needsUser) 3 else 1), if (needsUser) color else muted)
             }
             contentDescription = listOf(agent.app, agent.title, context.getString(label(agent.state))).joinToString(", ")
+            setOnClickListener { open(agent) }
+            applyInteractiveControl(
+                minWidthDp = UiKit.MIN_TOUCH_TARGET_DP,
+                minHeightDp = TILE_HEIGHT_DP,
+                clipToBackgroundOutline = true
+            )
         }
-        tile.setOnClickListener { open(agent) }
         val mascot = AgentMascotView(context, antigravity, agent.state, color)
         mascot.removeAtMs = agent.removeAtMs
         mascots.add(mascot)
         tile.addView(mascot, LinearLayout.LayoutParams(dp(112), dp(112)))
         fun text(value: String, size: Float, textColor: Int, lines: Int) = TextView(context).apply {
             text = value
-            textSize = size
+            applyMinTextSize(size)
             setTextColor(textColor)
             gravity = Gravity.CENTER
             maxLines = lines
             ellipsize = TextUtils.TruncateAt.END
         }
-        tile.addView(text(agent.title, 14f, primary, 2), LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
-        if (agent.pcName.isNotEmpty()) tile.addView(text(agent.pcName, 11f, muted, 1), LinearLayout.LayoutParams(MATCH, WRAP))
+        tile.addView(text(agent.title, 14f, primary, 2), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+        if (agent.pcName.isNotEmpty()) tile.addView(text(agent.pcName, 12f, muted, 1), LinearLayout.LayoutParams(MATCH, WRAP))
         return tile
     }
 
