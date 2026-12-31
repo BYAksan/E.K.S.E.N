@@ -191,7 +191,6 @@ def collect_android_id_map(root: ET.Element) -> dict[str, ET.Element]:
 
 _GRADLE_CACHE: dict[str, Any] = {}
 _APK_CACHE: dict[str, Path] = {}
-_KOTLIN_COMPILE_DONE: bool = False
 
 
 def android_env() -> dict[str, str]:
@@ -385,10 +384,8 @@ class ReferenceTabletServer:
     def __init__(
         self,
         inactivity_timeout: float = 30.0,
-        ping_interval: float = 15.0,
     ) -> None:
         self.inactivity_timeout = inactivity_timeout
-        self.ping_interval = ping_interval
         self.host = "127.0.0.1"
         self.port = 0
 
@@ -406,7 +403,6 @@ class ReferenceTabletServer:
         self.rejected_events: list[str] = []
         self.active_state: dict[str, Any] | None = None
         self.active_device_id: str | None = None
-        self.state_events: list[tuple[int, dict[str, Any] | None]] = []
         self._state_cond = threading.Condition(self._lock)
 
     def start(self) -> ReferenceTabletServer:
@@ -439,10 +435,6 @@ class ReferenceTabletServer:
             self.active_pin = f"{secrets.randbelow(1_000_000):06d}"
             self.pin_issued_at = time.monotonic()
             return self.active_pin
-
-    def clear_paired_devices(self) -> None:
-        with self._lock:
-            self.paired_tokens.clear()
 
     def _recompute_active_locked(self) -> None:
         playing: list[ConnectedPeerState] = []
@@ -477,13 +469,7 @@ class ReferenceTabletServer:
             self.active_device_id = winner.device_id
 
         with self._lock:
-            snap_copy = dict(self.active_state) if self.active_state is not None else None
-            self.state_events.append((len(self.peers), snap_copy))
             self._state_cond.notify_all()
-
-    def connected_count(self) -> int:
-        with self._lock:
-            return len(self.peers)
 
     def wait_for_state(
         self,

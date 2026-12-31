@@ -9,10 +9,6 @@ from pathlib import Path
 import pytest
 
 from helpers import (
-    ANDROID_ROOT,
-    E2E_DIR,
-    MEDIA_AGENT_ROOT,
-    PROJECT_ROOT,
     JvmBridgeServer,
     ReferenceTabletServer,
     compile_jvm_bridge,
@@ -20,26 +16,6 @@ from helpers import (
     ensure_gradle_unit_tests,
     get_connected_adb_serial,
 )
-
-
-@pytest.fixture(scope="session")
-def project_root() -> Path:
-    return PROJECT_ROOT
-
-
-@pytest.fixture(scope="session")
-def android_root() -> Path:
-    return ANDROID_ROOT
-
-
-@pytest.fixture(scope="session")
-def media_agent_root() -> Path:
-    return MEDIA_AGENT_ROOT
-
-
-@pytest.fixture(scope="session")
-def e2e_dir() -> Path:
-    return E2E_DIR
 
 
 @pytest.fixture(scope="session")
