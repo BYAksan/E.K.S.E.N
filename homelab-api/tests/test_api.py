@@ -652,6 +652,63 @@ def test_single_check_service_backward_compatible(monkeypatch):
     assert metrics.check_service("sshd", timeout=3) == "running"
 
 
+def test_check_service_docker_running_and_stopped(monkeypatch):
+    """Tekil check_service() Docker running ve stopped durumlarını toplu yol üzerinden döner."""
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: f"/usr/bin/{cmd}")
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append((cmd, kwargs.get("timeout")))
+        assert cmd[0] == "docker"
+        target = cmd[-1]
+        if target == "adguard":
+            return subprocess.CompletedProcess(
+                args=cmd, returncode=0, stdout="/adguard\trunning\n", stderr=""
+            )
+        return subprocess.CompletedProcess(
+            args=cmd, returncode=0, stdout="/jellyfin\texited\n", stderr=""
+        )
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+
+    assert metrics.check_service("adguard", timeout=4) == "running"
+    assert metrics.check_service("jellyfin", timeout=7) == "stopped"
+    assert calls == [
+        (["docker", "inspect", "-f", "{{.Name}}\t{{.State.Status}}", "adguard"], 4),
+        (["docker", "inspect", "-f", "{{.Name}}\t{{.State.Status}}", "jellyfin"], 7),
+    ]
+
+
+def test_check_service_returns_unknown_on_timeout_and_errors(monkeypatch):
+    """Tekil check_service() zaman aşımı, OSError, beklenmeyen hata veya eksik CLI durumunda unknown döner."""
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: f"/usr/bin/{cmd}")
+
+    # 1) Zaman aşımı
+    def fake_timeout(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=2)
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_timeout)
+    assert metrics.check_service("adguard", timeout=2) == "unknown"
+
+    # 2) OSError
+    def fake_oserror(cmd, **kwargs):
+        raise OSError("cli failed")
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_oserror)
+    assert metrics.check_service("adguard", timeout=2) == "unknown"
+
+    # 3) Beklenmeyen istisna
+    def fake_unexpected(cmd, **kwargs):
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_unexpected)
+    assert metrics.check_service("adguard", timeout=2) == "unknown"
+
+    # 4) Docker ve systemctl yok
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: None)
+    assert metrics.check_service("adguard", timeout=2) == "unknown"
+
+
 # --- Bloklamayan CPU ölçümü ---
 
 
