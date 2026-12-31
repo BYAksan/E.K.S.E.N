@@ -244,4 +244,77 @@ class MediaPairingManagerTest {
             manager.pairedDevices().map { it.work to it.homelab }
         )
     }
+
+    @Test
+    fun mutualAuthProofs_verifyClientComputeServerAndDeriveSessionKey() {
+        val pin = manager.generatePin()
+        val paired = manager.completePairing(pin, "pc-mutual", "Mutual-PC") as PairResult.Success
+        val tokenHash = MediaPairingManager.sha256Hex(paired.token)
+        val clientNonce = manager.generateNonce()
+        val serverNonce = manager.generateNonce()
+        assertEquals(32, clientNonce.length)
+        assertEquals(32, serverNonce.length)
+        assertTrue(clientNonce != serverNonce)
+
+        val clientProof = MediaPairingManager.computeClientAuthProofHex(
+            tokenHash,
+            "pc-mutual",
+            clientNonce,
+            serverNonce
+        )
+        val verified = manager.verifyClientAuthProof("pc-mutual", clientNonce, serverNonce, clientProof)
+        assertNotNull(verified)
+        assertEquals("pc-mutual", verified!!.deviceId)
+
+        // Wrong serverNonce, wrong deviceId, or forged proof must fail
+        assertNull(manager.verifyClientAuthProof("pc-mutual", clientNonce, manager.generateNonce(), clientProof))
+        assertNull(manager.verifyClientAuthProof("unknown", clientNonce, serverNonce, clientProof))
+        assertNull(manager.verifyClientAuthProof("pc-mutual", clientNonce, serverNonce, "0".repeat(64)))
+
+        val serverProof = manager.computeServerAuthProof("pc-mutual", clientNonce, serverNonce)
+        assertEquals(
+            MediaPairingManager.computeServerAuthProofHex(tokenHash, "pc-mutual", clientNonce, serverNonce),
+            serverProof
+        )
+        assertNull(manager.computeServerAuthProof("unknown", clientNonce, serverNonce))
+
+        val sessionKey = manager.deriveSessionKey("pc-mutual", clientNonce, serverNonce)
+        assertEquals(
+            MediaPairingManager.deriveSessionKeyHex(tokenHash, "pc-mutual", clientNonce, serverNonce),
+            sessionKey
+        )
+        assertTrue(sessionKey != clientProof && sessionKey != serverProof)
+    }
+
+    @Test
+    fun crossLanguageHmacVectors_matchPythonClientContract() {
+        val tokenHash = MediaPairingManager.sha256Hex("a".repeat(64))
+        val deviceId = "dev-vector-1"
+        val clientNonce = "11".repeat(16)
+        val serverNonce = "22".repeat(16)
+
+        val clientProof = MediaPairingManager.computeClientAuthProofHex(tokenHash, deviceId, clientNonce, serverNonce)
+        val serverProof = MediaPairingManager.computeServerAuthProofHex(tokenHash, deviceId, clientNonce, serverNonce)
+        val sessionKey = MediaPairingManager.deriveSessionKeyHex(tokenHash, deviceId, clientNonce, serverNonce)
+
+        assertEquals("cc824a59265f19db4f567b112721e1c671e70ea605fb52adebfec015093df986", clientProof)
+        assertEquals("aef332f2be95b7e9ffb65105ed79b25a4afc46b2190216aff8a152c0d16752af", serverProof)
+        assertEquals("db3a5bb7a917da7789f81803f20c5722a579d709816aba6297e62165d237f785", sessionKey)
+        assertEquals(
+            "39dde98447633841c41ab307eccd7c8356e7ad5e8d359a77f36f39ef7ef169e7",
+            MediaPairingManager.computeCommandMacHex(sessionKey, "cmd:1:play_pause")
+        )
+        assertEquals(
+            "7700d8e280fa3d7cecb6ab7b99f685f68971d3be37954876e4945d5931d108ed",
+            MediaPairingManager.computeCommandMacHex(sessionKey, "cmd:2:seek:15000")
+        )
+        assertEquals(
+            "65a07dcc4467b4bc75b7852b4848c36ba8d0feced341441983432838cd963d7f",
+            MediaPairingManager.computeCommandMacHex(sessionKey, "cmd:3:select_source:Spotify")
+        )
+        assertEquals(
+            "605cbc8925fdbd547d560385e51234b00b842ebffb5715190d40b430012c2478",
+            MediaPairingManager.computeCommandMacHex(sessionKey, "deck_exec:4:focus_teams")
+        )
+    }
 }

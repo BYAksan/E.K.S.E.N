@@ -7,6 +7,8 @@ from vision_media_agent import client
 from vision_media_agent.backends.base import MediaSnapshot
 from vision_media_agent.config import AgentConfig
 
+from tests.auth_helpers import accept_mutual_auth
+
 
 class _Backend:
     async def snapshot(self):
@@ -39,9 +41,10 @@ def _types_sent(tmp_path, monkeypatch, roles):
         seen = []
 
         async def tablet(reader, writer):
-            auth = json.loads(await reader.readline())
+            auth, _ = await accept_mutual_auth(reader, writer, "t")
             assert auth["roles"] is True
             writer.write((json.dumps({"type": "roles", **roles}) + "\n").encode())
+            await writer.drain()
             try:
                 while True:
                     line = await asyncio.wait_for(reader.readline(), 0.5)

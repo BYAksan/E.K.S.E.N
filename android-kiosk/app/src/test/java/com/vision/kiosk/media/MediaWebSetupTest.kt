@@ -92,6 +92,7 @@ class MediaWebSetupTest {
         val script = setup.windowsScript(byteArrayOf(1, 2, 3), "web-1", "abc123", "192.168.1.60", 8765)
         assertTrue(script.startsWith("@echo off\r\n"))
         assertTrue(script.contains("\r\n#PY#\r\n"))
+        assertTrue(script.contains("""check_pairing("192.168.1.60", 8765, load_config(config), verify_server=True)"""))
         assertTrue(!script.contains("powershell", ignoreCase = true))
         java.io.File("build/windows-sample.cmd").writeText(script)
     }

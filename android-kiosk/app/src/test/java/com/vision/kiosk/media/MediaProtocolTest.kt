@@ -19,7 +19,10 @@ class MediaProtocolTest {
         val messages = listOf(
             MediaProtocol.MediaMessage.PairRequest("482917", "dev-1", "Is-PC"),
             MediaProtocol.MediaMessage.PairedResponse("a".repeat(64)),
-            MediaProtocol.MediaMessage.AuthRequest("dev-1", "Is-PC", "b".repeat(64)),
+            MediaProtocol.MediaMessage.AuthChallenge("dev-1", "1".repeat(32)),
+            MediaProtocol.MediaMessage.AuthChallengeResp("1".repeat(32), "2".repeat(32)),
+            MediaProtocol.MediaMessage.AuthRequest("dev-1", "Is-PC", proof = "c".repeat(64), supportsRoles = true),
+            MediaProtocol.MediaMessage.AuthOk("1".repeat(32), "2".repeat(32), "d".repeat(64)),
             MediaProtocol.MediaMessage.StateUpdate(
                 MediaState(
                     status = MediaPlaybackStatus.PLAYING,

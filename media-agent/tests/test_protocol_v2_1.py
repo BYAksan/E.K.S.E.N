@@ -12,6 +12,8 @@ from vision_media_agent.backends.linux_mpris import LinuxMprisBackend
 from vision_media_agent.backends.windows_smtc import WindowsSmtcBackend
 from vision_media_agent.client import run_session
 from vision_media_agent.config import AgentConfig
+
+from tests.auth_helpers import accept_mutual_auth, sign_frame
 from vision_media_agent.presence import PresenceReader, PresenceState
 
 
@@ -67,6 +69,7 @@ def test_session_v2_1_emits_presence_progress_and_handles_seek(tmp_path: Path) -
         async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             sent_seek = False
             try:
+                _, session_key = await accept_mutual_auth(reader, writer, "a" * 64, received=received)
                 while True:
                     raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
                     if not raw:
@@ -79,8 +82,8 @@ def test_session_v2_1_emits_presence_progress_and_handles_seek(tmp_path: Path) -
 
                     if not sent_seek and msg.get("type") == "state":
                         sent_seek = True
-                        writer.write(b'{"type":"cmd","action":"seek","position_ms":90000}\n')
-                        writer.write(b'{"type":"cmd","action":"seek","position_ms":-500}\n')
+                        writer.write(sign_frame(session_key, 1, {"type": "cmd", "action": "seek", "position_ms": 90000}))
+                        writer.write(sign_frame(session_key, 2, {"type": "cmd", "action": "seek", "position_ms": -500}))
                         await writer.drain()
                     else:
                         presences = [f for f in received if f.get("type") == "presence"]

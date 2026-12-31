@@ -28,6 +28,9 @@ from .work_notifications import WorkNotificationReader
 logger = logging.getLogger(__name__)
 
 MAX_LINE_BYTES = 393_216  # 384 KB (NDJSON v2 cap)
+PROTO_VERSION = 3
+MIN_NONCE_LENGTH = 16
+MAX_NONCE_LENGTH = 128
 MAX_APP_BYTES = 512
 MAX_TEXT_FIELD_BYTES = 4_096
 PING_INTERVAL_SEC = 15.0
@@ -164,66 +167,215 @@ def _update_last_host_if_changed(
         save_config(config, config_path)
 
 
-def compute_server_auth_proof(token: str, device_id: str, nonce: str) -> str:
-    """Compute expected HMAC-SHA256 proof using the tablet's stored token hash."""
-    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-    message = f"{device_id.strip()}:{nonce.strip()}".encode("utf-8")
+def _token_hash_hex(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def compute_client_auth_proof(
+    token: str,
+    device_id: str,
+    client_nonce: str,
+    server_nonce: str,
+) -> str:
+    """Compute client HMAC-SHA256 proof bound to both connection nonces."""
+    token_hash = _token_hash_hex(token)
+    message = f"client:{device_id.strip()}:{client_nonce.strip()}:{server_nonce.strip()}".encode("utf-8")
     return hmac.new(token_hash.encode("utf-8"), message, hashlib.sha256).hexdigest()
 
 
-async def verify_server_identity(
+def compute_server_auth_proof(
+    token: str,
+    device_id: str,
+    client_nonce: str,
+    server_nonce: str,
+) -> str:
+    """Compute expected server HMAC-SHA256 proof bound to both connection nonces."""
+    token_hash = _token_hash_hex(token)
+    message = f"server:{device_id.strip()}:{client_nonce.strip()}:{server_nonce.strip()}".encode("utf-8")
+    return hmac.new(token_hash.encode("utf-8"), message, hashlib.sha256).hexdigest()
+
+
+def derive_session_key(
+    token: str,
+    device_id: str,
+    client_nonce: str,
+    server_nonce: str,
+) -> str:
+    """Derive a per-connection session key for authenticating command frames."""
+    token_hash = _token_hash_hex(token)
+    message = f"session:{device_id.strip()}:{client_nonce.strip()}:{server_nonce.strip()}".encode("utf-8")
+    return hmac.new(token_hash.encode("utf-8"), message, hashlib.sha256).hexdigest()
+
+
+def compute_command_mac(
+    session_key: str,
+    msg_type: str,
+    seq: int,
+    payload: Mapping[str, Any],
+) -> str:
+    """Compute HMAC-SHA256 tag for a server-to-client ``cmd`` or ``deck_exec`` frame."""
+    if msg_type == "cmd":
+        action = payload.get("action")
+        if not isinstance(action, str) or not action.strip():
+            raise ServerAuthError("Command frame missing valid action for MAC verification.")
+        if action == "seek":
+            raw_pos = payload.get("position_ms")
+            if isinstance(raw_pos, bool) or not isinstance(raw_pos, (int, float)):
+                raise ServerAuthError("Seek command frame missing numeric position_ms for MAC verification.")
+            canonical = f"cmd:{seq}:seek:{max(0, int(raw_pos))}"
+        elif action == "select_source":
+            source = payload.get("source")
+            if not isinstance(source, str) or not source.strip():
+                raise ServerAuthError("select_source command frame missing source for MAC verification.")
+            canonical = f"cmd:{seq}:select_source:{source.strip()}"
+        else:
+            canonical = f"cmd:{seq}:{action}"
+    elif msg_type == "deck_exec":
+        button_id = payload.get("button_id")
+        if not isinstance(button_id, str) or not button_id.strip():
+            raise ServerAuthError("deck_exec frame missing button_id for MAC verification.")
+        canonical = f"deck_exec:{seq}:{button_id.strip()}"
+    else:
+        raise ServerAuthError(f"Unsupported authenticated command frame type: {msg_type!r}")
+    return hmac.new(
+        session_key.strip().lower().encode("utf-8"),
+        canonical.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _verify_command_frame_mac(
+    session_key: str,
+    msg_type: str,
+    msg: Mapping[str, Any],
+    last_seq: int,
+) -> int:
+    """Validate monotonic ``seq`` and HMAC ``mac`` on incoming ``cmd`` / ``deck_exec`` frames."""
+    seq = msg.get("seq")
+    if isinstance(seq, bool) or not isinstance(seq, int) or seq <= last_seq:
+        raise ServerAuthError("Invalid or replayed command sequence number.")
+    mac = msg.get("mac")
+    if not isinstance(mac, str) or not mac.strip():
+        raise ServerAuthError("Missing command MAC.")
+    expected = compute_command_mac(session_key, msg_type, seq, msg)
+    if not hmac.compare_digest(mac.strip().lower(), expected):
+        raise ServerAuthError("Command MAC verification failed.")
+    return seq
+
+
+async def _read_handshake_frame(
     reader: asyncio.StreamReader,
-    writer: asyncio.StreamWriter,
-    config: AgentConfig,
-    timeout: float = 5.0,
-) -> None:
-    """Verify the remote server holds our pairing credential before transmitting token."""
-    if not config.token or not config.token.strip():
-        raise AuthNotConfiguredError("No pairing token configured; run 'pair' first.")
-
-    nonce = secrets.token_hex(16)
-    challenge = encode_ndjson_line({
-        "type": "auth_challenge",
-        "device_id": config.device_id,
-        "nonce": nonce,
-    })
-    writer.write(challenge)
-    await writer.drain()
-
+    timeout: float,
+    stage: str,
+) -> dict[str, Any]:
     try:
         raw_line = await asyncio.wait_for(reader.readline(), timeout=timeout)
     except (asyncio.LimitOverrunError, ValueError) as exc:
-        raise ServerAuthError("Server sent oversized auth_challenge response.") from exc
+        raise ServerAuthError(f"Server sent oversized {stage} response.") from exc
     except asyncio.TimeoutError as exc:
-        raise ServerAuthError("Timed out waiting for server identity proof.") from exc
+        raise ServerAuthError(f"Timed out waiting for {stage} response.") from exc
 
     if not raw_line:
-        raise ServerAuthError("Server closed connection before proving identity.")
+        raise ServerAuthError(f"Server closed connection during {stage}.")
 
     try:
-        msg = decode_ndjson_line(raw_line)
+        return decode_ndjson_line(raw_line)
     except ProtocolError as exc:
-        raise ServerAuthError(f"Invalid server identity response: {exc}") from exc
+        raise ServerAuthError(f"Invalid server response during {stage}: {exc}") from exc
 
-    msg_type = msg.get("type")
-    if msg_type == "error":
-        reason = str(msg.get("reason") or "unknown")
+
+async def authenticate_mutual_session(
+    reader: asyncio.StreamReader,
+    writer: asyncio.StreamWriter,
+    config: AgentConfig,
+    *,
+    supports_roles: bool = True,
+    timeout: float = 5.0,
+) -> str:
+    """Perform mutual challenge-response HMAC-SHA256 authentication without sending plaintext token.
+
+    Returns the per-connection derived ``session_key``.
+    """
+    if not config.token or not config.token.strip():
+        raise AuthNotConfiguredError("No pairing token configured; run 'pair' first.")
+
+    client_nonce = secrets.token_hex(16)
+    writer.write(encode_ndjson_line({
+        "type": "auth_challenge",
+        "device_id": config.device_id,
+        "client_nonce": client_nonce,
+        "proto": PROTO_VERSION,
+    }))
+    await writer.drain()
+
+    resp = await _read_handshake_frame(reader, timeout, "auth_challenge")
+    resp_type = resp.get("type")
+    if resp_type == "error":
+        reason = str(resp.get("reason") or "unknown")
         if reason == "unauthorized":
             raise UnauthorizedError(reason)
         raise ServerAuthError(f"Server rejected auth_challenge: {reason}")
-    if msg_type != "auth_ok":
-        raise ServerAuthError(f"Unexpected server response during auth_challenge: {msg_type!r}")
+    if resp_type == "auth_ok":
+        raise ServerAuthError("Server uses legacy auth protocol; please update tablet app to protocol v3.")
+    if resp_type != "auth_challenge_resp":
+        raise ServerAuthError(f"Unexpected server response during auth_challenge: {resp_type!r}")
 
-    if msg.get("nonce") != nonce:
+    if resp.get("client_nonce") != client_nonce:
+        raise ServerAuthError("Server auth_challenge_resp client_nonce mismatch.")
+
+    server_nonce = resp.get("server_nonce")
+    if (
+        not isinstance(server_nonce, str)
+        or not (MIN_NONCE_LENGTH <= len(server_nonce.strip()) <= MAX_NONCE_LENGTH)
+    ):
+        raise ServerAuthError("Server auth_challenge_resp missing valid server_nonce.")
+    server_nonce = server_nonce.strip()
+
+    client_proof = compute_client_auth_proof(
+        config.token,
+        config.device_id,
+        client_nonce,
+        server_nonce,
+    )
+    auth_payload: dict[str, Any] = {
+        "type": "auth",
+        "device_id": config.device_id,
+        "device_name": config.device_name,
+        "proof": client_proof,
+        "proto": PROTO_VERSION,
+    }
+    if supports_roles:
+        auth_payload["roles"] = True
+    writer.write(encode_ndjson_line(auth_payload))
+    await writer.drain()
+
+    ok_msg = await _read_handshake_frame(reader, timeout, "auth_ok")
+    ok_type = ok_msg.get("type")
+    if ok_type == "error":
+        reason = str(ok_msg.get("reason") or "unknown")
+        if reason == "unauthorized":
+            raise UnauthorizedError(reason)
+        raise ServerAuthError(f"Server rejected mutual auth: {reason}")
+    if ok_type != "auth_ok":
+        raise ServerAuthError(f"Unexpected server response during auth_ok: {ok_type!r}")
+
+    if ok_msg.get("client_nonce") != client_nonce or ok_msg.get("server_nonce") != server_nonce:
         raise ServerAuthError("Server auth_ok nonce mismatch.")
 
-    proof = msg.get("proof")
-    if not isinstance(proof, str) or not proof.strip():
+    server_proof = ok_msg.get("proof")
+    if not isinstance(server_proof, str) or not server_proof.strip():
         raise ServerAuthError("Server auth_ok missing proof.")
 
-    expected = compute_server_auth_proof(config.token, config.device_id, nonce)
-    if not hmac.compare_digest(proof.strip().lower(), expected):
+    expected_server_proof = compute_server_auth_proof(
+        config.token,
+        config.device_id,
+        client_nonce,
+        server_nonce,
+    )
+    if not hmac.compare_digest(server_proof.strip().lower(), expected_server_proof):
         raise ServerAuthError("Server identity proof verification failed.")
+
+    return derive_session_key(config.token, config.device_id, client_nonce, server_nonce)
 
 async def _close_writer(writer: asyncio.StreamWriter | None) -> None:
     if writer is None:
@@ -362,9 +514,8 @@ async def run_session(
     active_presence.reset()
     writer: asyncio.StreamWriter | None = None
 
-    pinned_host = config.last_host.strip() if config.last_host and config.last_host.strip() else None
-    endpoint_changed = pinned_host is not None and (host != pinned_host or port != config.port)
-    should_verify_server = endpoint_changed if verify_server is None else verify_server
+    if verify_server is False:
+        logger.warning("verify_server=False is ignored; mutual HMAC authentication is mandatory.")
 
     try:
         reader, writer = await asyncio.wait_for(
@@ -372,10 +523,14 @@ async def run_session(
             timeout=connect_timeout,
         )
 
-        if should_verify_server:
-            await verify_server_identity(reader, writer, config, timeout=connect_timeout)
-        if should_verify_server or pinned_host is None:
-            _update_last_host_if_changed(config, host, port, config_path)
+        session_key = await authenticate_mutual_session(
+            reader,
+            writer,
+            config,
+            supports_roles=True,
+            timeout=connect_timeout,
+        )
+        _update_last_host_if_changed(config, host, port, config_path)
 
         write_lock = asyncio.Lock()
         last_write_ts = time.monotonic()
@@ -391,6 +546,7 @@ async def run_session(
         last_sent_key: tuple[Any, ...] | None = None
         last_sent_pos_ms: int = 0
         last_sent_pos_ts: float = 0.0
+        last_cmd_seq: int = 0
 
         async def send_json(payload: Mapping[str, Any]) -> None:
             nonlocal last_write_ts
@@ -399,14 +555,6 @@ async def run_session(
                 writer.write(raw)
                 await writer.drain()
                 last_write_ts = time.monotonic()
-
-        await send_json({
-            "type": "auth",
-            "device_id": config.device_id,
-            "device_name": config.device_name,
-            "token": config.token,
-            "roles": True,
-        })
 
         # The tablet says what this PC is for right after auth; a disabled role is never sent.
         # A tablet that predates roles stays silent, so everything is sent as before.
@@ -421,6 +569,7 @@ async def run_session(
             return roles[name]
 
         async def reader_loop() -> None:
+            nonlocal last_cmd_seq
             while True:
                 try:
                     raw_line = await asyncio.wait_for(reader.readline(), timeout=read_timeout)
@@ -439,6 +588,12 @@ async def run_session(
                         roles[name] = msg.get(name) is not False
                     roles_known.set()
                 elif msg_type in ("cmd", "deck_exec"):
+                    last_cmd_seq = _verify_command_frame_mac(
+                        session_key,
+                        msg_type,
+                        msg,
+                        last_cmd_seq,
+                    )
                     try:
                         command_queue.put_nowait((msg_type, msg))
                     except asyncio.QueueFull:
@@ -649,8 +804,6 @@ async def run_forever(
                 mdns_fn=mdns_fn,
                 prefer_mdns=use_mdns_fallback,
             )
-            discovered_via_mdns = not has_override and (not has_pinned or use_mdns_fallback)
-            verify_server: bool | None = True if discovered_via_mdns else None
             await run_session(
                 host=host,
                 port=port,
@@ -665,7 +818,6 @@ async def run_forever(
                 notification_poll_interval=notification_poll_interval,
                 presence_reader=presence_reader,
                 presence_poll_interval=presence_poll_interval,
-                verify_server=verify_server,
             )
             consecutive_connect_failures = 0
             if time.monotonic() - session_start >= 5.0:

@@ -74,7 +74,8 @@ class MediaReceiverServer(
     private val onAgents: (deviceId: String, agents: List<PcAgent>) -> Unit = { _, _ -> },
     private val maxConcurrentConnections: Int = 32,
     private val maxConnectionsPerIp: Int = 8,
-    private val preAuthTimeoutMs: Long = 5_000L
+    private val preAuthTimeoutMs: Long = 5_000L,
+    private val allowLegacyPlaintextAuth: Boolean = false
 ) {
     private enum class AcceptDecision {
         ACCEPT,
@@ -86,6 +87,12 @@ class MediaReceiverServer(
         val failures: Int,
         val cooldownUntilMs: Long,
         val lastAttemptAtMs: Long
+    )
+
+    private data class PendingAuthChallenge(
+        val deviceId: String,
+        val clientNonce: String,
+        val serverNonce: String
     )
     private sealed class LineResult {
         data class Ok(val line: String) : LineResult()
@@ -99,15 +106,33 @@ class MediaReceiverServer(
         val sessionId: Long,
         val deviceId: String,
         val deviceName: String,
-        val socket: Socket
+        val socket: Socket,
+        val sessionKey: String? = null
     ) {
         val writeLock = Any()
+        val cmdSeqLock = Any()
+        private var outboundCmdSeq: Long = 0L
         val outbound = Channel<String>(capacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         private val closed = AtomicBoolean(false)
 
         fun enqueue(line: String): Boolean {
             if (closed.get()) return false
             return outbound.trySend(line).isSuccess
+        }
+
+        fun enqueueSigned(encode: (seq: Long?, macFor: (String) -> String?) -> String): Boolean {
+            if (closed.get()) return false
+            return synchronized(cmdSeqLock) {
+                if (closed.get()) return@synchronized false
+                val key = sessionKey
+                val line = if (key != null) {
+                    val seq = ++outboundCmdSeq
+                    encode(seq) { canonical -> MediaPairingManager.computeCommandMacHex(key, canonical) }
+                } else {
+                    encode(null) { null }
+                }
+                outbound.trySend(line).isSuccess
+            }
         }
 
         fun closeSilently() {
@@ -143,6 +168,8 @@ class MediaReceiverServer(
         private const val MAX_HTTP_BODY = 512
         internal const val MAX_PAIR_FAILURE_ENTRIES = 256
         internal const val PAIR_FAILURE_TTL_MS = 5 * 60 * 1000L
+        internal const val MAX_AUTH_FAILURE_ENTRIES = 256
+        internal const val AUTH_FAILURE_TTL_MS = 5 * 60 * 1000L
         private const val READ_BUFFER_SIZE = 8192
         private const val INITIAL_LINE_BUFFER_SIZE = 2048
         private val nextInstanceId = AtomicLong(0L)
@@ -155,12 +182,14 @@ class MediaReceiverServer(
     private val sessionsLock = Any()
     private val snapshotLock = Any()
     private val pairCooldownLock = Any()
+    private val authCooldownLock = Any()
 
     private val nextSessionId = AtomicLong(0L)
     private val activeSessions = HashMap<String, ClientSession>()
     private val openSockets = ConcurrentHashMap<Long, Socket>()
     private val openCountByIp = HashMap<String, Int>()
     private val pairFailuresByIp = HashMap<String, PairFailureState>()
+    private val authFailuresByIp = HashMap<String, PairFailureState>()
     private val webSetup: MediaWebSetup? = agentZip?.let { zipSource ->
         MediaWebSetup(
             agentZip = zipSource,
@@ -351,6 +380,9 @@ class MediaReceiverServer(
         synchronized(pairCooldownLock) {
             pairFailuresByIp.clear()
         }
+        synchronized(authCooldownLock) {
+            authFailuresByIp.clear()
+        }
         webSetup?.clearCsrfTokens()
         emptySnapshot?.let { emitSnapshot(it, seq) }
         clearedPcs?.let {
@@ -365,21 +397,35 @@ class MediaReceiverServer(
         sendCommand(command, targetDeviceId = null)
 
     fun sendCommand(command: MediaCommand, targetDeviceId: String? = null): Boolean =
-        enqueueToTargetSession(targetDeviceId) { MediaProtocol.encodeCommand(command) }
+        enqueueSignedToTargetSession(targetDeviceId) { seq, macFor ->
+            val mac = seq?.let { macFor("cmd:$it:${command.action}") }
+            MediaProtocol.encodeCommand(command, seq = seq, mac = mac)
+        }
 
-    fun sendSeek(positionMs: Long, targetDeviceId: String? = null): Boolean =
-        enqueueToTargetSession(targetDeviceId) { MediaProtocol.encodeSeek(positionMs.coerceAtLeast(0L)) }
+    fun sendSeek(positionMs: Long, targetDeviceId: String? = null): Boolean {
+        val clamped = positionMs.coerceAtLeast(0L)
+        return enqueueSignedToTargetSession(targetDeviceId) { seq, macFor ->
+            val mac = seq?.let { macFor("cmd:$it:seek:$clamped") }
+            MediaProtocol.encodeSeek(clamped, seq = seq, mac = mac)
+        }
+    }
 
     fun sendSelectSource(source: String, targetDeviceId: String? = null): Boolean =
-        enqueueToTargetSession(targetDeviceId) { MediaProtocol.encodeSelectSource(source) }
+        enqueueSignedToTargetSession(targetDeviceId) { seq, macFor ->
+            val mac = seq?.let { macFor("cmd:$it:select_source:$source") }
+            MediaProtocol.encodeSelectSource(source, seq = seq, mac = mac)
+        }
 
-    private fun enqueueToTargetSession(targetDeviceId: String?, encode: () -> String): Boolean {
+    private fun enqueueSignedToTargetSession(
+        targetDeviceId: String?,
+        encode: (seq: Long?, macFor: (String) -> String?) -> String
+    ): Boolean {
         val cleanTarget = targetDeviceId?.trim()?.ifEmpty { null }
         val session = synchronized(sessionsLock) {
             val key = cleanTarget ?: sessionSelector.activeSessionKey() ?: return@synchronized null
             activeSessions[key]
         } ?: return false
-        return session.enqueue(encode())
+        return session.enqueueSigned(encode)
     }
 
     fun sendDeckExec(deviceId: String, buttonId: String): Boolean {
@@ -389,7 +435,10 @@ class MediaReceiverServer(
         val session = synchronized(sessionsLock) {
             activeSessions[cleanDeviceId]
         } ?: return false
-        return session.enqueue(MediaProtocol.encodeDeckExec(cleanButtonId))
+        return session.enqueueSigned { seq, macFor ->
+            val mac = seq?.let { macFor("deck_exec:$it:$cleanButtonId") }
+            MediaProtocol.encodeDeckExec(cleanButtonId, seq = seq, mac = mac)
+        }
     }
 
     fun selectPc(deviceId: String?) {
@@ -629,6 +678,63 @@ class MediaReceiverServer(
         pairFailuresByIp.size
     }
 
+    internal fun trackedAuthFailureCount(): Int = synchronized(authCooldownLock) {
+        authFailuresByIp.size
+    }
+
+    private fun isAuthRateLimited(remoteIp: String): Boolean = synchronized(authCooldownLock) {
+        val now = clockMs()
+        pruneAuthFailuresLocked(now)
+        val existing = authFailuresByIp[remoteIp] ?: return@synchronized false
+        now < existing.cooldownUntilMs
+    }
+
+    private fun recordAuthFailure(remoteIp: String) = synchronized(authCooldownLock) {
+        val now = clockMs()
+        pruneAuthFailuresLocked(now)
+        val existing = authFailuresByIp[remoteIp]
+        val count = (existing?.failures ?: 0) + 1
+        val cooldownMs = when {
+            count >= 8 -> 30_000L
+            count >= 7 -> 15_000L
+            count >= 6 -> 5_000L
+            count >= 5 -> 2_000L
+            else -> 0L
+        }
+        if (remoteIp !in authFailuresByIp && authFailuresByIp.size >= MAX_AUTH_FAILURE_ENTRIES) {
+            evictOldestAuthFailureLocked(now)
+        }
+        authFailuresByIp[remoteIp] = PairFailureState(
+            failures = count,
+            cooldownUntilMs = now + cooldownMs,
+            lastAttemptAtMs = now
+        )
+    }
+
+    private fun clearAuthFailures(remoteIp: String) = synchronized(authCooldownLock) {
+        authFailuresByIp.remove(remoteIp)
+    }
+
+    private fun pruneAuthFailuresLocked(now: Long) {
+        val it = authFailuresByIp.entries.iterator()
+        while (it.hasNext()) {
+            val state = it.next().value
+            if (now >= state.cooldownUntilMs && now - state.lastAttemptAtMs >= AUTH_FAILURE_TTL_MS) {
+                it.remove()
+            }
+        }
+    }
+
+    private fun evictOldestAuthFailureLocked(now: Long) {
+        val victim = authFailuresByIp.entries
+            .filter { now >= it.value.cooldownUntilMs }
+            .minByOrNull { it.value.lastAttemptAtMs }
+            ?: authFailuresByIp.entries.minByOrNull { it.value.lastAttemptAtMs }
+        if (victim != null) {
+            authFailuresByIp.remove(victim.key)
+        }
+    }
+
     internal fun pairWithCooldown(pin: String, deviceId: String, deviceName: String, remoteIp: String): PairResult {
         synchronized(pairCooldownLock) {
             val now = clockMs()
@@ -787,7 +893,8 @@ class MediaReceiverServer(
         val preAuthDeadlineMs = acceptedAtMs + effectivePreAuthTimeoutMs
         val lastInboundAtMs = AtomicLong(acceptedAtMs)
         var authenticatedSession: ClientSession? = null
-        var challengeResponded = false
+        var challengeIssued = false
+        var pendingChallenge: PendingAuthChallenge? = null
         var writerJob: Job? = null
         var pingerJob: Job? = null
 
@@ -881,7 +988,7 @@ class MediaReceiverServer(
                                     }
 
                                     is MediaProtocol.MediaMessage.AuthChallenge -> {
-                                        if (currentAuth != null || challengeResponded) {
+                                        if (currentAuth != null || challengeIssued) {
                                             stopWriterAndSendClose(
                                                 socket,
                                                 writerJob,
@@ -891,18 +998,26 @@ class MediaReceiverServer(
                                             writerJob = null
                                             break
                                         }
-                                        val proof = pairingManager.computeAuthProof(msg.deviceId, msg.nonce)
-                                        if (proof == null) {
+                                        val cleanClientNonce = msg.clientNonce.trim()
+                                        if (cleanClientNonce.length !in MediaPairingManager.MIN_NONCE_LENGTH..MediaPairingManager.MAX_NONCE_LENGTH) {
                                             sendAndCloseDirect(
                                                 socket,
                                                 null,
-                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_BAD_REQUEST)
                                             )
                                             break
                                         }
-                                        challengeResponded = true
+                                        // Kayıtlı olmayan device_id için de tek kullanımlık sahte server_nonce dönülerek
+                                        // ilk aşamada device_id numaralandırması ve HMAC oracle davranışı engellenir.
+                                        val serverNonce = pairingManager.generateNonce()
+                                        challengeIssued = true
+                                        pendingChallenge = PendingAuthChallenge(
+                                            deviceId = msg.deviceId,
+                                            clientNonce = cleanClientNonce,
+                                            serverNonce = serverNonce
+                                        )
                                         val responseBytes = MediaProtocol
-                                            .encodeAuthOk(msg.nonce, proof)
+                                            .encodeAuthChallengeResp(cleanClientNonce, serverNonce)
                                             .toByteArray(Charsets.UTF_8)
                                         val out = socket.getOutputStream()
                                         out.write(responseBytes)
@@ -914,15 +1029,78 @@ class MediaReceiverServer(
                                             closeAuthenticatedBadRequest(currentAuth)
                                             break
                                         }
-                                        val device: PairedMediaDevice? =
-                                            pairingManager.verifyAuth(msg.deviceId, msg.token)
-                                        if (device == null) {
+                                        if (isAuthRateLimited(remoteIp)) {
                                             sendAndCloseDirect(
                                                 socket,
                                                 null,
                                                 MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
                                             )
                                             break
+                                        }
+
+                                        var sessionKey: String? = null
+                                        var authOkLine: String? = null
+                                        val device: PairedMediaDevice? = if (msg.proof.isNotEmpty()) {
+                                            val pending = pendingChallenge
+                                            pendingChallenge = null
+                                            if (pending == null || pending.deviceId != msg.deviceId) {
+                                                null
+                                            } else {
+                                                val verified = pairingManager.verifyClientAuthProof(
+                                                    deviceId = pending.deviceId,
+                                                    clientNonce = pending.clientNonce,
+                                                    serverNonce = pending.serverNonce,
+                                                    proof = msg.proof
+                                                )
+                                                if (verified != null) {
+                                                    val serverProof = pairingManager.computeServerAuthProof(
+                                                        verified.deviceId,
+                                                        pending.clientNonce,
+                                                        pending.serverNonce
+                                                    )
+                                                    val derivedKey = pairingManager.deriveSessionKey(
+                                                        verified.deviceId,
+                                                        pending.clientNonce,
+                                                        pending.serverNonce
+                                                    )
+                                                    if (serverProof != null && derivedKey != null) {
+                                                        sessionKey = derivedKey
+                                                        authOkLine = MediaProtocol.encodeAuthOk(
+                                                            pending.clientNonce,
+                                                            pending.serverNonce,
+                                                            serverProof
+                                                        )
+                                                        verified
+                                                    } else {
+                                                        null
+                                                    }
+                                                } else {
+                                                    null
+                                                }
+                                            }
+                                        } else if (allowLegacyPlaintextAuth && msg.token.isNotEmpty()) {
+                                            pendingChallenge = null
+                                            pairingManager.verifyAuth(msg.deviceId, msg.token)
+                                        } else {
+                                            pendingChallenge = null
+                                            null
+                                        }
+
+                                        if (device == null) {
+                                            recordAuthFailure(remoteIp)
+                                            sendAndCloseDirect(
+                                                socket,
+                                                null,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                            )
+                                            break
+                                        }
+                                        clearAuthFailures(remoteIp)
+
+                                        if (authOkLine != null) {
+                                            val out = socket.getOutputStream()
+                                            out.write(authOkLine.toByteArray(Charsets.UTF_8))
+                                            out.flush()
                                         }
 
                                         val effectiveName = msg.deviceName.trim().ifEmpty { device.deviceName }
@@ -932,7 +1110,8 @@ class MediaReceiverServer(
                                             sessionId = sessionId,
                                             deviceId = device.deviceId,
                                             deviceName = effectiveName,
-                                            socket = socket
+                                            socket = socket,
+                                            sessionKey = sessionKey
                                         )
                                         // Ajan bunu beklemeden iş ya da homelab verisi göndermez.
                                         if (msg.supportsRoles) {
@@ -1140,6 +1319,7 @@ class MediaReceiverServer(
                                     is MediaProtocol.MediaMessage.SelectSourceMessage,
                                     is MediaProtocol.MediaMessage.DeckExecMessage,
                                     is MediaProtocol.MediaMessage.PairedResponse,
+                                    is MediaProtocol.MediaMessage.AuthChallengeResp,
                                     is MediaProtocol.MediaMessage.AuthOk,
                                     is MediaProtocol.MediaMessage.ErrorMessage -> {
                                         stopWriterAndSendClose(

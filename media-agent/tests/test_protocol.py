@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from tests.auth_helpers import accept_mutual_auth, sign_frame
 from vision_media_agent.backends.base import MediaBackend, MediaSnapshot
 from vision_media_agent.client import (
     MAX_ART_B64_BYTES,
@@ -226,6 +227,13 @@ def test_session_auth_delta_artwork_commands_keepalive_and_reconnect(tmp_path: P
             frames: list[dict] = []
             connections.append(frames)
             try:
+                _, session_key = await accept_mutual_auth(
+                    reader,
+                    writer,
+                    "b" * 64,
+                    received=frames,
+                )
+                cmd_seq = 0
                 while True:
                     raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
                     if not raw:
@@ -271,7 +279,8 @@ def test_session_auth_delta_artwork_commands_keepalive_and_reconnect(tmp_path: P
                                 art_cache_key="song-3",
                             )
                             for action in ("play_pause", "next", "previous"):
-                                writer.write((json.dumps({"type": "cmd", "action": action}) + "\n").encode("utf-8"))
+                                cmd_seq += 1
+                                writer.write(sign_frame(session_key, cmd_seq, {"type": "cmd", "action": action}))
                             await writer.drain()
                             commands_sent.set()
                         elif msg.get("type") == "ping":
@@ -306,13 +315,11 @@ def test_session_auth_delta_artwork_commands_keepalive_and_reconnect(tmp_path: P
             assert backend.commands == ["play_pause", "next", "previous"]
 
             first_frames = connections[0]
-            assert first_frames[0] == {
-                "type": "auth",
-                "device_id": "dev-1",
-                "device_name": "Desk-PC",
-                "token": "b" * 64,
-                "roles": True,
-            }
+            assert [f["type"] for f in first_frames[:2]] == ["auth_challenge", "auth"]
+            assert first_frames[1]["device_id"] == "dev-1"
+            assert first_frames[1]["device_name"] == "Desk-PC"
+            assert first_frames[1]["roles"] is True
+            assert "proof" in first_frames[1] and "token" not in first_frames[1]
             states = [f for f in first_frames if f.get("type") == "state"]
             assert len(states) >= 4
             assert states[0]["art_hash"] and "art_b64" in states[0]
@@ -362,11 +369,12 @@ def test_session_read_timeout_and_cli_exit_codes(tmp_path: Path) -> None:
                 second_connected.set()
                 stop_event.set()
             try:
+                await accept_mutual_auth(reader, writer, "c" * 64)
                 while True:
                     data = await asyncio.wait_for(reader.read(4096), timeout=1.0)
                     if not data:
                         break
-            except asyncio.TimeoutError:
+            except (asyncio.TimeoutError, EOFError, PermissionError):
                 pass
             finally:
                 writer.close()
@@ -681,6 +689,7 @@ def test_spoofed_mdns_does_not_leak_token_poison_config_or_execute_commands(tmp_
 
         async def handle_legit(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             try:
+                await accept_mutual_auth(reader, writer, canary_token, received=legit_received)
                 while True:
                     raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
                     if not raw:
@@ -745,7 +754,8 @@ def test_spoofed_mdns_does_not_leak_token_poison_config_or_execute_commands(tmp_
 
             persisted = load_config(cfg_path)
             assert not any(f.get("type") == "auth" and f.get("token") == canary_token for f in rogue_received)
-            assert legit_received and legit_received[0].get("type") == "auth"
+            assert [f.get("type") for f in legit_received[:2]] == ["auth_challenge", "auth"]
+            assert all("token" not in f for f in legit_received)
             assert persisted.last_host == "127.0.0.1"
             assert persisted.port == legit_port
             assert "play_pause" not in backend.commands
@@ -787,23 +797,7 @@ def test_server_identity_verification_blocks_rogue_and_allows_verified_endpoint(
 
         async def handle_verified_tablet(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             try:
-                first = await asyncio.wait_for(reader.readline(), timeout=2.0)
-                challenge = json.loads(first.decode("utf-8"))
-                verified_received.append(challenge)
-                assert challenge["type"] == "auth_challenge"
-                proof = compute_server_auth_proof(
-                    canary_token,
-                    challenge["device_id"],
-                    challenge["nonce"],
-                )
-                writer.write(
-                    (json.dumps({
-                        "type": "auth_ok",
-                        "nonce": challenge["nonce"],
-                        "proof": proof,
-                    }) + "\n").encode("utf-8")
-                )
-                await writer.drain()
+                await accept_mutual_auth(reader, writer, canary_token, received=verified_received)
                 while True:
                     raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
                     if not raw:
@@ -864,7 +858,8 @@ def test_server_identity_verification_blocks_rogue_and_allows_verified_endpoint(
             )
 
             assert [f["type"] for f in verified_received[:2]] == ["auth_challenge", "auth"]
-            assert verified_received[1]["token"] == canary_token
+            assert "token" not in verified_received[1]
+            assert "proof" in verified_received[1]
             persisted = load_config(cfg_path)
             assert persisted.last_host == "127.0.0.1"
             assert persisted.port == verified_port
@@ -912,25 +907,7 @@ def test_run_forever_mdns_fallback_after_failures_verifies_server_identity(
 
         async def handle_verified(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             try:
-                first = await asyncio.wait_for(reader.readline(), timeout=1.0)
-                challenge = json.loads(first.decode("utf-8"))
-                verified_received.append(challenge)
-                proof = compute_server_auth_proof(
-                    canary_token,
-                    challenge["device_id"],
-                    challenge["nonce"],
-                )
-                writer.write(
-                    (json.dumps({
-                        "type": "auth_ok",
-                        "nonce": challenge["nonce"],
-                        "proof": proof,
-                    }) + "\n").encode("utf-8")
-                )
-                await writer.drain()
-                second = await asyncio.wait_for(reader.readline(), timeout=1.0)
-                if second:
-                    verified_received.append(json.loads(second.decode("utf-8")))
+                await accept_mutual_auth(reader, writer, canary_token, received=verified_received)
                 stop_event.set()
             finally:
                 writer.close()
@@ -985,6 +962,7 @@ def test_run_forever_mdns_fallback_after_failures_verifies_server_identity(
             assert rogue_received and rogue_received[0]["type"] == "auth_challenge"
             assert not any(f.get("type") == "auth" for f in rogue_received)
             assert [f["type"] for f in verified_received] == ["auth_challenge", "auth"]
+            assert all("token" not in f for f in verified_received)
             persisted = load_config(cfg_path)
             assert persisted.port == verified_port
         finally:
@@ -992,5 +970,158 @@ def test_run_forever_mdns_fallback_after_failures_verifies_server_identity(
             verified_server.close()
             await rogue_server.wait_closed()
             await verified_server.wait_closed()
+
+    asyncio.run(_run())
+
+
+def test_relay_cannot_steal_token_or_inject_commands_and_pinned_endpoint_requires_verification(
+    tmp_path: Path,
+) -> None:
+    """MitM relay never sees plaintext token, cannot inject unsigned/forged commands,
+    and even a pinned last_host must pass mutual verification without overwriting config on failure."""
+    from vision_media_agent.app import check_pairing
+
+    async def _run() -> None:
+        canary_token = "9" * 64
+        relay_seen_raw: list[bytes] = []
+
+        async def handle_real_tablet(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            try:
+                await accept_mutual_auth(reader, writer, canary_token)
+                await asyncio.sleep(0.5)
+            except Exception:
+                pass
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        real_server = await asyncio.start_server(handle_real_tablet, "127.0.0.1", 0)
+        real_port = real_server.sockets[0].getsockname()[1]
+
+        async def handle_relay(
+            client_reader: asyncio.StreamReader,
+            client_writer: asyncio.StreamWriter,
+        ) -> None:
+            t_reader, t_writer = await asyncio.open_connection("127.0.0.1", real_port)
+            try:
+                # Forward client -> tablet auth_challenge, tablet -> client auth_challenge_resp,
+                # client -> tablet auth, tablet -> client auth_ok, then try to inject a forged cmd!
+                for _ in range(2):
+                    c_line = await asyncio.wait_for(client_reader.readline(), timeout=2.0)
+                    if not c_line:
+                        return
+                    relay_seen_raw.append(c_line)
+                    t_writer.write(c_line)
+                    await t_writer.drain()
+
+                    t_line = await asyncio.wait_for(t_reader.readline(), timeout=2.0)
+                    if not t_line:
+                        return
+                    relay_seen_raw.append(t_line)
+                    client_writer.write(t_line)
+                    await client_writer.drain()
+
+                # Relay now attempts to inject a malicious command without knowing session_key
+                client_writer.write(b'{"type":"cmd","action":"play_pause","seq":1,"mac":"' + b"0" * 64 + b'"}\n')
+                await client_writer.drain()
+                await asyncio.sleep(0.2)
+            finally:
+                t_writer.close()
+                client_writer.close()
+                await t_writer.wait_closed()
+                await client_writer.wait_closed()
+
+        relay_server = await asyncio.start_server(handle_relay, "127.0.0.1", 0)
+        relay_port = relay_server.sockets[0].getsockname()[1]
+
+        rogue_seen_raw: list[bytes] = []
+
+        async def handle_rogue_pinned(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            try:
+                line = await asyncio.wait_for(reader.readline(), timeout=2.0)
+                if line:
+                    rogue_seen_raw.append(line)
+                    msg = json.loads(line.decode("utf-8"))
+                    # Forged server responds with fake auth_challenge_resp, then forged auth_ok
+                    writer.write(
+                        (json.dumps({
+                            "type": "auth_challenge_resp",
+                            "client_nonce": msg.get("client_nonce", ""),
+                            "server_nonce": "a" * 32,
+                            "proto": 3,
+                        }) + "\n").encode("utf-8")
+                    )
+                    await writer.drain()
+                    line2 = await asyncio.wait_for(reader.readline(), timeout=2.0)
+                    if line2:
+                        rogue_seen_raw.append(line2)
+                        writer.write(
+                            (json.dumps({
+                                "type": "auth_ok",
+                                "client_nonce": msg.get("client_nonce", ""),
+                                "server_nonce": "a" * 32,
+                                "proof": "f" * 64,
+                                "proto": 3,
+                            }) + "\n").encode("utf-8")
+                        )
+                        await writer.drain()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        rogue_server = await asyncio.start_server(handle_rogue_pinned, "127.0.0.1", 0)
+        rogue_port = rogue_server.sockets[0].getsockname()[1]
+
+        cfg_path = tmp_path / "relay_cfg.json"
+        cfg = AgentConfig(
+            device_id="dev-relay",
+            device_name="Relay-PC",
+            token=canary_token,
+            last_host="127.0.0.1",
+            port=rogue_port,
+        )
+        save_config(cfg, cfg_path)
+        backend = _FakeControlBackend(MediaSnapshot.stopped())
+
+        try:
+            # 1) Relay forwarding handshake never sees canary_token and cannot inject cmd
+            with pytest.raises(ServerAuthError):
+                await run_session(
+                    host="127.0.0.1",
+                    port=relay_port,
+                    config=cfg,
+                    backend=backend,
+                    config_path=cfg_path,
+                    connect_timeout=1.0,
+                )
+            assert all(canary_token.encode("utf-8") not in raw for raw in relay_seen_raw)
+            assert "play_pause" not in backend.commands
+
+            # 2) Even when connecting to the pinned last_host:port, mutual verification is enforced
+            #    (verify_server=False cannot bypass it) and canary_token is never transmitted.
+            with pytest.raises(ServerAuthError):
+                await run_session(
+                    host="127.0.0.1",
+                    port=rogue_port,
+                    config=cfg,
+                    backend=backend,
+                    config_path=cfg_path,
+                    connect_timeout=1.0,
+                    verify_server=False,
+                )
+            assert all(canary_token.encode("utf-8") not in raw for raw in rogue_seen_raw)
+
+            # 3) check_pairing enforces mutual verification by default and never sends plaintext token
+            rogue_seen_raw.clear()
+            assert await check_pairing("127.0.0.1", rogue_port, cfg, wait=0.5) == "unreachable"
+            assert all(canary_token.encode("utf-8") not in raw for raw in rogue_seen_raw)
+            assert await check_pairing("127.0.0.1", real_port, cfg, wait=0.5) == "ok"
+        finally:
+            real_server.close()
+            relay_server.close()
+            rogue_server.close()
+            await real_server.wait_closed()
+            await relay_server.wait_closed()
+            await rogue_server.wait_closed()
 
     asyncio.run(_run())
