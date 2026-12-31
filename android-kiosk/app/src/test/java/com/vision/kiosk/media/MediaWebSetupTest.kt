@@ -168,4 +168,144 @@ class MediaWebSetupTest {
         assertEquals("200 OK", res2.status)
         assertEquals(2, pairCalls)
     }
+
+    @Test
+    fun dnsRebindingHostRejectedOnGetAndPostWithoutIssuingCsrfOrCallingPair() {
+        val existingCsrf = extractCsrf(call("GET", "/", headers = mapOf("Host" to "192.168.1.60:8765")).html)
+
+        // Repeated GET / with rebinding Host must return 403, emit no CSRF token, and not evict valid tokens
+        repeat(MediaWebSetup.MAX_CSRF_TOKENS + 2) {
+            val getRes = setup.handle(
+                method = "GET",
+                path = "/",
+                body = "",
+                remoteIp = "192.168.1.99",
+                tabletHost = "192.168.1.60",
+                port = 8765,
+                headers = mapOf("Host" to "rebind.example:8765")
+            )
+            assertEquals("403 Forbidden", getRes.status)
+            assertFalse(getRes.html.contains("name=\"csrf\""))
+        }
+
+        // POST /bagla with matching rebinding Host, Origin, Referer, and Sec-Fetch-Site must be rejected
+        val postRes = setup.handle(
+            method = "POST",
+            path = "/bagla",
+            body = "pin=000000&csrf=$existingCsrf",
+            remoteIp = "192.168.1.99",
+            tabletHost = "192.168.1.60",
+            port = 8765,
+            headers = mapOf(
+                "Host" to "rebind.example:8765",
+                "Origin" to "http://rebind.example:8765",
+                "Referer" to "http://rebind.example:8765/",
+                "Sec-Fetch-Site" to "same-origin"
+            )
+        )
+        assertEquals("403 Forbidden", postRes.status)
+        assertEquals(0, pairCalls)
+
+        // Existing legitimate CSRF token remains valid and unconsumed after rejected rebinding attempts
+        val legitRes = call("POST", "/bagla", "pin=123456&csrf=$existingCsrf", sameOriginHeaders)
+        assertEquals("200 OK", legitRes.status)
+        assertEquals(1, pairCalls)
+    }
+
+    @Test
+    fun mismatchedPortOrMalformedHostRejectedOnGetAndPost() {
+        val validCsrf = extractCsrf(call("GET", "/").html)
+        val invalidHosts = listOf(
+            "192.168.1.60",
+            "192.168.1.60:9999",
+            "",
+            "   ",
+            "192.168.1.60:8765/evil",
+            "user@192.168.1.60:8765"
+        )
+        for (badHost in invalidHosts) {
+            val getRes = call("GET", "/", headers = mapOf("Host" to badHost))
+            assertEquals("Expected 403 on GET for Host='$badHost'", "403 Forbidden", getRes.status)
+            assertFalse(getRes.html.contains("name=\"csrf\""))
+
+            val postRes = call(
+                "POST",
+                "/bagla",
+                "pin=123456&csrf=$validCsrf",
+                headers = mapOf(
+                    "Host" to badHost,
+                    "Sec-Fetch-Site" to "same-origin"
+                )
+            )
+            assertEquals("Expected 403 on POST for Host='$badHost'", "403 Forbidden", postRes.status)
+            assertEquals(0, pairCalls)
+        }
+    }
+
+    @Test
+    fun ipv6BracketedAndScopedTabletHostAccepted() {
+        val ipv6Headers = mapOf(
+            "Host" to "[fe80::1]:8765",
+            "Origin" to "http://[fe80::1]:8765",
+            "Referer" to "http://[fe80::1]:8765/",
+            "Sec-Fetch-Site" to "same-origin"
+        )
+        val getRes = setup.handle(
+            method = "GET",
+            path = "/",
+            body = "",
+            remoteIp = "fe80::2",
+            tabletHost = "[fe80::1%wlan0]",
+            port = 8765,
+            headers = mapOf("Host" to "[fe80::1]:8765")
+        )
+        assertEquals("200 OK", getRes.status)
+        val csrf = extractCsrf(getRes.html)
+
+        val postRes = setup.handle(
+            method = "POST",
+            path = "/bagla",
+            body = "pin=123456&csrf=$csrf",
+            remoteIp = "fe80::2",
+            tabletHost = "[fe80::1%wlan0]",
+            port = 8765,
+            headers = ipv6Headers
+        )
+        assertEquals("200 OK", postRes.status)
+        assertTrue(postRes.html.contains("download=\"tablete-baglan.sh\""))
+        assertEquals(1, pairCalls)
+    }
+
+    @Test
+    fun defaultPort80AllowsHostWithoutExplicitPort() {
+        val getRes = setup.handle(
+            method = "GET",
+            path = "/",
+            body = "",
+            remoteIp = "10.0.0.2",
+            tabletHost = "192.168.1.60",
+            port = 80,
+            headers = mapOf("Host" to "192.168.1.60")
+        )
+        assertEquals("200 OK", getRes.status)
+        val csrf = extractCsrf(getRes.html)
+
+        val postRes = setup.handle(
+            method = "POST",
+            path = "/bagla",
+            body = "pin=123456&csrf=$csrf",
+            remoteIp = "10.0.0.2",
+            tabletHost = "192.168.1.60",
+            port = 80,
+            headers = mapOf(
+                "Host" to "192.168.1.60",
+                "Origin" to "http://192.168.1.60",
+                "Referer" to "http://192.168.1.60/",
+                "Sec-Fetch-Site" to "same-origin"
+            )
+        )
+        assertEquals("200 OK", postRes.status)
+        assertTrue(postRes.html.contains("download=\"tablete-baglan.sh\""))
+        assertEquals(1, pairCalls)
+    }
 }
