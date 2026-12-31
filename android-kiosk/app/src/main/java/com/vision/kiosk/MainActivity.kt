@@ -1533,11 +1533,13 @@ class MainActivity : AppCompatActivity() {
         val muted = ThemeRes.color(this, R.attr.visionTextMuted)
         val accent = ThemeRes.color(this, R.attr.visionAccent)
         val accentSecondary = ThemeRes.color(this, R.attr.visionAccentSecondary)
+        val checkColor = ThemeRes.color(this, R.attr.visionPrimaryButtonTextColor)
         for (item in todos) {
             val row = ItemTodoBinding.inflate(layoutInflater, t.todoList, false)
             applyMonospaceRecursive(row.root)
             row.todoCheck.setBoxColor(if (item.done) muted else accent)
             row.todoCheck.setFillColor(accent)
+            row.todoCheck.setCheckColor(checkColor)
             row.todoCheck.checked = item.done
             row.todoTitle.text = item.title
             if (item.done) {

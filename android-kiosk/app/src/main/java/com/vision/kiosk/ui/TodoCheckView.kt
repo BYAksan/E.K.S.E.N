@@ -8,11 +8,12 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
+import androidx.annotation.ColorInt
 
 /**
  * To-do satırları için özel checkbox. Kare köşeli kutu çizer; işaretliyken
- * kutuyu doldurur ve tik çizer. Tema renkleri [setBoxColor] / [setFillColor]
- * ile dışarıdan verilir.
+ * kutuyu doldurur ve tik çizer. Tema renkleri [setBoxColor] / [setFillColor] /
+ * [setCheckColor] ile dışarıdan verilir.
  */
 class TodoCheckView @JvmOverloads constructor(
     context: Context,
@@ -51,6 +52,11 @@ class TodoCheckView @JvmOverloads constructor(
 
     fun setFillColor(color: Int) {
         fillPaint.color = color
+        invalidate()
+    }
+
+    fun setCheckColor(@ColorInt color: Int) {
+        checkPaint.color = color
         invalidate()
     }
 
