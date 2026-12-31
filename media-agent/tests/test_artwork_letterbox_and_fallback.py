@@ -61,6 +61,20 @@ def test_crop_letterbox_bars_trims_16_9_and_guards_dark_images() -> None:
     assert _crop_letterbox_bars(all_black).size == (480, 360)
 
 
+def test_crop_letterbox_bars_scales_proxy_on_high_res_image() -> None:
+    # 1280x720 (> 360px height) with 90px top/bottom black bars -> ~1280x540
+    img = Image.new("RGB", (1280, 720), (0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle((0, 90, 1280, 629), fill=(40, 160, 220))
+    cropped = _crop_letterbox_bars(img)
+    assert cropped.width == 1280
+    assert 536 <= cropped.height <= 544
+
+    # High-res all-black image must also stay intact
+    all_black_hd = Image.new("RGB", (1280, 720), (0, 0, 0))
+    assert _crop_letterbox_bars(all_black_hd).size == (1280, 720)
+
+
 def test_extract_youtube_video_id_variants() -> None:
     vid = "dQw4w9WgXcQ"
     assert extract_youtube_video_id(f"https://www.youtube.com/watch?v={vid}&t=10s") == vid
