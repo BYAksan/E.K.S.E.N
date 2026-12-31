@@ -46,6 +46,22 @@ class SceneMotion(private val theme: VisionTheme) {
     // Kutup ışığı: yumuşak bir sütun bir kez üretilir, sonra yalnız yeri ve saydamlığı değişir.
     private val green by lazy { column(Color.rgb(0x47, 0xF0, 0xB0)) }
     private val violet by lazy { column(Color.rgb(0x8B, 0x6C, 0xFF)) }
+    private val auroraBuffer by lazy {
+        Bitmap.createBitmap(
+            SceneMotionMath.AURORA_BUFFER_WIDTH,
+            SceneMotionMath.AURORA_BUFFER_HEIGHT,
+            Bitmap.Config.ARGB_8888
+        )
+    }
+    private val auroraCanvas by lazy {
+        Canvas(auroraBuffer).apply {
+            scale(
+                SceneMotionMath.AURORA_BUFFER_WIDTH / SceneMotionMath.DESIGN_WIDTH,
+                SceneMotionMath.AURORA_BUFFER_HEIGHT / SceneMotionMath.DESIGN_HEIGHT
+            )
+        }
+    }
+    private val auroraDestRect = RectF(0f, 0f, SceneMotionMath.DESIGN_WIDTH, SceneMotionMath.DESIGN_HEIGHT)
     private val mountains by lazy {
         Path().apply {
             moveTo(0f, 470f)
@@ -99,21 +115,36 @@ class SceneMotion(private val theme: VisionTheme) {
 
     private fun aurora(canvas: Canvas, seconds: Float) {
         val t = seconds / 24f
+        val samples = SceneMotionMath.auroraSamples
+        val xs = samples.xs
+        val xDiv150 = samples.xDiv150
+        val xDiv57 = samples.xDiv57
+        val xDiv41 = samples.xDiv41
+        val count = samples.count
+        val buffer = auroraBuffer
+        val bufferCanvas = auroraCanvas
+        buffer.eraseColor(Color.TRANSPARENT)
+
         fun band(n: Int, image: Bitmap, base: Float, amp: Float, phase: Float, height: Float) {
-            var x = -20f
-            while (x < 1010f) {
-                val y = base + amp * sin(x / 150f + TAU * (t + phase)) + 16f * sin(x / 57f - TAU * (t + phase))
-                val strength = 0.35f + 0.65f * (0.5f + 0.5f * sin(x / 41f + n * 2 + TAU * t * 2))
+            val wave = TAU * (t + phase)
+            val pulse = n * 2f + TAU * t * 2f
+            val halfHeight = height * 0.5f
+            for (i in 0 until count) {
+                val x = xs[i]
+                val y = base + amp * sin(xDiv150[i] + wave) + 16f * sin(xDiv57[i] - wave)
+                val strength = 0.35f + 0.65f * (0.5f + 0.5f * sin(xDiv41[i] + pulse))
                 paint.alpha = (200 * strength).toInt()
-                rect.set(x, y - height / 2, x + 36f, y + height / 2)
-                canvas.drawBitmap(image, null, rect, paint)
-                x += 18f
+                rect.set(x, y - halfHeight, x + SceneMotionMath.AURORA_COLUMN_WIDTH, y + halfHeight)
+                bufferCanvas.drawBitmap(image, null, rect, paint)
             }
         }
+
         paint.color = Color.BLACK
         band(0, violet, 120f, 34f, 0f, 200f)
         band(1, green, 170f, 48f, 0.35f, 220f)
         band(2, green, 130f, 30f, 0.7f, 160f)
+        paint.alpha = 255
+        canvas.drawBitmap(buffer, null, auroraDestRect, paint)
         paint.color = Color.rgb(0x05, 0x0B, 0x14)
         canvas.drawPath(mountains, paint)
     }
@@ -127,12 +158,15 @@ class SceneMotion(private val theme: VisionTheme) {
             canvas.drawLine(drop.x, y, drop.x - 4f, y + drop.size, paint)
         }
         // Camdan süzülen iki iri damla.
-        for ((x, phase, length) in listOf(Triple(300f, 0.1f, 120f), Triple(760f, 0.6f, 170f))) {
-            val y = 80f + ((phase + seconds / 11f) % 1f) * 340f
+        val windowDrops = SceneMotionMath.WINDOW_DROPS
+        for (i in windowDrops.indices) {
+            val drop = windowDrops[i]
+            val x = drop.x
+            val y = 80f + ((drop.phase + seconds / 11f) % 1f) * 340f
             paint.color = Color.rgb(0xDD, 0xEB, 0xF5)
             paint.alpha = 46
             paint.strokeWidth = 2f
-            canvas.drawLine(x, y - length * 0.6f, x, y, paint)
+            canvas.drawLine(x, y - drop.length * 0.6f, x, y, paint)
             paint.alpha = 115
             canvas.drawCircle(x, y, 6f, paint)
             paint.color = Color.WHITE
