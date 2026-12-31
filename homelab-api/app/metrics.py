@@ -6,11 +6,29 @@ varsayılanlar (0.0, "unknown") döner.
 
 import shutil
 import subprocess
+import threading
 import time
 
 import psutil
 
 from .models import HostMetrics
+
+# Bloklamayan CPU örneklemesi için minimum pencere ve eşzamanlılık kilidi
+_CPU_SAMPLE_MIN_INTERVAL_SEC = 0.5
+_cpu_lock = threading.Lock()
+_cpu_last_value: float = 0.0
+_cpu_last_sampled_at: float | None = None
+
+
+def _prime_cpu_percent() -> None:
+    """Modül yüklenirken psutil.cpu_percent(interval=None) başlangıç ölçümünü hazırlar."""
+    try:
+        psutil.cpu_percent(interval=None)
+    except Exception:
+        pass
+
+
+_prime_cpu_percent()
 
 # Tercih sırasına göre CPU/package/core sensör anahtarları
 _PREFERRED_SENSOR_KEYS = (
@@ -64,8 +82,25 @@ def get_temperature_c() -> float:
     return 0.0
 
 
+def _get_cpu_percent() -> float:
+    """Bloklamayan, kilitli ve en az 0.5 sn pencereli CPU yüzdesi okuyucu."""
+    global _cpu_last_value, _cpu_last_sampled_at
+    with _cpu_lock:
+        now = time.monotonic()
+        if (
+            _cpu_last_sampled_at is None
+            or (now - _cpu_last_sampled_at) >= _CPU_SAMPLE_MIN_INTERVAL_SEC
+        ):
+            try:
+                _cpu_last_value = float(psutil.cpu_percent(interval=None))
+                _cpu_last_sampled_at = now
+            except Exception:
+                return 0.0
+        return _cpu_last_value
+
+
 def get_host_metrics() -> HostMetrics:
-    cpu_percent = float(psutil.cpu_percent(interval=0.1))
+    cpu_percent = _get_cpu_percent()
     vm = psutil.virtual_memory()
     disk = psutil.disk_usage("/")
     uptime_hours = int((time.time() - psutil.boot_time()) / 3600)

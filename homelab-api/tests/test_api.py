@@ -382,3 +382,68 @@ def test_create_todo_without_optional_fields_still_works(client):
     todo = next(t for t in state["todos"] if t["id"] == body["id"])
     assert todo["due_time"] is None
     assert todo["category"] is None
+
+
+# --- Bloklamayan CPU ölçümü ---
+
+
+def test_host_metrics_and_state_use_non_blocking_cpu_percent(client, monkeypatch):
+    import app.metrics as metrics
+
+    calls = []
+    clock = [100.0]
+
+    def fake_cpu_percent(*args, **kwargs):
+        calls.append((args, kwargs))
+        return 23.456 if len(calls) == 1 else 41.789
+
+    monkeypatch.setattr(metrics.psutil, "cpu_percent", fake_cpu_percent)
+    monkeypatch.setattr(metrics.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(metrics, "_cpu_last_sampled_at", None)
+    monkeypatch.setattr(metrics, "_cpu_last_value", 0.0)
+
+    # Doğrudan get_host_metrics() çağrısı interval=None kullanmalı
+    m1 = metrics.get_host_metrics()
+    assert m1.cpu_percent == 23.5
+    assert calls == [((), {"interval": None})]
+
+    # 0.5 sn dolmadan gelen istek önbellekteki değeri kullanmalı (tekrar çağırmamalı)
+    clock[0] = 100.2
+    r1 = client.get("/api/state", headers=AUTH)
+    assert r1.status_code == 200
+    assert r1.json()["host"]["cpu_percent"] == 23.5
+    assert len(calls) == 1
+
+    # 0.5 sn geçtikten sonra GET /api/state tekrar interval=None ile ölçmeli
+    clock[0] = 100.6
+    r2 = client.get("/api/state", headers=AUTH)
+    assert r2.status_code == 200
+    assert r2.json()["host"]["cpu_percent"] == 41.8
+    assert calls == [((), {"interval": None}), ((), {"interval": None})]
+
+
+def test_host_metrics_cpu_percent_error_falls_back_to_zero(monkeypatch):
+    import app.metrics as metrics
+
+    def broken_cpu_percent(*args, **kwargs):
+        raise RuntimeError("psutil failure")
+
+    monkeypatch.setattr(metrics.psutil, "cpu_percent", broken_cpu_percent)
+    monkeypatch.setattr(metrics, "_cpu_last_sampled_at", None)
+    monkeypatch.setattr(metrics, "_cpu_last_value", 55.5)
+
+    m = metrics.get_host_metrics()
+    assert m.cpu_percent == 0.0
+
+
+def test_get_host_metrics_is_non_blocking():
+    import time
+    import app.metrics as metrics
+
+    start = time.perf_counter()
+    for _ in range(5):
+        metrics.get_host_metrics()
+    elapsed_ms = (time.perf_counter() - start) * 1000.0
+    # Önceden 5 çağrı en az 500ms sürüyordu; artık 100ms tabanı olmamalı
+    assert elapsed_ms < 100.0, f"get_host_metrics 5 çağrıda {elapsed_ms:.1f}ms sürdü"
+
