@@ -58,6 +58,8 @@ import com.vision.kiosk.model.AiProfile
 import com.vision.kiosk.model.ChatMessage
 import com.vision.kiosk.model.VisualProfile
 import com.vision.kiosk.ui.AiMessageFormatter
+import com.vision.kiosk.ui.FormatSpan
+import com.vision.kiosk.ui.SplitAiContent
 import com.vision.kiosk.ui.ThemeRes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +67,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -74,7 +77,7 @@ import java.util.UUID
 /**
  * AI sekmesi kontrolörü (v2.1):
  * - Çoklu OpenAI-uyumlu profil & model seçici (`/v1/models`)
- * - Streaming sohbet + birleştirilmiş yeniden çizim (`BALANCED`: 50ms, `RICH`: 20ms)
+ * - Streaming sohbet + birleştirilmiş yeniden çizim (`BALANCED`: 100ms, `RICH`: 80ms) + arka plan ayrıştırma
  * - Katlanabilir `<think>` / `reasoning_content` düşünme süreci kutusu (TTS yalnızca `answerText` okur!)
  * - Otomatik kaydırma duraklatma + `↓` en alta git butonu
  * - Hızlı komut çipleri (`Özetle`, `Çevir`, `Kod`, `İş Notu`) + `Sohbeti Kopyala`
@@ -148,6 +151,7 @@ class AiTabController(
     private val models = mutableListOf<String>()
     private val reasoningByMessageId = mutableMapOf<String, String>()
     private val expandedThinkingIds = mutableSetOf<String>()
+    private val formattedMessageCache = mutableMapOf<String, CachedAssistantMessage>()
 
     private lateinit var chatAdapter: ChatAdapter
     private var suppressProfileCallback = false
@@ -155,6 +159,8 @@ class AiTabController(
 
     private var activeStreamCall: Call? = null
     private var activeModelsJob: Job? = null
+    private var streamParseJob: Job? = null
+    private var streamGeneration = 0L
     private var streamingFlag = false
     private var streamingAssistantIndex = -1
     private val streamingBuffer = StringBuilder()
@@ -181,22 +187,96 @@ class AiTabController(
 
     private val timeFormat = SimpleDateFormat("HH:mm", Locale("tr", "TR"))
 
+    private data class MarkdownColors(
+        val codeBg: Int,
+        val codeText: Int,
+        val boldColor: Int
+    )
+
+    private data class ParsedStreamPayload(
+        val split: SplitAiContent,
+        val visibleAnswer: String,
+        val parsedSpans: Pair<String, List<FormatSpan>>
+    )
+
+    private data class CachedAssistantMessage(
+        val rawContent: String,
+        val extraReasoning: String,
+        val isStreaming: Boolean,
+        val split: SplitAiContent,
+        val visibleAnswer: String,
+        val formattedAnswer: CharSequence
+    )
+
     private val flushStreamRunnable = Runnable {
         pendingStreamFlush = false
         if (!streamingFlag) return@Runnable
+        if (streamParseJob?.isActive == true) {
+            // Aktif arka plan ayrıştırması bitince yeni gelen parçalar için tekrar planlanacak.
+            return@Runnable
+        }
         val idx = streamingAssistantIndex
-        if (idx in messages.indices) {
-            val msgId = messages[idx].id
-            messages[idx] = messages[idx].copy(content = streamingBuffer.toString())
-            val rText = streamingReasoningBuffer.toString()
-            if (rText.isNotBlank()) {
-                reasoningByMessageId[msgId] = rText
+        if (idx !in messages.indices) return@Runnable
+
+        val msgId = messages[idx].id
+        val rawSnapshot = streamingBuffer.toString()
+        val reasoningSnapshot = streamingReasoningBuffer.toString()
+        val generation = streamGeneration
+
+        streamParseJob = scope.launch {
+            val parsed = withContext(Dispatchers.Default) {
+                val split = AiMessageFormatter.splitThinkingAndAnswer(
+                    rawContent = rawSnapshot,
+                    extraReasoning = reasoningSnapshot,
+                    isStreaming = true
+                )
+                val visibleAnswer = resolveVisibleAnswer(split)
+                val parsedSpans = AiMessageFormatter.parseMarkdownForSpans(visibleAnswer)
+                ParsedStreamPayload(
+                    split = split,
+                    visibleAnswer = visibleAnswer,
+                    parsedSpans = parsedSpans
+                )
             }
-            chatAdapter.notifyItemChanged(idx)
+
+            if (generation != streamGeneration || !streamingFlag) return@launch
+            if (idx !in messages.indices || messages[idx].id != msgId) return@launch
+
+            messages[idx] = messages[idx].copy(content = rawSnapshot)
+            val effectiveReasoning = if (reasoningSnapshot.isNotBlank()) {
+                reasoningByMessageId[msgId] = reasoningSnapshot
+                reasoningSnapshot
+            } else {
+                reasoningByMessageId[msgId].orEmpty()
+            }
+
+            val colors = resolveMarkdownColors()
+            val formattedAnswer = AiMessageFormatter.buildFormattedMarkdown(
+                parsed = parsed.parsedSpans,
+                codeBgColor = colors.codeBg,
+                codeTextColor = colors.codeText,
+                boldColor = colors.boldColor
+            )
+            formattedMessageCache[msgId] = CachedAssistantMessage(
+                rawContent = rawSnapshot,
+                extraReasoning = effectiveReasoning,
+                isStreaming = true,
+                split = parsed.split,
+                visibleAnswer = parsed.visibleAnswer,
+                formattedAnswer = formattedAnswer
+            )
+
+            chatAdapter.notifyItemChanged(idx, PAYLOAD_STREAM_TEXT)
             if (!autoScrollPaused) {
                 scrollToBottom()
             } else {
                 btnJumpBottom.visibility = View.VISIBLE
+            }
+
+            if (streamingBuffer.length != rawSnapshot.length ||
+                streamingReasoningBuffer.length != reasoningSnapshot.length
+            ) {
+                scheduleStreamFlush()
             }
         }
     }
@@ -369,6 +449,7 @@ class AiTabController(
 
         profileSpinner.adapter?.let { (it as? ArrayAdapter<*>)?.notifyDataSetChanged() }
         modelSpinner.adapter?.let { (it as? ArrayAdapter<*>)?.notifyDataSetChanged() }
+        formattedMessageCache.clear()
         chatAdapter.notifyDataSetChanged()
     }
 
@@ -446,6 +527,7 @@ class AiTabController(
 
         profileSpinner.adapter?.let { (it as? ArrayAdapter<*>)?.notifyDataSetChanged() }
         modelSpinner.adapter?.let { (it as? ArrayAdapter<*>)?.notifyDataSetChanged() }
+        formattedMessageCache.clear()
         chatAdapter.notifyDataSetChanged()
     }
 
@@ -455,6 +537,8 @@ class AiTabController(
         agentsPane.stop()
         destroyHermesWebView()
         stopStream(showStoppedMessage = false)
+        cancelStreamParse()
+        formattedMessageCache.clear()
         activeModelsJob?.cancel()
         mainHandler.removeCallbacksAndMessages(null)
         pendingStreamFlush = false
@@ -838,11 +922,13 @@ class AiTabController(
 
         btnNewChat.setOnClickListener {
             stopStream(showStoppedMessage = false)
+            cancelStreamParse()
             stopSpeaking()
             chatStore.clear()
             messages.clear()
             reasoningByMessageId.clear()
             expandedThinkingIds.clear()
+            formattedMessageCache.clear()
             streamingAssistantIndex = -1
             autoScrollPaused = false
             btnJumpBottom.visibility = View.GONE
@@ -1038,6 +1124,7 @@ class AiTabController(
 
     private fun loadChatHistory() {
         messages.clear()
+        formattedMessageCache.clear()
         messages.addAll(chatStore.load())
         chatAdapter.notifyDataSetChanged()
         updateEmptyState()
@@ -1061,6 +1148,7 @@ class AiTabController(
         hideBanner()
         inputEdit.setText("")
 
+        val insertStart = messages.size
         val userMsg = ChatMessage(
             id = "u-${UUID.randomUUID()}",
             role = "user",
@@ -1079,6 +1167,7 @@ class AiTabController(
             model = model
         )
         messages.add(assistantMsg)
+        cancelStreamParse()
         streamingAssistantIndex = messages.lastIndex
         streamingBuffer.setLength(0)
         streamingReasoningBuffer.setLength(0)
@@ -1089,7 +1178,7 @@ class AiTabController(
         streamingFlag = true
         updateSendStopUi()
         updateEmptyState()
-        chatAdapter.notifyDataSetChanged()
+        chatAdapter.notifyItemRangeInserted(insertStart, 2)
         scrollToBottom()
 
         activeStreamCall = chatClient.streamChat(
@@ -1123,6 +1212,30 @@ class AiTabController(
         )
     }
 
+    private fun cancelStreamParse() {
+        streamGeneration++
+        streamParseJob?.cancel()
+        streamParseJob = null
+    }
+
+    private fun resolveMarkdownColors(): MarkdownColors {
+        val black = ContextCompat.getColor(context, R.color.night_root_black)
+        val amberPrimary = ContextCompat.getColor(context, R.color.night_amber_primary)
+        val amberSecondary = ContextCompat.getColor(context, R.color.night_amber_secondary)
+        return MarkdownColors(
+            codeBg = if (isNightMode) black else ThemeRes.color(context, R.attr.visionSurfaceAlt),
+            codeText = if (isNightMode) amberSecondary else ThemeRes.color(context, R.attr.visionAccent),
+            boldColor = if (isNightMode) amberPrimary else ThemeRes.color(context, R.attr.visionTextPrimary)
+        )
+    }
+
+    private fun resolveVisibleAnswer(split: SplitAiContent): String {
+        val hasThinking = split.thinkingText.isNotEmpty()
+        return split.answerText.ifEmpty {
+            if (split.isThinkingInProgress) "…" else if (hasThinking) "" else "…"
+        }
+    }
+
     private fun scheduleStreamFlush() {
         if (pendingStreamFlush) return
         pendingStreamFlush = true
@@ -1136,6 +1249,7 @@ class AiTabController(
         if (call != null) {
             call.cancel()
         }
+        cancelStreamParse()
         if (streamingFlag) {
             finishStreaming(completedNormally = false, errorMessage = null)
             if (showStoppedMessage) {
@@ -1147,6 +1261,7 @@ class AiTabController(
     private fun finishStreaming(completedNormally: Boolean, errorMessage: String?) {
         mainHandler.removeCallbacks(flushStreamRunnable)
         pendingStreamFlush = false
+        cancelStreamParse()
         activeStreamCall = null
         streamingFlag = false
         val idx = streamingAssistantIndex
@@ -1165,13 +1280,16 @@ class AiTabController(
             val msgId = messages[idx].id
             if (split.answerText.isEmpty() && split.thinkingText.isEmpty()) {
                 messages.removeAt(idx)
+                formattedMessageCache.remove(msgId)
+                chatAdapter.notifyItemRemoved(idx)
             } else {
                 messages[idx] = messages[idx].copy(content = rawFinal)
                 if (extraReasoning.isNotBlank()) {
                     reasoningByMessageId[msgId] = extraReasoning.trim()
                 }
+                formattedMessageCache.remove(msgId)
+                chatAdapter.notifyItemChanged(idx)
             }
-            chatAdapter.notifyDataSetChanged()
         }
         chatStore.saveAll(messages)
         updateEmptyState()
@@ -1543,6 +1661,102 @@ class AiTabController(
 
         override fun getItemCount(): Int = messages.size
 
+        override fun onBindViewHolder(holder: Holder, position: Int, payloads: MutableList<Any>) {
+            if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_STREAM_TEXT }) {
+                bindStreamContent(holder, position)
+                return
+            }
+            super.onBindViewHolder(holder, position, payloads)
+        }
+
+        private fun resolveAssistantDisplay(
+            msg: ChatMessage,
+            isStreamingItem: Boolean
+        ): CachedAssistantMessage {
+            val extraReasoning = reasoningByMessageId[msg.id].orEmpty()
+            val cached = formattedMessageCache[msg.id]
+            if (cached != null &&
+                cached.rawContent == msg.content &&
+                cached.extraReasoning == extraReasoning &&
+                cached.isStreaming == isStreamingItem
+            ) {
+                return cached
+            }
+            val split = AiMessageFormatter.splitThinkingAndAnswer(
+                rawContent = msg.content,
+                extraReasoning = extraReasoning,
+                isStreaming = isStreamingItem
+            )
+            val visibleAnswer = resolveVisibleAnswer(split)
+            val colors = resolveMarkdownColors()
+            val formattedAnswer = AiMessageFormatter.formatMarkdown(
+                text = visibleAnswer,
+                codeBgColor = colors.codeBg,
+                codeTextColor = colors.codeText,
+                boldColor = colors.boldColor
+            )
+            val entry = CachedAssistantMessage(
+                rawContent = msg.content,
+                extraReasoning = extraReasoning,
+                isStreaming = isStreamingItem,
+                split = split,
+                visibleAnswer = visibleAnswer,
+                formattedAnswer = formattedAnswer
+            )
+            formattedMessageCache[msg.id] = entry
+            return entry
+        }
+
+        private fun bindStreamContent(holder: Holder, position: Int) {
+            val msg = messages[position]
+            val isUser = msg.role.equals("user", ignoreCase = true)
+            val isStreamingItem = streamingFlag && position == streamingAssistantIndex
+            val display = if (!isUser) resolveAssistantDisplay(msg, isStreamingItem) else null
+            val split = display?.split
+
+            // Katlanabilir düşünme süreci
+            val hasThinking = split != null && split.thinkingText.isNotEmpty()
+            val isExpanded = msg.id in expandedThinkingIds
+            holder.thinkingToggle.visibility = if (hasThinking) View.VISIBLE else View.GONE
+            holder.thinkingText.visibility = if (hasThinking && isExpanded) View.VISIBLE else View.GONE
+            if (hasThinking && split != null) {
+                holder.thinkingToggle.text = context.getString(
+                    when {
+                        isExpanded -> R.string.ai_thinking_hide
+                        split.isThinkingInProgress -> R.string.ai_thinking_live
+                        else -> R.string.ai_thinking_show
+                    }
+                )
+                holder.thinkingText.text = split.thinkingText
+                holder.thinkingToggle.setOnClickListener {
+                    if (!expandedThinkingIds.add(msg.id)) {
+                        expandedThinkingIds.remove(msg.id)
+                    }
+                    val adapterPos = holder.bindingAdapterPosition
+                    if (adapterPos != RecyclerView.NO_POSITION) {
+                        notifyItemChanged(adapterPos, PAYLOAD_STREAM_TEXT)
+                    }
+                }
+            } else {
+                holder.thinkingToggle.setOnClickListener(null)
+            }
+
+            val visibleAnswer = if (isUser) msg.content else (display?.visibleAnswer ?: msg.content.ifEmpty { "…" })
+            holder.contentText.visibility = if (visibleAnswer.isEmpty()) View.GONE else View.VISIBLE
+            holder.contentText.text = if (isUser) {
+                visibleAnswer
+            } else {
+                display?.formattedAnswer ?: visibleAnswer
+            }
+
+            // Uzun basışta temiz yanıtı panoya kopyala.
+            val copyTarget = if (isUser) msg.content else (split?.answerText?.ifEmpty { msg.content } ?: msg.content)
+            holder.bubble.setOnLongClickListener {
+                copyToClipboard(copyTarget)
+                true
+            }
+        }
+
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val msg = messages[position]
             val isUser = msg.role.equals("user", ignoreCase = true)
@@ -1566,65 +1780,9 @@ class AiTabController(
             holder.modelLabel.visibility = if (!isUser && msg.model.isNotBlank()) View.VISIBLE else View.GONE
             holder.timeLabel.text = if (msg.timestampMs > 0L) timeFormat.format(Date(msg.timestampMs)) else ""
 
-            val split = if (!isUser) {
-                AiMessageFormatter.splitThinkingAndAnswer(
-                    rawContent = msg.content,
-                    extraReasoning = reasoningByMessageId[msg.id].orEmpty(),
-                    isStreaming = streamingFlag && position == streamingAssistantIndex
-                )
-            } else {
-                null
-            }
-
-            // Katlanabilir düşünme süreci
-            val hasThinking = split != null && split.thinkingText.isNotEmpty()
-            val isExpanded = msg.id in expandedThinkingIds
-            holder.thinkingToggle.visibility = if (hasThinking) View.VISIBLE else View.GONE
-            holder.thinkingText.visibility = if (hasThinking && isExpanded) View.VISIBLE else View.GONE
-            if (hasThinking && split != null) {
-                holder.thinkingToggle.text = context.getString(
-                    when {
-                        isExpanded -> R.string.ai_thinking_hide
-                        split.isThinkingInProgress -> R.string.ai_thinking_live
-                        else -> R.string.ai_thinking_show
-                    }
-                )
-                holder.thinkingText.text = split.thinkingText
-                holder.thinkingToggle.setOnClickListener {
-                    if (!expandedThinkingIds.add(msg.id)) {
-                        expandedThinkingIds.remove(msg.id)
-                    }
-                    val adapterPos = holder.bindingAdapterPosition
-                    if (adapterPos != RecyclerView.NO_POSITION) {
-                        notifyItemChanged(adapterPos)
-                    }
-                }
-            } else {
-                holder.thinkingToggle.setOnClickListener(null)
-            }
-
-            val black = ContextCompat.getColor(context, R.color.night_root_black)
             val amberPrimary = ContextCompat.getColor(context, R.color.night_amber_primary)
             val amberSecondary = ContextCompat.getColor(context, R.color.night_amber_secondary)
             val amberMuted = ContextCompat.getColor(context, R.color.night_amber_muted)
-
-            val codeBg = if (isNightMode) black else ThemeRes.color(context, R.attr.visionSurfaceAlt)
-            val codeText = if (isNightMode) amberSecondary else ThemeRes.color(context, R.attr.visionAccent)
-            val boldColor = if (isNightMode) amberPrimary else ThemeRes.color(context, R.attr.visionTextPrimary)
-
-            val visibleAnswer = when {
-                isUser -> msg.content
-                split != null -> split.answerText.ifEmpty {
-                    if (split.isThinkingInProgress) "…" else if (hasThinking) "" else "…"
-                }
-                else -> msg.content.ifEmpty { "…" }
-            }
-            holder.contentText.visibility = if (visibleAnswer.isEmpty()) View.GONE else View.VISIBLE
-            holder.contentText.text = if (isUser) {
-                visibleAnswer
-            } else {
-                AiMessageFormatter.formatMarkdown(visibleAnswer, codeBg, codeText, boldColor)
-            }
 
             if (isNightMode) {
                 holder.bubble.background = ContextCompat.getDrawable(context, R.drawable.bg_night_flat)
@@ -1639,7 +1797,6 @@ class AiTabController(
             } else {
                 val accent = ThemeRes.color(context, R.attr.visionAccent)
                 if (isUser) {
-                    val fill = ThemeRes.color(context, R.attr.visionSurfaceAlt)
                     holder.bubble.background = ContextCompat.getDrawable(context, R.drawable.bg_night_flat)
                 } else {
                     holder.bubble.background = ThemeRes.drawable(context, R.attr.visionCardDrawable)
@@ -1672,19 +1829,15 @@ class AiTabController(
                 holder.contentText.typeface = Typeface.MONOSPACE
             }
 
-            // Uzun basışta temiz yanıtı panoya kopyala.
-            val copyTarget = if (isUser) msg.content else (split?.answerText?.ifEmpty { msg.content } ?: msg.content)
-            holder.bubble.setOnLongClickListener {
-                copyToClipboard(copyTarget)
-                true
-            }
+            bindStreamContent(holder, position)
         }
     }
 
     companion object {
         private const val CLAUDE_PACKAGE = "com.anthropic.claude"
         private const val ANTIGRAVITY_PACKAGE = "com.google.android.apps.antigravity"
-        const val BALANCED_FLUSH_MS = 50L
-        const val RICH_FLUSH_MS = 20L
+        const val PAYLOAD_STREAM_TEXT = "stream_text"
+        const val BALANCED_FLUSH_MS = 100L
+        const val RICH_FLUSH_MS = 80L
     }
 }

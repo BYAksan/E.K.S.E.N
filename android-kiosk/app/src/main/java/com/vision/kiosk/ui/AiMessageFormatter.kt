@@ -159,32 +159,101 @@ object AiMessageFormatter {
         return out.toString() to spans
     }
 
-    /** Android TextView için biçimlendirilmiş `CharSequence` üretir. */
-    fun formatMarkdown(
-        text: String,
+    internal data class AppliedSpanRecord(
+        val start: Int,
+        val end: Int,
+        val kind: FormatSpanKind,
+        val bgColor: Int? = null,
+        val fgColor: Int? = null
+    )
+
+    /**
+     * Önceden ayrıştırılmış `(düzMetin, spanListesi)` çıktısı için geçerli span uygulamalarını
+     * saf Kotlin yapısında üretir (JVM birim testleriyle doğrudan doğrulanır).
+     */
+    internal fun resolveSpanApplications(
+        parsed: Pair<String, List<FormatSpan>>,
+        codeBgColor: Int,
+        codeTextColor: Int,
+        boldColor: Int? = null
+    ): Pair<String, List<AppliedSpanRecord>> {
+        val (plain, spans) = parsed
+        if (spans.isEmpty()) return plain to emptyList()
+        val applied = ArrayList<AppliedSpanRecord>(spans.size)
+        for (span in spans) {
+            if (span.start < 0 || span.end > plain.length || span.end <= span.start) continue
+            when (span.kind) {
+                FormatSpanKind.FENCE_CODE, FormatSpanKind.INLINE_CODE -> {
+                    applied.add(
+                        AppliedSpanRecord(
+                            start = span.start,
+                            end = span.end,
+                            kind = span.kind,
+                            bgColor = codeBgColor,
+                            fgColor = codeTextColor
+                        )
+                    )
+                }
+                FormatSpanKind.BOLD -> {
+                    applied.add(
+                        AppliedSpanRecord(
+                            start = span.start,
+                            end = span.end,
+                            kind = span.kind,
+                            fgColor = boldColor
+                        )
+                    )
+                }
+            }
+        }
+        return plain to applied
+    }
+
+    /**
+     * Önceden ayrıştırılmış `Pair<String, List<FormatSpan>>` çıktısından Android TextView için
+     * biçimlendirilmiş `CharSequence` (`SpannableStringBuilder`) üretir.
+     */
+    internal fun buildFormattedMarkdown(
+        parsed: Pair<String, List<FormatSpan>>,
         codeBgColor: Int,
         codeTextColor: Int,
         boldColor: Int? = null
     ): CharSequence {
-        val (plain, spans) = parseMarkdownForSpans(text)
-        if (spans.isEmpty()) return plain
+        val (plain, applied) = resolveSpanApplications(parsed, codeBgColor, codeTextColor, boldColor)
+        if (applied.isEmpty()) return plain
         val ssb = SpannableStringBuilder(plain)
-        for (span in spans) {
-            if (span.start < 0 || span.end > ssb.length || span.end <= span.start) continue
+        for (span in applied) {
             when (span.kind) {
                 FormatSpanKind.FENCE_CODE, FormatSpanKind.INLINE_CODE -> {
                     ssb.setSpan(TypefaceSpan("monospace"), span.start, span.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    ssb.setSpan(BackgroundColorSpan(codeBgColor), span.start, span.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    ssb.setSpan(ForegroundColorSpan(codeTextColor), span.start, span.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    span.bgColor?.let {
+                        ssb.setSpan(BackgroundColorSpan(it), span.start, span.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    span.fgColor?.let {
+                        ssb.setSpan(ForegroundColorSpan(it), span.start, span.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
                 }
                 FormatSpanKind.BOLD -> {
                     ssb.setSpan(StyleSpan(Typeface.BOLD), span.start, span.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    if (boldColor != null) {
-                        ssb.setSpan(ForegroundColorSpan(boldColor), span.start, span.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    span.fgColor?.let {
+                        ssb.setSpan(ForegroundColorSpan(it), span.start, span.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     }
                 }
             }
         }
         return ssb
     }
+
+    /** Android TextView için biçimlendirilmiş `CharSequence` üretir. */
+    fun formatMarkdown(
+        text: String,
+        codeBgColor: Int,
+        codeTextColor: Int,
+        boldColor: Int? = null
+    ): CharSequence = buildFormattedMarkdown(
+        parsed = parseMarkdownForSpans(text),
+        codeBgColor = codeBgColor,
+        codeTextColor = codeTextColor,
+        boldColor = boldColor
+    )
 }
