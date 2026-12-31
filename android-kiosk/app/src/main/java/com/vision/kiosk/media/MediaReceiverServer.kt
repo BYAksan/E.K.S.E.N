@@ -364,31 +364,22 @@ class MediaReceiverServer(
     fun sendCommandToActive(command: MediaCommand): Boolean =
         sendCommand(command, targetDeviceId = null)
 
-    fun sendCommand(command: MediaCommand, targetDeviceId: String? = null): Boolean {
-        val cleanTarget = targetDeviceId?.trim()?.ifEmpty { null }
-        val session = synchronized(sessionsLock) {
-            val key = cleanTarget ?: sessionSelector.activeSessionKey() ?: return@synchronized null
-            activeSessions[key]
-        } ?: return false
-        return session.enqueue(MediaProtocol.encodeCommand(command))
-    }
+    fun sendCommand(command: MediaCommand, targetDeviceId: String? = null): Boolean =
+        enqueueToTargetSession(targetDeviceId) { MediaProtocol.encodeCommand(command) }
 
-    fun sendSeek(positionMs: Long, targetDeviceId: String? = null): Boolean {
-        val cleanTarget = targetDeviceId?.trim()?.ifEmpty { null }
-        val session = synchronized(sessionsLock) {
-            val key = cleanTarget ?: sessionSelector.activeSessionKey() ?: return@synchronized null
-            activeSessions[key]
-        } ?: return false
-        return session.enqueue(MediaProtocol.encodeSeek(positionMs.coerceAtLeast(0L)))
-    }
+    fun sendSeek(positionMs: Long, targetDeviceId: String? = null): Boolean =
+        enqueueToTargetSession(targetDeviceId) { MediaProtocol.encodeSeek(positionMs.coerceAtLeast(0L)) }
 
-    fun sendSelectSource(source: String, targetDeviceId: String? = null): Boolean {
+    fun sendSelectSource(source: String, targetDeviceId: String? = null): Boolean =
+        enqueueToTargetSession(targetDeviceId) { MediaProtocol.encodeSelectSource(source) }
+
+    private fun enqueueToTargetSession(targetDeviceId: String?, encode: () -> String): Boolean {
         val cleanTarget = targetDeviceId?.trim()?.ifEmpty { null }
         val session = synchronized(sessionsLock) {
             val key = cleanTarget ?: sessionSelector.activeSessionKey() ?: return@synchronized null
             activeSessions[key]
         } ?: return false
-        return session.enqueue(MediaProtocol.encodeSelectSource(source))
+        return session.enqueue(encode())
     }
 
     fun sendDeckExec(deviceId: String, buttonId: String): Boolean {
@@ -800,6 +791,16 @@ class MediaReceiverServer(
         var writerJob: Job? = null
         var pingerJob: Job? = null
 
+        suspend fun closeAuthenticatedBadRequest(auth: ClientSession) {
+            stopWriterAndSendClose(
+                socket,
+                writerJob,
+                auth.writeLock,
+                MediaProtocol.encodeError(MediaProtocol.ERR_BAD_REQUEST)
+            )
+            writerJob = null
+        }
+
         try {
             socket.tcpNoDelay = true
             socket.soTimeout = minOf(inactivityTimeoutMs, effectivePreAuthTimeoutMs, 5_000L)
@@ -866,13 +867,7 @@ class MediaReceiverServer(
                                 when (msg) {
                                     is MediaProtocol.MediaMessage.PairRequest -> {
                                         if (currentAuth != null) {
-                                            stopWriterAndSendClose(
-                                                socket,
-                                                writerJob,
-                                                currentAuth.writeLock,
-                                                MediaProtocol.encodeError(MediaProtocol.ERR_BAD_REQUEST)
-                                            )
-                                            writerJob = null
+                                            closeAuthenticatedBadRequest(currentAuth)
                                             break
                                         }
                                         val responseLine = when (
@@ -916,13 +911,7 @@ class MediaReceiverServer(
 
                                     is MediaProtocol.MediaMessage.AuthRequest -> {
                                         if (currentAuth != null) {
-                                            stopWriterAndSendClose(
-                                                socket,
-                                                writerJob,
-                                                currentAuth.writeLock,
-                                                MediaProtocol.encodeError(MediaProtocol.ERR_BAD_REQUEST)
-                                            )
-                                            writerJob = null
+                                            closeAuthenticatedBadRequest(currentAuth)
                                             break
                                         }
                                         val device: PairedMediaDevice? =
