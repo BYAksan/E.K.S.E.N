@@ -140,6 +140,8 @@ def test_linux_mpris_concurrent_playing_no_flap_prunes_and_fast_cmd() -> None:
 
         async def call_get_all(self, iface: str) -> dict:
             player_cfg = self._state["players"][self._bus_name]
+            if player_cfg.get("hang"):
+                await asyncio.sleep(5.0)
             delay = player_cfg.get("delay", 0.0)
             if delay > 0:
                 await asyncio.sleep(delay)
@@ -266,7 +268,7 @@ def test_linux_mpris_concurrent_playing_no_flap_prunes_and_fast_cmd() -> None:
         ok = await asyncio.wait_for(backend.play_pause(), timeout=0.5)
         assert ok is True
         assert state["commands"] == ["org.mpris.MediaPlayer2.spotify"]
-        assert state["introspected"] == ["org.mpris.MediaPlayer2.spotify"]
+        assert state["introspected"] == []
 
         # Prune stale keys when Chrome & hanging disappear from bus
         del state["players"]["org.mpris.MediaPlayer2.chromium.instance1"]

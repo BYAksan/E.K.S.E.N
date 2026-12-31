@@ -104,12 +104,28 @@ class LinuxMprisBackend(MediaBackend):
         self._youtube_shown: dict[str, MediaSessionCandidate] = {}
         self._youtube_unknown_since: dict[str, float] = {}
         self._bus: Any = None
+        self._cached_bus: Any = None
+        self._dbus_iface: Any = None
+        self._player_proxies: dict[str, Any] = {}
         self._last_active_ts: dict[str, float] = {}
         self._last_signatures: dict[str, tuple[str, str, str]] = {}
         self._identity_cache: dict[str, str] = {}
         self._track_ids: dict[str, str] = {}
         self._last_winner_bus: str | None = None
         self._preferred_app: str | None = None
+
+    def _reset_bus_caches(self) -> None:
+        self._cached_bus = None
+        self._dbus_iface = None
+        self._player_proxies.clear()
+        self._identity_cache.clear()
+
+    def _sync_bus_caches(self, bus: Any) -> None:
+        if self._cached_bus is not bus:
+            self._dbus_iface = None
+            self._player_proxies.clear()
+            self._identity_cache.clear()
+            self._cached_bus = bus
 
     @staticmethod
     def _import_dbus() -> tuple[Any, Any]:
@@ -120,30 +136,41 @@ class LinuxMprisBackend(MediaBackend):
 
     async def _ensure_bus(self) -> Any:
         if self._bus is not None and getattr(self._bus, "connected", True):
+            self._sync_bus_caches(self._bus)
             return self._bus
+        self._reset_bus_caches()
         message_bus_cls, bus_type = self._import_dbus()
         self._bus = await message_bus_cls(bus_type=bus_type.SESSION).connect()
+        self._cached_bus = self._bus
         return self._bus
 
-    async def _introspect_player(self, bus: Any, bus_name: str) -> Any:
-        node = await asyncio.wait_for(
-            bus.introspect(bus_name, _MPRIS_PATH),
-            timeout=_DBUS_CALL_TIMEOUT,
-        )
-        # Chrome/Chromium boş introspection döndürür; standart MPRIS tanımı kullanılır.
-        if getattr(node, "interfaces", None) == []:
-            return _MPRIS_INTROSPECTION
-        return node
+    async def _get_dbus_interface(self, bus: Any) -> Any:
+        self._sync_bus_caches(bus)
+        if self._dbus_iface is None:
+            introspection = await asyncio.wait_for(
+                bus.introspect("org.freedesktop.DBus", "/org/freedesktop/DBus"),
+                timeout=_DBUS_CALL_TIMEOUT,
+            )
+            obj = bus.get_proxy_object("org.freedesktop.DBus", "/org/freedesktop/DBus", introspection)
+            self._dbus_iface = obj.get_interface("org.freedesktop.DBus")
+        return self._dbus_iface
+
+    def _get_player_proxy(self, bus: Any, bus_name: str) -> Any:
+        self._sync_bus_caches(bus)
+        proxy = self._player_proxies.get(bus_name)
+        if proxy is None:
+            proxy = bus.get_proxy_object(bus_name, _MPRIS_PATH, _MPRIS_INTROSPECTION)
+            self._player_proxies[bus_name] = proxy
+        return proxy
 
     async def _list_mpris_names(self) -> list[str]:
         bus = await self._ensure_bus()
-        introspection = await asyncio.wait_for(
-            bus.introspect("org.freedesktop.DBus", "/org/freedesktop/DBus"),
-            timeout=_DBUS_CALL_TIMEOUT,
-        )
-        obj = bus.get_proxy_object("org.freedesktop.DBus", "/org/freedesktop/DBus", introspection)
-        dbus_iface = obj.get_interface("org.freedesktop.DBus")
-        names = await asyncio.wait_for(dbus_iface.call_list_names(), timeout=_DBUS_CALL_TIMEOUT)
+        dbus_iface = await self._get_dbus_interface(bus)
+        try:
+            names = await asyncio.wait_for(dbus_iface.call_list_names(), timeout=_DBUS_CALL_TIMEOUT)
+        except Exception:
+            self._dbus_iface = None
+            raise
         return [str(name) for name in names if _is_allowed_player(str(name))]
 
     async def _read_player_candidate(
@@ -152,20 +179,22 @@ class LinuxMprisBackend(MediaBackend):
         poll_ts: float | None = None,
     ) -> MediaSessionCandidate | None:
         bus = await self._ensure_bus()
-        introspection = await self._introspect_player(bus, bus_name)
-        proxy = bus.get_proxy_object(bus_name, _MPRIS_PATH, introspection)
-        props_iface = proxy.get_interface(_DBUS_PROPS_IFACE)
-
-        player_props_raw = await asyncio.wait_for(
-            props_iface.call_get_all(_MPRIS_PLAYER_IFACE),
-            timeout=_DBUS_CALL_TIMEOUT,
-        )
+        proxy = self._get_player_proxy(bus, bus_name)
+        try:
+            props_iface = proxy.get_interface(_DBUS_PROPS_IFACE)
+            player_props_raw = await asyncio.wait_for(
+                props_iface.call_get_all(_MPRIS_PLAYER_IFACE),
+                timeout=_DBUS_CALL_TIMEOUT,
+            )
+        except Exception:
+            self._player_proxies.pop(bus_name, None)
+            raise
         player_props = _unwrap_variant(player_props_raw)
         if not isinstance(player_props, dict):
             return None
 
-        identity = self._identity_cache.get(bus_name, "")
-        if not identity:
+        if bus_name not in self._identity_cache:
+            identity = ""
             try:
                 root_props_raw = await asyncio.wait_for(
                     props_iface.call_get_all(_MPRIS_ROOT_IFACE),
@@ -174,10 +203,10 @@ class LinuxMprisBackend(MediaBackend):
                 root_props = _unwrap_variant(root_props_raw)
                 if isinstance(root_props, dict):
                     identity = str(root_props.get("Identity", "") or "").strip()
-                    if identity:
-                        self._identity_cache[bus_name] = identity
             except Exception:
                 identity = ""
+            self._identity_cache[bus_name] = identity
+        identity = self._identity_cache[bus_name]
 
         status = _map_playback_status(player_props.get("PlaybackStatus"))
         metadata = player_props.get("Metadata")
@@ -281,6 +310,9 @@ class LinuxMprisBackend(MediaBackend):
         for stale in list(self._identity_cache):
             if stale not in active_set:
                 self._identity_cache.pop(stale, None)
+        for stale in list(self._player_proxies):
+            if stale not in active_set:
+                self._player_proxies.pop(stale, None)
         for stale in list(self._track_ids):
             if stale not in active_set:
                 self._track_ids.pop(stale, None)
@@ -342,13 +374,13 @@ class LinuxMprisBackend(MediaBackend):
     async def _call_player_method_on_bus(self, bus_name: str, method_name: str) -> bool:
         try:
             bus = await self._ensure_bus()
-            introspection = await self._introspect_player(bus, bus_name)
-            proxy = bus.get_proxy_object(bus_name, _MPRIS_PATH, introspection)
+            proxy = self._get_player_proxy(bus, bus_name)
             player_iface = proxy.get_interface(_MPRIS_PLAYER_IFACE)
             method = getattr(player_iface, method_name)
             await asyncio.wait_for(method(), timeout=_DBUS_CALL_TIMEOUT)
             return True
         except Exception as exc:
+            self._player_proxies.pop(bus_name, None)
             logger.warning("MPRIS %s failed on %s: %s", method_name, bus_name, exc)
             return False
 
@@ -409,8 +441,7 @@ class LinuxMprisBackend(MediaBackend):
 
         try:
             bus = await self._ensure_bus()
-            introspection = await self._introspect_player(bus, bus_name)
-            proxy = bus.get_proxy_object(bus_name, _MPRIS_PATH, introspection)
+            proxy = self._get_player_proxy(bus, bus_name)
             player_iface = proxy.get_interface(_MPRIS_PLAYER_IFACE)
             await asyncio.wait_for(
                 player_iface.call_set_position(track_id, target_us),
@@ -418,6 +449,7 @@ class LinuxMprisBackend(MediaBackend):
             )
             return True
         except Exception as exc:
+            self._player_proxies.pop(bus_name, None)
             logger.warning("MPRIS seek failed on %s: %s", bus_name, exc)
             return False
 
@@ -428,3 +460,4 @@ class LinuxMprisBackend(MediaBackend):
             except Exception:
                 pass
             self._bus = None
+        self._reset_bus_caches()
