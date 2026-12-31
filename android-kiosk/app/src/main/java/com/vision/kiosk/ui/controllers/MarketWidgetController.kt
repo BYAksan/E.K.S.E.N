@@ -301,7 +301,8 @@ class MarketWidgetController(
         activeDetailDialog?.dismiss()
         historyJob?.cancel()
 
-        val view = LayoutInflater.from(context).inflate(R.layout.dialog_market_detail, null)
+        val themedCtx = ThemeRes.themedContext(context, isNightMode)
+        val view = LayoutInflater.from(themedCtx).inflate(R.layout.dialog_market_detail, null)
         val titleTv = view.findViewById<TextView>(R.id.marketDetailTitle)
         val symbolTv = view.findViewById<TextView>(R.id.marketDetailSymbol)
         val statusBadge = view.findViewById<TextView>(R.id.marketDetailStatusBadge)
@@ -324,7 +325,8 @@ class MarketWidgetController(
         statusBadge.setTextColor(
             ThemeRes.color(
                 context,
-                if (quote.isMarketClosed) R.attr.visionTextMuted else R.attr.visionSuccess
+                if (quote.isMarketClosed) R.attr.visionTextMuted else R.attr.visionSuccess,
+                isNightMode
             )
         )
         priceTv.text = formatPrice(quote)
@@ -334,28 +336,28 @@ class MarketWidgetController(
         changeTv.text = "$sign${pctFmt.format(chg)}%"
         changeTv.setTextColor(
             when {
-                chg > 0.005 -> ThemeRes.color(context, R.attr.visionSuccess)
-                chg < -0.005 -> ThemeRes.color(context, R.attr.visionDanger)
-                else -> ThemeRes.color(context, R.attr.visionTextMuted)
+                chg > 0.005 -> ThemeRes.color(context, R.attr.visionSuccess, isNightMode)
+                chg < -0.005 -> ThemeRes.color(context, R.attr.visionDanger, isNightMode)
+                else -> ThemeRes.color(context, R.attr.visionTextMuted, isNightMode)
             }
         )
 
         updateRangeText(rangeTv, quote, quote.dayLow, quote.dayHigh)
 
         val decimals = decimalsFor(quote.symbol)
-        val accentColor = ThemeRes.color(context, R.attr.visionAccent)
+        val accentColor = ThemeRes.color(context, R.attr.visionAccent, isNightMode)
         sparkline.setDecimalPrecision(decimals)
         sparkline.setLineColor(accentColor)
         sparkline.setFillColor(accentColor)
-        sparkline.setGridColor(ThemeRes.color(context, R.attr.visionDividerColor))
-        sparkline.setAxisTextColor(ThemeRes.color(context, R.attr.visionTextMuted))
+        sparkline.setGridColor(ThemeRes.color(context, R.attr.visionDividerColor, isNightMode))
+        sparkline.setAxisTextColor(ThemeRes.color(context, R.attr.visionTextMuted, isNightMode))
         sparkline.visibility = View.INVISIBLE
         historyStatus.visibility = View.VISIBLE
         historyStatus.text = context.getString(R.string.market_detail_history_loading)
 
         setupConverterIfSupported(quote, converterBox, unitLabel, unitInput, tryInput)
 
-        val dialogTheme = ThemeRes.resId(context, R.attr.visionDialogTheme)
+        val dialogTheme = ThemeRes.dialogThemeRes(context, isNightMode)
         val builder = if (dialogTheme != 0) AlertDialog.Builder(context, dialogTheme) else AlertDialog.Builder(context)
         val dialog = builder.setView(view).create()
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))

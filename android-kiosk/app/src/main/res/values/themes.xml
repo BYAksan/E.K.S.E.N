@@ -185,6 +185,111 @@
         <item name="colorAccent">?attr/visionAccent</item>
     </style>
 
+    <!-- Gece modu modal diyalog overlay'i (açık gündüz temalarının üzerinde de siyah + kehribar) -->
+    <style name="ThemeOverlay.Vision.Dialog.Night" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@color/night_root_black</item>
+        <item name="android:background">@color/night_root_black</item>
+        <item name="android:colorBackground">@color/night_root_black</item>
+        <item name="android:textColorPrimary">@color/night_amber_primary</item>
+        <item name="android:textColorSecondary">@color/night_amber_secondary</item>
+        <item name="android:textColorTertiary">@color/night_amber_muted</item>
+        <item name="android:textColorHint">@color/night_amber_muted</item>
+        <item name="android:editTextColor">@color/night_amber_primary</item>
+        <item name="android:textColorAlertDialogListItem">@color/night_amber_primary</item>
+        <item name="colorPrimary">@color/night_amber_primary</item>
+        <item name="colorAccent">@color/night_amber_primary</item>
+        <item name="android:colorAccent">@color/night_amber_primary</item>
+        <item name="colorControlNormal">@color/night_amber_secondary</item>
+        <item name="colorControlActivated">@color/night_amber_primary</item>
+        <item name="android:colorControlNormal">@color/night_amber_secondary</item>
+        <item name="android:colorControlActivated">@color/night_amber_primary</item>
+
+        <item name="visionBackground">@color/night_root_black</item>
+        <item name="visionSurface">@color/night_root_black</item>
+        <item name="visionSurfaceAlt">@color/night_root_black</item>
+        <item name="visionTopBarBg">@color/night_root_black</item>
+        <item name="visionDialogSurface">@color/night_root_black</item>
+        <item name="visionBorderColor">@color/night_amber_track</item>
+        <item name="visionDividerColor">@color/night_amber_track</item>
+        <item name="visionTextPrimary">@color/night_amber_primary</item>
+        <item name="visionTextBody">@color/night_amber_secondary</item>
+        <item name="visionTextSecondary">@color/night_amber_secondary</item>
+        <item name="visionTextMuted">@color/night_amber_muted</item>
+        <item name="visionAccent">@color/night_amber_primary</item>
+        <item name="visionAccentSecondary">@color/night_amber_secondary</item>
+        <item name="visionSuccess">@color/night_amber_secondary</item>
+        <item name="visionWarning">@color/night_amber_primary</item>
+        <item name="visionDanger">@color/night_amber_primary</item>
+        <item name="visionCardDrawable">@drawable/bg_night_line</item>
+        <item name="visionCardAltDrawable">@drawable/bg_night_line</item>
+        <item name="visionButtonDrawable">@drawable/bg_night_line</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_night_line_strong</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_night_line</item>
+        <item name="visionInputDrawable">@drawable/bg_night_line</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_night_line_strong</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_night_flat</item>
+        <item name="visionBadgeDrawable">@drawable/bg_night_line</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_night_flat</item>
+    </style>
+
+    <!-- Gece modu aktivite teması: seçili gündüz temasından bağımsız siyah + kehribar palet -->
+    <style name="Theme.Vision.Night" parent="Base.Theme.Vision">
+        <item name="android:textColorHint">@color/night_amber_muted</item>
+        <item name="android:editTextColor">@color/night_amber_primary</item>
+        <item name="colorControlNormal">@color/night_amber_secondary</item>
+        <item name="colorControlActivated">@color/night_amber_primary</item>
+
+        <item name="visionBackground">@color/night_root_black</item>
+        <item name="visionSurface">@color/night_root_black</item>
+        <item name="visionSurfaceAlt">@color/night_root_black</item>
+        <item name="visionTopBarBg">@color/night_root_black</item>
+        <item name="visionBorderColor">@color/night_amber_track</item>
+        <item name="visionDividerColor">@color/night_amber_track</item>
+        <item name="visionTextPrimary">@color/night_amber_primary</item>
+        <item name="visionTextBody">@color/night_amber_secondary</item>
+        <item name="visionTextSecondary">@color/night_amber_secondary</item>
+        <item name="visionTextMuted">@color/night_amber_muted</item>
+        <item name="visionAccent">@color/night_amber_primary</item>
+        <item name="visionAccentSecondary">@color/night_amber_secondary</item>
+        <item name="visionSuccess">@color/night_amber_secondary</item>
+        <item name="visionWarning">@color/night_amber_primary</item>
+        <item name="visionDanger">@color/night_amber_primary</item>
+
+        <item name="visionPillActiveBg">@color/night_root_black</item>
+        <item name="visionPillActiveTextColor">@color/night_amber_primary</item>
+        <item name="visionButtonPrimaryBg">@color/night_amber_primary</item>
+        <item name="visionPrimaryButtonTextColor">@color/night_amber_primary</item>
+        <item name="visionBadgeFill">@color/night_root_black</item>
+        <item name="visionBadgeStroke">@color/night_amber_track</item>
+        <item name="visionCardBg">@color/night_root_black</item>
+        <item name="visionCardStroke">@color/night_amber_track</item>
+        <item name="visionCardAltStroke">@color/night_amber_track</item>
+        <item name="visionButtonBg">@color/night_root_black</item>
+        <item name="visionButtonStroke">@color/night_amber_track</item>
+        <item name="visionPillInactiveBg">@color/night_root_black</item>
+        <item name="visionPillInactiveStroke">@color/night_amber_track</item>
+        <item name="visionDialogSurface">@color/night_root_black</item>
+        <item name="visionHeroTint">@color/night_amber_primary</item>
+        <item name="visionTrackOffColor">@color/night_amber_track</item>
+        <item name="visionNightTrackColor">@color/night_amber_track_visible</item>
+        <item name="visionCheckIconColor">@color/night_root_black</item>
+
+        <item name="visionCardDrawable">@drawable/bg_night_line</item>
+        <item name="visionCardAltDrawable">@drawable/bg_night_line</item>
+        <item name="visionPillActiveDrawable">@drawable/bg_night_line_strong</item>
+        <item name="visionPillInactiveDrawable">@drawable/bg_night_flat</item>
+        <item name="visionButtonDrawable">@drawable/bg_night_line</item>
+        <item name="visionPrimaryButtonDrawable">@drawable/bg_night_line_strong</item>
+        <item name="visionDangerButtonDrawable">@drawable/bg_night_line</item>
+        <item name="visionBadgeDrawable">@drawable/bg_night_line</item>
+        <item name="visionBadgeNeutralDrawable">@drawable/bg_night_flat</item>
+        <item name="visionInputDrawable">@drawable/bg_night_line</item>
+        <item name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Night</item>
+        <item name="visionRailActiveDrawable">@drawable/bg_night_line_strong</item>
+        <item name="visionHeroDrawable">@drawable/bg_night_ring</item>
+        <item name="visionMicDrawable">@drawable/bg_night_ring_muted</item>
+    </style>
+
     <!-- Kutu ve terminal temaları -->
     <style name="Theme.Vision.Obsidian" parent="Base.Theme.Vision">
         <item name="visionBackground">@color/obsidian_background</item>

@@ -158,7 +158,7 @@ class MainActivity : AppCompatActivity() {
                 renderDashboard()
             },
             onRemoveRequest = { pc ->
-                AlertDialog.Builder(this, ThemeRes.resId(this, R.attr.visionDialogTheme))
+                AlertDialog.Builder(this, ThemeRes.dialogThemeRes(this, isNightOrEcoVisual()))
                     .setTitle(getString(R.string.monitor_remove_title, pc.name))
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.monitor_remove) { _, _ ->
@@ -1137,7 +1137,7 @@ class MainActivity : AppCompatActivity() {
                 append("\n\nUyarı: Ekran/yük tüketimi giriş gücünü aşıyor. Daha güçlü USB portu veya Dengeli profil önerilir.")
             }
         }
-        AlertDialog.Builder(this, ThemeRes.resId(this, R.attr.visionDialogTheme))
+        AlertDialog.Builder(this, ThemeRes.dialogThemeRes(this, isNightOrEcoVisual()))
             .setTitle(R.string.battery_detail_title)
             .setMessage(message)
             .setPositiveButton(R.string.battery_detail_close, null)
@@ -2369,7 +2369,7 @@ class MainActivity : AppCompatActivity() {
             }
             "${it.name}: ${getString(state)}"
         }
-        AlertDialog.Builder(this, ThemeRes.resId(this, R.attr.visionDialogTheme))
+        AlertDialog.Builder(this, ThemeRes.dialogThemeRes(this, isNightOrEcoVisual()))
             .setTitle(R.string.services_title)
             .setMessage(lines)
             .setPositiveButton(R.string.battery_detail_close, null)
@@ -2404,7 +2404,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showActionConfirm(action: ActionItem) {
-        AlertDialog.Builder(this, ThemeRes.resId(this, R.attr.visionDialogTheme))
+        AlertDialog.Builder(this, ThemeRes.dialogThemeRes(this, isNightOrEcoVisual()))
             .setTitle(R.string.action_confirm_title)
             .setMessage(action.label)
             .setPositiveButton(R.string.action_confirm_run) { _, _ -> executeAction(action) }

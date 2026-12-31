@@ -6,6 +6,9 @@ import android.graphics.drawable.InsetDrawable
 import android.util.TypedValue
 import android.view.View
 import android.view.ViewOutlineProvider
+import androidx.annotation.StyleRes
+import androidx.appcompat.view.ContextThemeWrapper
+import com.vision.kiosk.R
 import kotlin.math.roundToInt
 
 /** Tema `?attr/vision...` değerlerini çalışma zamanında çözen yardımcı. */
@@ -80,4 +83,13 @@ object ThemeRes {
         val tv = TypedValue()
         return if (context.theme.resolveAttribute(attr, tv, true)) tv.resourceId else 0
     }
+
+    /** Diyalog teması: gece modunda `ThemeOverlay.Vision.Dialog.Night`, gündüzde aktif tema overlay'i. */
+    @StyleRes
+    fun dialogThemeRes(context: Context, night: Boolean): Int =
+        if (night) R.style.ThemeOverlay_Vision_Dialog_Night else resId(context, R.attr.visionDialogTheme)
+
+    /** Gece modunda `Theme.Vision.Night` ile sarmalanmış bağlam, gündüzde özgün bağlam döner. */
+    fun themedContext(context: Context, night: Boolean): Context =
+        if (night) ContextThemeWrapper(context, R.style.Theme_Vision_Night) else context
 }
