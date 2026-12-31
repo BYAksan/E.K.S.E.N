@@ -764,4 +764,73 @@ class MediaReceiverServerTest {
             srv1.stop()
         }
     }
+
+    @Test
+    fun authChallenge_provesServerIdentityAndRejectsUnknownOrDuplicate() = runBlocking {
+        val srv = MediaReceiverServer(port = 0, pairingManager = pairingManager)
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val pin = pairingManager.generatePin()
+        val token = ((MediaProtocol.parseLine(pairOverTcp(port, pin, "pc-auth", "Auth-PC")) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.PairedResponse).token
+
+        // 1) Unknown device is rejected with unauthorized
+        Socket("127.0.0.1", port).use { sock ->
+            sock.soTimeout = 3_000
+            val req = """{"type":"auth_challenge","device_id":"unknown","nonce":"0123456789abcdef0123456789abcdef"}""" + "\n"
+            sock.getOutputStream().write(req.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+            val line = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8)).readLine()
+            val parsed = MediaProtocol.parseLine(line) as MediaProtocol.ParseResult.Ok
+            assertEquals(MediaProtocol.ERR_UNAUTHORIZED, (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason)
+        }
+
+        // 2) Known device gets valid HMAC-SHA256(sha256Hex(token), "deviceId:nonce") proof, then completes auth
+        Socket("127.0.0.1", port).use { sock ->
+            sock.soTimeout = 3_000
+            val nonce = "fedcba9876543210fedcba9876543210"
+            val req = """{"type":"auth_challenge","device_id":"pc-auth","nonce":"$nonce"}""" + "\n"
+            sock.getOutputStream().write(req.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+
+            val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+            val challengeResp = MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok
+            val authOk = challengeResp.message as MediaProtocol.MediaMessage.AuthOk
+            assertEquals(nonce, authOk.nonce)
+            val expectedProof = MediaPairingManager.hmacSha256Hex(
+                MediaPairingManager.sha256Hex(token),
+                "pc-auth:$nonce"
+            )
+            assertEquals(expectedProof, authOk.proof)
+
+            // Duplicate auth_challenge before auth is rejected with bad_request
+            sock.getOutputStream().write(req.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+            val dupResp = MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok
+            assertEquals(MediaProtocol.ERR_BAD_REQUEST, (dupResp.message as MediaProtocol.MediaMessage.ErrorMessage).reason)
+        }
+
+        // 3) Valid auth_challenge followed by auth establishes authenticated session
+        Socket("127.0.0.1", port).use { sock ->
+            sock.soTimeout = 3_000
+            val nonce = "00112233445566778899aabbccddeeff"
+            val challenge = """{"type":"auth_challenge","device_id":"pc-auth","nonce":"$nonce"}""" + "\n"
+            sock.getOutputStream().write(challenge.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+
+            val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+            val authOk = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.AuthOk
+            assertEquals(nonce, authOk.nonce)
+
+            val auth = """{"type":"auth","device_id":"pc-auth","device_name":"Auth-PC","token":"$token"}""" + "\n"
+            val ping = """{"type":"ping"}""" + "\n"
+            sock.getOutputStream().write((auth + ping).toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+            val pong = MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok
+            assertEquals(MediaProtocol.MediaMessage.Pong, pong.message)
+        }
+    }
 }

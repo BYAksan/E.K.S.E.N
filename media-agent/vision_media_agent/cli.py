@@ -159,7 +159,11 @@ async def _run_pair_async(
         config.device_name = name_override.strip()
 
     try:
-        host, port = await resolve_tablet_endpoint(config, host_override=host_override)
+        host, port = await resolve_tablet_endpoint(
+            config,
+            host_override=host_override,
+            prefer_mdns=True,
+        )
         await pair_once(
             host=host,
             port=port,

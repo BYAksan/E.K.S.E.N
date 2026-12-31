@@ -1,4 +1,4 @@
-"""Tablet endpoint discovery: --host override -> mDNS -> cached last_host."""
+"""Tablet endpoint discovery: --host override -> pinned last_host -> mDNS fallback."""
 
 from __future__ import annotations
 
@@ -126,18 +126,26 @@ async def resolve_tablet_endpoint(
     host_override: str | None = None,
     mdns_timeout: float = 3.0,
     mdns_fn: Callable[[float], Awaitable[tuple[str, int] | None]] | None = None,
+    *,
+    prefer_mdns: bool = False,
 ) -> tuple[str, int]:
-    """Resolve tablet ``(host, port)`` using --host -> mDNS -> cached last_host."""
+    """Resolve tablet ``(host, port)`` with pinned ``last_host`` priority for paired agents."""
     if host_override is not None and host_override.strip():
         return parse_host_override(host_override, default_port=config.port)
+
+    is_paired = bool(config.token and config.token.strip())
+    pinned_host = config.last_host.strip() if config.last_host and config.last_host.strip() else None
+
+    if is_paired and pinned_host is not None and not prefer_mdns:
+        return pinned_host, config.port
 
     mdns_lookup = discover_via_mdns if mdns_fn is None else mdns_fn
     mdns_result = await mdns_lookup(mdns_timeout)
     if mdns_result is not None:
         return mdns_result
 
-    if config.last_host and config.last_host.strip():
-        return config.last_host.strip(), config.port
+    if pinned_host is not None:
+        return pinned_host, config.port
 
     raise DiscoveryError(
         "Tablet not found via mDNS (_vision-media._tcp.local.) or cached config.json; pass --host <IP>."

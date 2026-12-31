@@ -16,9 +16,12 @@ from pathlib import Path
 from vision_media_agent.client import (
     PairingError,
     ProtocolError,
+    ServerAuthError,
+    UnauthorizedError,
     decode_ndjson_line,
     encode_ndjson_line,
     pair_once,
+    verify_server_identity,
 )
 from vision_media_agent.config import AgentConfig, load_config, save_config
 from vision_media_agent.discovery import discover_via_mdns
@@ -52,13 +55,22 @@ def say(text: str) -> None:
         subprocess.run(["notify-send", TITLE, text], check=False)
 
 
-async def check_pairing(host: str, port: int, config: AgentConfig, wait: float = 2.0) -> str:
+async def check_pairing(
+    host: str,
+    port: int,
+    config: AgentConfig,
+    wait: float = 2.0,
+    *,
+    verify_server: bool = False,
+) -> str:
     """Return ``ok``, ``monitor``, ``unauthorized`` or ``unreachable`` for the saved token."""
     try:
         reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=5.0)
     except (OSError, asyncio.TimeoutError):
         return "unreachable"
     try:
+        if verify_server:
+            await verify_server_identity(reader, writer, config, timeout=max(wait, 2.0))
         writer.write(encode_ndjson_line({
             "type": "auth",
             "device_id": config.device_id,
@@ -78,7 +90,9 @@ async def check_pairing(host: str, port: int, config: AgentConfig, wait: float =
         if msg.get("type") == "role" and msg.get("role") == "monitor":
             return "monitor"
         return "unauthorized" if msg.get("type") == "error" else "ok"
-    except (OSError, ProtocolError):
+    except UnauthorizedError:
+        return "unauthorized"
+    except (OSError, ProtocolError, ServerAuthError):
         return "unreachable"
     finally:
         writer.close()
@@ -86,9 +100,7 @@ async def check_pairing(host: str, port: int, config: AgentConfig, wait: float =
 
 async def connect(config: AgentConfig, config_path: Path | None = None) -> bool:
     """Make ``config`` hold a pairing the tablet accepts, asking the user when needed."""
-    found = await discover_via_mdns()
-    if found:
-        config.last_host, config.port = found
+    tried_mdns = False
     while True:
         if config.last_host:
             state = (
@@ -98,6 +110,24 @@ async def connect(config: AgentConfig, config_path: Path | None = None) -> bool:
             )
         else:
             state = "unreachable"
+
+        if state == "unreachable" and not tried_mdns:
+            tried_mdns = True
+            found = await discover_via_mdns()
+            if found and found != (config.last_host, config.port):
+                if config.token:
+                    mdns_state = await check_pairing(
+                        found[0],
+                        found[1],
+                        config,
+                        verify_server=True,
+                    )
+                    if mdns_state in ("ok", "monitor"):
+                        config.last_host, config.port = found
+                        state = mdns_state
+                else:
+                    config.last_host, config.port = found
+                    state = "unauthorized"
         if state == "monitor":
             pin = ask(
                 "Bu bilgisayar şu an yalnızca izleniyor. Medya kontrolünü almak için tabletteki "
