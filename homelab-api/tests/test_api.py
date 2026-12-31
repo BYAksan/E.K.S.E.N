@@ -5,6 +5,7 @@ Her test `tmp_path` içinde izole TODOS_FILE ve NOTIFICATIONS_FILE kullanır.
 """
 
 import os
+import subprocess
 
 # Uygulama import edilmeden önce test anahtarı tanımlanır
 os.environ["HOMELAB_API_KEY"] = "test-secret-key"
@@ -14,6 +15,7 @@ os.environ["DOCKER_TIMEOUT_SECONDS"] = "2"
 import pytest
 from fastapi.testclient import TestClient
 
+from app import metrics
 from app.main import app
 
 API_KEY = "test-secret-key"
@@ -382,3 +384,269 @@ def test_create_todo_without_optional_fields_still_works(client):
     todo = next(t for t in state["todos"] if t["id"] == body["id"])
     assert todo["due_time"] is None
     assert todo["category"] is None
+
+
+# --- Toplu Docker / systemd servis kontrolleri ---
+
+
+def test_state_batches_10_mixed_services_into_at_most_two_subprocesses(client, monkeypatch):
+    """5 Docker + 5 systemd servisinde toplam subprocess.run çağrısı 2 olmalıdır."""
+    services = [
+        "adguard",
+        "sshd",
+        "jellyfin",
+        "cron",
+        "nginx",
+        "systemd-journald",
+        "redis",
+        "fail2ban",
+        "postgres",
+        "dockerd",
+    ]
+    monkeypatch.setenv("MONITORED_SERVICES", ",".join(services))
+    monkeypatch.setenv("DOCKER_TIMEOUT_SECONDS", "7")
+
+    which_calls: list[str] = []
+
+    def fake_which(cmd: str) -> str | None:
+        which_calls.append(cmd)
+        return f"/usr/bin/{cmd}"
+
+    run_calls: list[tuple[list[str], dict]] = []
+
+    def fake_run(cmd, **kwargs):
+        run_calls.append((list(cmd), kwargs))
+        if cmd[0] == "docker":
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=1,  # kısmi hata kodu: 5 konteyner var, 5 servis yok
+                stdout=(
+                    "/adguard\trunning\n"
+                    "/jellyfin\texited\n"
+                    "/nginx\trunning\n"
+                    "/redis\tpaused\n"
+                    "/postgres\trunning\n"
+                ),
+                stderr="Error: No such object: sshd\n",
+            )
+        if cmd[0] == "systemctl":
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=3,  # inactive/failed birimler nedeniyle 3 döner
+                stdout="active\ninactive\nfailed\ndeactivating\nunknown\n",
+                stderr="",
+            )
+        raise AssertionError(f"Beklenmeyen komut: {cmd}")
+
+    monkeypatch.setattr(metrics.shutil, "which", fake_which)
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+
+    r = client.get("/api/state", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+
+    assert len(run_calls) == 2
+    assert which_calls == ["docker", "systemctl"]
+
+    docker_cmd, docker_kwargs = run_calls[0]
+    assert docker_cmd == ["docker", "inspect", "-f", "{{.Name}}\t{{.State.Status}}", *services]
+    assert docker_kwargs["shell"] is False
+    assert docker_kwargs["timeout"] == 7
+
+    systemd_cmd, systemd_kwargs = run_calls[1]
+    assert systemd_cmd == ["systemctl", "is-active", "sshd", "cron", "systemd-journald", "fail2ban", "dockerd"]
+    assert systemd_kwargs["shell"] is False
+    assert systemd_kwargs["timeout"] == 7
+
+    assert [(s["name"], s["status"]) for s in body["services"]] == [
+        ("adguard", "running"),
+        ("sshd", "running"),
+        ("jellyfin", "stopped"),
+        ("cron", "stopped"),
+        ("nginx", "running"),
+        ("systemd-journald", "stopped"),
+        ("redis", "stopped"),
+        ("fail2ban", "stopped"),
+        ("postgres", "running"),
+        ("dockerd", "unknown"),
+    ]
+
+
+def test_check_services_docker_only_skips_systemctl(monkeypatch):
+    """Yalnızca Docker servislerinden oluşan listede systemctl hiç çağrılmaz."""
+    which_calls: list[str] = []
+    run_calls: list[list[str]] = []
+
+    def fake_which(cmd: str) -> str | None:
+        which_calls.append(cmd)
+        return f"/usr/bin/{cmd}"
+
+    def fake_run(cmd, **kwargs):
+        run_calls.append(list(cmd))
+        assert kwargs["shell"] is False
+        return subprocess.CompletedProcess(
+            args=cmd,
+            returncode=0,
+            stdout="/adguard\trunning\n/jellyfin\texited\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(metrics.shutil, "which", fake_which)
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+
+    result = metrics.check_services(["adguard", "jellyfin"], timeout=5)
+    assert result == [("adguard", "running"), ("jellyfin", "stopped")]
+    assert len(run_calls) == 1
+    assert run_calls[0][0] == "docker"
+    assert which_calls == ["docker"]
+
+
+def test_check_services_without_docker_calls_only_systemctl(monkeypatch):
+    """Docker kurulu değilse yalnızca tek bir systemctl is-active çağrısı çalışır."""
+    run_calls: list[list[str]] = []
+
+    def fake_which(cmd: str) -> str | None:
+        return None if cmd == "docker" else "/usr/bin/systemctl"
+
+    def fake_run(cmd, **kwargs):
+        run_calls.append(list(cmd))
+        assert kwargs["shell"] is False
+        return subprocess.CompletedProcess(
+            args=cmd,
+            returncode=3,
+            stdout="active\ninactive\nactivating\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(metrics.shutil, "which", fake_which)
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+
+    result = metrics.check_services(["sshd", "cron", "booting"], timeout=5)
+    assert result == [("sshd", "running"), ("cron", "stopped"), ("booting", "unknown")]
+    assert len(run_calls) == 1
+    assert run_calls[0] == ["systemctl", "is-active", "sshd", "cron", "booting"]
+
+
+def test_check_services_deduplicates_cli_args_and_preserves_order(monkeypatch):
+    """Tekrar eden servis adları CLI çağrısında tekilleştirilir, çıktı sırası korunur."""
+    run_calls: list[list[str]] = []
+    which_calls: list[str] = []
+
+    def fake_which(cmd: str) -> str | None:
+        which_calls.append(cmd)
+        return f"/usr/bin/{cmd}"
+
+    def fake_run(cmd, **kwargs):
+        run_calls.append(list(cmd))
+        if cmd[0] == "docker":
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=1,
+                stdout="/adguard\trunning\n",
+                stderr="",
+            )
+        return subprocess.CompletedProcess(
+            args=cmd,
+            returncode=0,
+            stdout="active\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(metrics.shutil, "which", fake_which)
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+
+    result = metrics.check_services(["adguard", "sshd", "adguard", "sshd"])
+    assert result == [
+        ("adguard", "running"),
+        ("sshd", "running"),
+        ("adguard", "running"),
+        ("sshd", "running"),
+    ]
+    assert which_calls == ["docker", "systemctl"]
+    assert run_calls == [
+        ["docker", "inspect", "-f", "{{.Name}}\t{{.State.Status}}", "adguard", "sshd"],
+        ["systemctl", "is-active", "sshd"],
+    ]
+
+
+def test_check_services_systemd_line_mismatch_falls_back_to_unknown(monkeypatch):
+    """systemctl satır sayısı eşleşmezse çözülemeyen servisler unknown olur."""
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: f"/usr/bin/{cmd}")
+
+    def fake_run(cmd, **kwargs):
+        if cmd[0] == "docker":
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=1,
+                stdout="/adguard\trunning\n",
+                stderr="",
+            )
+        return subprocess.CompletedProcess(
+            args=cmd,
+            returncode=3,
+            stdout="active\n",  # 2 servis soruldu, 1 satır döndü
+            stderr="",
+        )
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+
+    result = metrics.check_services(["adguard", "sshd", "cron"])
+    assert result == [("adguard", "running"), ("sshd", "unknown"), ("cron", "unknown")]
+
+
+def test_check_services_handles_timeout_oserror_and_unexpected_errors(monkeypatch):
+    """TimeoutExpired, OSError ve beklenmeyen hatalar sızmaz; servisler unknown olur."""
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: f"/usr/bin/{cmd}")
+
+    # 1) Docker zaman aşımına uğrarsa systemd yine de çalışabilir
+    def fake_run_docker_timeout(cmd, **kwargs):
+        if cmd[0] == "docker":
+            raise subprocess.TimeoutExpired(cmd=cmd, timeout=2)
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="active\n", stderr="")
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run_docker_timeout)
+    assert metrics.check_services(["sshd"], timeout=2) == [("sshd", "running")]
+
+    # 2) Systemd OSError fırlatırsa Docker sonuçları korunur, kalanlar unknown olur
+    def fake_run_systemd_oserror(cmd, **kwargs):
+        if cmd[0] == "docker":
+            return subprocess.CompletedProcess(
+                args=cmd, returncode=1, stdout="/adguard\trunning\n", stderr=""
+            )
+        raise OSError("systemctl failed")
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run_systemd_oserror)
+    assert metrics.check_services(["adguard", "sshd"], timeout=2) == [
+        ("adguard", "running"),
+        ("sshd", "unknown"),
+    ]
+
+    # 3) Beklenmeyen istisnada hiçbir hata sızmaz
+    def fake_run_unexpected(cmd, **kwargs):
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run_unexpected)
+    assert metrics.check_services(["adguard", "sshd"], timeout=2) == [
+        ("adguard", "unknown"),
+        ("sshd", "unknown"),
+    ]
+
+
+def test_check_services_empty_list_makes_no_subprocess_calls(monkeypatch):
+    """Boş servis listesi hiçbir CLI veya which çağrısı yapmaz."""
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: (_ for _ in ()).throw(AssertionError(cmd)))
+    monkeypatch.setattr(metrics.subprocess, "run", lambda *a, **kw: (_ for _ in ()).throw(AssertionError(a)))
+    assert metrics.check_services([]) == []
+
+
+def test_single_check_service_backward_compatible(monkeypatch):
+    """Tekil check_service() geriye dönük uyumluluk için mevcut davranışını korur."""
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: f"/usr/bin/{cmd}")
+
+    def fake_run(cmd, **kwargs):
+        if cmd[0] == "docker":
+            return subprocess.CompletedProcess(args=cmd, returncode=1, stdout="", stderr="")
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="active\n", stderr="")
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+    assert metrics.check_service("sshd", timeout=3) == "running"

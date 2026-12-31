@@ -16,7 +16,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 
 from .actions import list_actions, run_action
 from .config import get_settings, parse_configured_apps
-from .metrics import check_service, get_host_metrics
+from .metrics import check_services, get_host_metrics
 from .models import ActionResult, AppShortcutItem, HomelabState, NotificationCreate, NotificationItem, ServiceItem, TodoCreate, TodoItem
 from .notifications import NotificationStore
 from .todos import TodoStore
@@ -60,8 +60,8 @@ def get_state() -> HomelabState:
         timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         host=get_host_metrics(),
         services=[
-            ServiceItem(name=name, status=check_service(name, settings.docker_timeout))
-            for name in settings.monitored_services
+            ServiceItem(name=name, status=status)
+            for name, status in check_services(settings.monitored_services, settings.docker_timeout)
         ],
         actions=list_actions(),
         todos=todo_store.list(),
