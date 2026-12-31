@@ -3,7 +3,6 @@ package com.vision.kiosk.ui.controllers
 import android.net.Uri
 import android.content.ActivityNotFoundException
 import android.Manifest
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -49,6 +48,8 @@ import com.vision.kiosk.model.AiProfile
 import com.vision.kiosk.model.ChatMessage
 import com.vision.kiosk.ui.AiMessageFormatter
 import com.vision.kiosk.ui.FormatSpan
+import com.vision.kiosk.ui.KioskFormDialog
+import com.vision.kiosk.ui.KioskFormValidators
 import com.vision.kiosk.ui.SplitAiContent
 import com.vision.kiosk.ui.ThemeRes
 import kotlinx.coroutines.CoroutineScope
@@ -683,23 +684,23 @@ class AiTabController(
     }
 
     private fun showEditHermesUrlDialog() {
-        val edit = EditText(context).apply {
-            setText(currentHermesUrl())
-            hint = context.getString(R.string.ai_hermes_edit_url_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setSingleLine(true)
-            minHeight = (48 * context.resources.displayMetrics.density).toInt()
-            setPadding(24, 16, 24, 16)
-        }
-        AlertDialog.Builder(context, ThemeRes.resId(context, R.attr.visionDialogTheme))
-            .setTitle(R.string.ai_hermes_edit_url_title)
-            .setView(edit)
-            .setPositiveButton(R.string.apps_add_shortcut_save) { _, _ ->
-                val raw = edit.text?.toString()?.trim().orEmpty()
-                if (!AppShortcutsRegistry.isAllowedUrl(raw)) {
-                    Toast.makeText(context, R.string.ai_hermes_invalid_url, Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
+        KioskFormDialog.showSingleField(
+            context = context,
+            title = context.getString(R.string.ai_hermes_edit_url_title),
+            initialValue = currentHermesUrl(),
+            hint = context.getString(R.string.ai_hermes_edit_url_hint),
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            positiveTextRes = R.string.apps_add_shortcut_save,
+            negativeTextRes = R.string.cancel,
+            validate = { raw ->
+                KioskFormValidators.validateRequiredUrl(
+                    raw = raw,
+                    emptyError = context.getString(R.string.ai_hermes_invalid_url),
+                    invalidError = context.getString(R.string.ai_hermes_invalid_url)
+                )
+            },
+            onSubmit = { value ->
+                val raw = value.trim()
                 prefs.hermesWebUrl = raw
                 hermesUrlChip.text = raw
                 hermesHost.destroy()
@@ -707,8 +708,7 @@ class AiTabController(
                     ensureHermesWebView()
                 }
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        )
     }
 
     // ------------------------------------------------------------- Setup UI

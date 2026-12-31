@@ -8,7 +8,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -40,9 +39,11 @@ class LocationPicker(
             setHintTextColor(color(R.attr.visionTextMuted))
             backgroundTintList = ColorStateList.valueOf(color(R.attr.visionBorderColor))
             textSize = 16f
-            isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_SEARCH
+        }
+        KioskInputField.attachSearchAction(field) { text ->
+            query = text
+            fill()
         }
         field.doAfterTextChanged {
             query = it.toString()

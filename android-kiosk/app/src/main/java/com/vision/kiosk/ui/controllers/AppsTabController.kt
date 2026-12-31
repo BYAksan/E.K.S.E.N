@@ -3,7 +3,7 @@ package com.vision.kiosk.ui.controllers
 import android.util.TypedValue
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Drawable
-import android.app.AlertDialog
+import androidx.appcompat.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -18,7 +18,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -33,6 +32,8 @@ import com.vision.kiosk.data.VisionPrefs
 import com.vision.kiosk.model.AppShortcut
 import com.vision.kiosk.model.HomelabState
 import com.vision.kiosk.ui.AppsCardRenderState
+import com.vision.kiosk.ui.KioskFormDialog
+import com.vision.kiosk.ui.KioskFormValidators
 import com.vision.kiosk.ui.PackageInstallCache
 import com.vision.kiosk.ui.ThemeRes
 import kotlinx.coroutines.CoroutineScope
@@ -572,45 +573,47 @@ class AppsTabController(
     }
 
     private fun showAddShortcutDialog() {
-        val form = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(4))
-        }
-        val titleEdit = EditText(context).apply {
-            hint = context.getString(R.string.apps_add_shortcut_name_hint)
-            setSingleLine(true)
-            minHeight = dp(48)
-        }
-        val urlEdit = EditText(context).apply {
-            hint = context.getString(R.string.apps_add_shortcut_url_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setSingleLine(true)
-            minHeight = dp(48)
-        }
-        val subtitleEdit = EditText(context).apply {
-            hint = context.getString(R.string.apps_add_shortcut_subtitle_hint)
-            setSingleLine(true)
-            minHeight = dp(48)
-        }
-        form.addView(titleEdit)
-        form.addView(urlEdit)
-        form.addView(subtitleEdit)
+        val titleFieldId = "title"
+        val urlFieldId = "url"
+        val subtitleFieldId = "subtitle"
 
-        AlertDialog.Builder(context, ThemeRes.resId(context, R.attr.visionDialogTheme))
-            .setTitle(R.string.apps_add_shortcut_title)
-            .setView(form)
-            .setPositiveButton(R.string.apps_add_shortcut_save) { _, _ ->
-                val title = titleEdit.text?.toString()?.trim().orEmpty()
-                val url = urlEdit.text?.toString()?.trim().orEmpty()
-                val subtitle = subtitleEdit.text?.toString()?.trim().orEmpty()
-                if (title.isEmpty() || !AppShortcutsRegistry.isAllowedUrl(url)) {
-                    showStatus(context.getString(R.string.apps_add_shortcut_invalid))
-                    return@setPositiveButton
-                }
+        KioskFormDialog.show(
+            context = context,
+            title = context.getString(R.string.apps_add_shortcut_title),
+            fields = listOf(
+                KioskFormDialog.FieldSpec(
+                    id = titleFieldId,
+                    hint = context.getString(R.string.apps_add_shortcut_name_hint)
+                ),
+                KioskFormDialog.FieldSpec(
+                    id = urlFieldId,
+                    hint = context.getString(R.string.apps_add_shortcut_url_hint),
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                ),
+                KioskFormDialog.FieldSpec(
+                    id = subtitleFieldId,
+                    hint = context.getString(R.string.apps_add_shortcut_subtitle_hint)
+                )
+            ),
+            positiveTextRes = R.string.apps_add_shortcut_save,
+            negativeTextRes = R.string.cancel,
+            validate = { values ->
+                KioskFormValidators.validateShortcutForm(
+                    title = values[titleFieldId].orEmpty(),
+                    url = values[urlFieldId].orEmpty(),
+                    titleFieldId = titleFieldId,
+                    urlFieldId = urlFieldId,
+                    titleEmptyError = context.getString(R.string.form_title_required),
+                    invalidUrlError = context.getString(R.string.form_invalid_url)
+                )
+            },
+            onSubmit = { values ->
+                val title = values[titleFieldId].orEmpty().trim()
+                val url = values[urlFieldId].orEmpty().trim()
+                val subtitle = values[subtitleFieldId].orEmpty().trim()
                 addCustomShortcut(title, url, subtitle)
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        )
     }
 
     private fun addCustomShortcut(title: String, url: String, subtitle: String) {
