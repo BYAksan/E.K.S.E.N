@@ -45,15 +45,7 @@ class MonitorController(
     /** Gece ve eko modunda zemin siyah; tema renkleri yerine kehribar kullanılır. */
     var night = false
 
-    private fun color(attr: Int): Int = if (!night) ThemeRes.color(context, attr) else ContextCompat.getColor(
-        context,
-        when (attr) {
-            R.attr.visionTextPrimary, R.attr.visionDanger, R.attr.visionWarning -> R.color.night_amber_primary
-            R.attr.visionDividerColor, R.attr.visionBorderColor -> R.color.night_amber_track
-            R.attr.visionAccent -> R.color.night_amber_primary
-            else -> R.color.night_amber_secondary
-        }
-    )
+    private fun color(attr: Int): Int = ThemeRes.color(context, attr, night)
 
     private fun applyColors(row: ItemMonitorPcBinding) {
         row.monitorName.setTextColor(color(R.attr.visionTextPrimary))

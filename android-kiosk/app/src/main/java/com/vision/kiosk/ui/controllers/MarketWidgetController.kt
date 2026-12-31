@@ -193,26 +193,31 @@ class MarketWidgetController(
     }
 
     fun applyTheme(themeRes: ThemeRes = ThemeRes) {
-        headerTitle.setTextColor(themeRes.color(context, R.attr.visionTextPrimary))
-        statusLabel.setTextColor(themeRes.color(context, R.attr.visionTextMuted))
+        containerView.background = if (isNightMode) {
+            ContextCompat.getDrawable(context, R.drawable.bg_night_flat)
+        } else {
+            null
+        }
+        headerTitle.setTextColor(themeRes.color(context, R.attr.visionTextPrimary, isNightMode))
+        statusLabel.setTextColor(themeRes.color(context, R.attr.visionTextMuted, isNightMode))
         refreshButton.imageTintList = ColorStateList.valueOf(
-            themeRes.color(context, R.attr.visionTextMuted)
+            themeRes.color(context, R.attr.visionTextMuted, isNightMode)
         )
-        dividerView.setBackgroundColor(themeRes.color(context, R.attr.visionDividerColor))
-        emptyLabel.setTextColor(themeRes.color(context, R.attr.visionTextMuted))
+        dividerView.setBackgroundColor(themeRes.color(context, R.attr.visionDividerColor, isNightMode))
+        emptyLabel.setTextColor(themeRes.color(context, R.attr.visionTextMuted, isNightMode))
         if (themeRes.bool(context, R.attr.visionIsMonospace)) {
             headerTitle.typeface = Typeface.MONOSPACE
             statusLabel.typeface = Typeface.MONOSPACE
             emptyLabel.typeface = Typeface.MONOSPACE
         }
-        containerView.alpha = if (isNightMode) 0.18f else 1.0f
+        containerView.alpha = 1.0f
         renderState()
     }
 
     fun applyNightMode(enabled: Boolean) {
         isNightMode = enabled
-        // Bilgi Paneli kartlarıyla uyumlu sönümleme (0.18f)
-        containerView.alpha = if (enabled) 0.18f else 1.0f
+        containerView.alpha = 1.0f
+        applyTheme()
     }
 
     fun release() {
@@ -248,9 +253,11 @@ class MarketWidgetController(
         }
 
         val inflater = LayoutInflater.from(context)
-        val successColor = ThemeRes.color(context, R.attr.visionSuccess)
-        val dangerColor = ThemeRes.color(context, R.attr.visionDanger)
-        val mutedColor = ThemeRes.color(context, R.attr.visionTextMuted)
+        val primaryColor = ThemeRes.color(context, R.attr.visionTextPrimary, isNightMode)
+        val bodyColor = ThemeRes.color(context, R.attr.visionTextBody, isNightMode)
+        val successColor = ThemeRes.color(context, R.attr.visionSuccess, isNightMode)
+        val dangerColor = ThemeRes.color(context, R.attr.visionDanger, isNightMode)
+        val mutedColor = ThemeRes.color(context, R.attr.visionTextMuted, isNightMode)
         val isMono = ThemeRes.bool(context, R.attr.visionIsMonospace)
 
         for (quote in lastQuotes) {
@@ -261,8 +268,11 @@ class MarketWidgetController(
             val changeTv = row.findViewById<TextView>(R.id.marketQuoteChange)
 
             nameTv.text = quote.displayName
+            nameTv.setTextColor(bodyColor)
             closedBadge.visibility = if (quote.isMarketClosed) View.VISIBLE else View.GONE
+            closedBadge.setTextColor(mutedColor)
             priceTv.text = formatPrice(quote)
+            priceTv.setTextColor(primaryColor)
 
             val chg = quote.changePercent
             val sign = if (chg > 0.005) "+" else ""

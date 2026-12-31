@@ -852,18 +852,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupGauges() {
         val d = binding.dashboard
-        val track = ThemeRes.color(this, R.attr.visionBorderColor)
-        val fill = ThemeRes.color(this, R.attr.visionTextPrimary)
-        val warn = ThemeRes.color(this, R.attr.visionWarning)
-        val danger = ThemeRes.color(this, R.attr.visionDanger)
-        val mark = ThemeRes.color(this, R.attr.visionAccent)
-        for (g in listOf(d.cpuGauge, d.ramGauge, d.diskGauge, d.tempGauge)) {
-            g.setColors(track = track, fill = fill, warnColor = warn, dangerColor = danger, tickColor = mark)
-        }
+        styleGauges(isNightOrEcoVisual())
         d.ramGauge.setThresholds(warnAt = -1f, dangerAt = 0.90f)
         d.diskGauge.setThresholds(warnAt = -1f, dangerAt = 0.90f)
         d.tempGauge.setThresholds(warnAt = 0.60f, dangerAt = 0.80f)
         d.servicesSummaryRow.setOnClickListener { showServicesDialog() }
+    }
+
+    private fun styleGauges(night: Boolean) {
+        val d = binding.dashboard
+        val track = ThemeRes.color(this, R.attr.visionBorderColor, night)
+        val fill = ThemeRes.color(this, R.attr.visionTextPrimary, night)
+        val warn = ThemeRes.color(this, R.attr.visionWarning, night)
+        val danger = ThemeRes.color(this, R.attr.visionDanger, night)
+        val mark = ThemeRes.color(this, R.attr.visionAccent, night)
+        for (g in listOf(d.cpuGauge, d.ramGauge, d.diskGauge, d.tempGauge)) {
+            g.setColors(track = track, fill = fill, warnColor = warn, dangerColor = danger, tickColor = mark)
+        }
     }
 
     private fun applyMonospaceRecursive(view: View) {
@@ -1050,7 +1055,11 @@ class MainActivity : AppCompatActivity() {
         binding.topBar.setBackgroundColor(
             if (active) rootBlack else ThemeRes.color(this, R.attr.visionTopBarBg)
         )
-        binding.topBar.alpha = if (active) 0.55f else 1.0f
+        binding.topBar.alpha = 1.0f
+        binding.topBarDivider.setBackgroundColor(ThemeRes.color(this, R.attr.visionDividerColor, active))
+        binding.btnSettings.imageTintList = ColorStateList.valueOf(
+            ThemeRes.color(this, R.attr.visionTextPrimary, active)
+        )
 
         val amberPrimary = ContextCompat.getColor(this, R.color.night_amber_primary)
         val amberSecondary = ContextCompat.getColor(this, R.color.night_amber_secondary)
@@ -1070,10 +1079,7 @@ class MainActivity : AppCompatActivity() {
         dash.monitorHint.setTextColor(if (active) amberSecondary else textSecondary)
         dash.monitorAddInfo.setTextColor(if (active) amberSecondary else textSecondary)
         dash.monitorAdd.setTextColor(if (active) amberSecondary else ThemeRes.color(this, R.attr.visionAccent))
-        if (monitorController.night != active) {
-            monitorController.night = active
-            renderDashboard()
-        }
+        monitorController.night = active
 
         // Sekme 1 — MagicMirror
         val mm = binding.magicMirror
@@ -1095,8 +1101,8 @@ class MainActivity : AppCompatActivity() {
         }
         mm.mmDayStrip.setNight(active)
         MirrorScene.apply(mm, shownTheme(), night = active)
-        binding.infoPanel.infoRainNote.alpha = if (active) 0.4f else 1.0f
-        val mmAlpha = if (active) 0.95f else 1.0f
+        binding.infoPanel.infoRainNote.alpha = 1.0f
+        val mmAlpha = 1.0f
         mm.mmClockHour.alpha = mmAlpha
         mm.mmClockColon.alpha = mmAlpha
         mm.mmClockMinute.alpha = mmAlpha
@@ -1125,18 +1131,17 @@ class MainActivity : AppCompatActivity() {
         info.infoClockMinute.alpha = mmAlpha
         info.infoSeconds.alpha = mmAlpha
         info.infoDate.alpha = mmAlpha
-        val cardDim = if (active) 0.18f else 1.0f
-        info.infoWeatherCard.alpha = cardDim
-        info.notificationsCard.alpha = cardDim
-        info.todoCard.alpha = cardDim
-        info.healthBar.alpha = cardDim
+        info.infoWeatherCard.alpha = 1.0f
+        info.notificationsCard.alpha = 1.0f
+        info.todoCard.alpha = 1.0f
+        info.healthBar.alpha = 1.0f
+        applyInfoPanelVisualState(active)
         marketController.applyNightMode(active)
 
         // Sekme 3 — Homelab
-        // Monitör listesi kehribar renkle zaten loş; sunucu görünümü tema renklerinde olduğu için kısılır.
-        val serverDim = if (active) 0.25f else 1.0f
-        binding.dashboard.dashboardOnlineContainer.alpha = serverDim
-        binding.dashboard.dashboardOfflineContainer.alpha = serverDim
+        binding.dashboard.dashboardOnlineContainer.alpha = 1.0f
+        binding.dashboard.dashboardOfflineContainer.alpha = 1.0f
+        applyDashboardVisualState(active)
 
         // Sekme 4, 5, 6
         aiController.applyNightMode(active)
@@ -1153,10 +1158,94 @@ class MainActivity : AppCompatActivity() {
         val c = Calendar.getInstance()
         applyClockDrift(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
 
-        if (!active) {
-            renderWeather()
-            renderAll()
+        renderNotifFilterChips()
+        renderWeather()
+        renderAll()
+    }
+
+    private fun applyInfoPanelVisualState(night: Boolean) {
+        val info = binding.infoPanel
+        val primary = ThemeRes.color(this, R.attr.visionTextPrimary, night)
+        val body = ThemeRes.color(this, R.attr.visionTextBody, night)
+        val secondary = ThemeRes.color(this, R.attr.visionTextSecondary, night)
+        val muted = ThemeRes.color(this, R.attr.visionTextMuted, night)
+        val divider = ThemeRes.color(this, R.attr.visionDividerColor, night)
+        val danger = ThemeRes.color(this, R.attr.visionDanger, night)
+        val accent = ThemeRes.color(this, R.attr.visionAccent, night)
+
+        // Hava durumu kartı
+        info.infoWeatherCard.background = if (night) ContextCompat.getDrawable(this, R.drawable.bg_night_flat) else null
+        info.btnWeatherRefresh.imageTintList = ColorStateList.valueOf(muted)
+        info.infoWeatherTemp.setTextColor(primary)
+        info.infoWeatherCity.setTextColor(secondary)
+        info.infoWeatherDesc.setTextColor(body)
+        info.infoWeatherRange.setTextColor(secondary)
+        info.infoWeatherWind.setTextColor(muted)
+        info.infoRainNote.setTextColor(secondary)
+
+        // Ayırıcılar
+        info.infoHeaderDivider.setBackgroundColor(divider)
+        info.notifHeaderDivider.setBackgroundColor(divider)
+        info.infoDivider1.setBackgroundColor(divider)
+        info.todoHeaderDivider.setBackgroundColor(divider)
+        info.infoDivider2.setBackgroundColor(divider)
+
+        // Bildirimler kartı
+        info.notificationsCard.background = if (night) ContextCompat.getDrawable(this, R.drawable.bg_night_flat) else null
+        info.notificationsTitle.setTextColor(primary)
+        info.notificationsCountBadge.background = ThemeRes.drawable(this, R.attr.visionBadgeNeutralDrawable, night)
+        info.notificationsCountBadge.setTextColor(secondary)
+        info.notificationsCriticalBadge.background = ThemeRes.drawable(this, R.attr.visionBadgeNeutralDrawable, night)
+        info.notificationsCriticalBadge.setTextColor(danger)
+        info.notificationsEmpty.setTextColor(muted)
+        info.notifFeedbackBanner.background = ThemeRes.drawable(this, R.attr.visionBadgeNeutralDrawable, night)
+        info.notifFeedbackBanner.setTextColor(accent)
+
+        // Yapılacaklar kartı
+        info.todoCard.background = if (night) ContextCompat.getDrawable(this, R.drawable.bg_night_flat) else null
+        info.todoTitle.setTextColor(primary)
+        info.todoCountBadge.background = ThemeRes.drawable(this, R.attr.visionBadgeNeutralDrawable, night)
+        info.todoCountBadge.setTextColor(secondary)
+        info.todoEmpty.setTextColor(muted)
+
+        // Alt sağlık şeridi
+        info.healthBar.background = if (night) {
+            ContextCompat.getDrawable(this, R.drawable.bg_night_line)
+        } else {
+            ThemeRes.drawable(this, R.attr.visionCardDrawable)
         }
+        info.healthCpu.setTextColor(primary)
+        info.healthRam.setTextColor(secondary)
+    }
+
+    private fun applyDashboardVisualState(night: Boolean) {
+        val d = binding.dashboard
+        val primary = ThemeRes.color(this, R.attr.visionTextPrimary, night)
+        val secondary = ThemeRes.color(this, R.attr.visionTextSecondary, night)
+        val muted = ThemeRes.color(this, R.attr.visionTextMuted, night)
+
+        // Çevrimdışı kart
+        d.dashboardOfflineCard.background = if (night) {
+            ContextCompat.getDrawable(this, R.drawable.bg_night_line)
+        } else {
+            ThemeRes.drawable(this, R.attr.visionCardDrawable)
+        }
+        d.offlineIcon.imageTintList = ColorStateList.valueOf(muted)
+        d.offlineTitle.setTextColor(primary)
+        d.offlineDetail.setTextColor(secondary)
+
+        // Çevrimiçi sunucu görünümü
+        d.dashHeadline.setTextColor(primary)
+        d.tvUptime.setTextColor(muted)
+        d.diskLabel.setTextColor(muted)
+        d.cpuLabel.setTextColor(muted)
+        d.ramLabel.setTextColor(muted)
+        d.tempLabel.setTextColor(muted)
+        d.tvCpuValue.setTextColor(primary)
+        d.cpuCaption.setTextColor(muted)
+        d.ramPercentLabel.setTextColor(muted)
+        d.servicesCount.setTextColor(primary)
+        styleGauges(night)
     }
 
     // ------------------------------------------------------------- homelab veri
@@ -1232,11 +1321,13 @@ class MainActivity : AppCompatActivity() {
             TempLevel.NORMAL -> R.attr.visionSuccess
             TempLevel.HIGH -> R.attr.visionWarning
             TempLevel.CRITICAL -> R.attr.visionDanger
-        }
+        },
+        isNightOrEcoVisual()
     )
 
     private fun renderHealth() {
         val h = binding.infoPanel
+        val night = isNightOrEcoVisual()
         val state = poller?.lastState()
         val host = if (connected) state?.host else null
         if (host != null && state != null) {
@@ -1257,7 +1348,8 @@ class MainActivity : AppCompatActivity() {
                         services.isNotEmpty() && running == services.size -> R.attr.visionSuccess
                         anyDown -> R.attr.visionDanger
                         else -> R.attr.visionWarning
-                    }
+                    },
+                    night
                 )
             )
         } else {
@@ -1379,12 +1471,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun styleFilterChip(tv: TextView, active: Boolean) {
+        val night = isNightOrEcoVisual()
         tv.background = ThemeRes.drawable(
             this,
-            if (active) R.attr.visionPillActiveDrawable else R.attr.visionPillInactiveDrawable
+            if (active) R.attr.visionPillActiveDrawable else R.attr.visionPillInactiveDrawable,
+            night
         )
         tv.setTextColor(
-            ThemeRes.color(this, if (active) R.attr.visionPillActiveTextColor else R.attr.visionTextSecondary)
+            ThemeRes.color(
+                this,
+                if (active) R.attr.visionPillActiveTextColor else R.attr.visionTextSecondary,
+                night
+            )
         )
     }
 
@@ -1423,21 +1521,32 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
-        val divider = ThemeRes.color(this, R.attr.visionDividerColor)
-        val warning = ThemeRes.color(this, R.attr.visionWarning)
-        val danger = ThemeRes.color(this, R.attr.visionDanger)
-        val accent = ThemeRes.color(this, R.attr.visionAccent)
+        val night = isNightOrEcoVisual()
+        val primary = ThemeRes.color(this, R.attr.visionTextPrimary, night)
+        val body = ThemeRes.color(this, R.attr.visionTextBody, night)
+        val secondary = ThemeRes.color(this, R.attr.visionTextSecondary, night)
+        val muted = ThemeRes.color(this, R.attr.visionTextMuted, night)
+        val divider = ThemeRes.color(this, R.attr.visionDividerColor, night)
+        val warning = ThemeRes.color(this, R.attr.visionWarning, night)
+        val danger = ThemeRes.color(this, R.attr.visionDanger, night)
+        val accent = ThemeRes.color(this, R.attr.visionAccent, night)
 
         for (item in workItems) {
             val row = ItemNotificationBinding.inflate(layoutInflater, n.notificationsList, false)
             applyMonospaceRecursive(row.root)
+            row.root.background = ThemeRes.drawable(this, R.attr.visionCardAltDrawable, night)
             row.notifPriorityBar.backgroundTintList = ColorStateList.valueOf(accent)
             row.notifPriorityBadge.visibility = View.VISIBLE
             row.notifPriorityBadge.text = getString(R.string.notif_work_badge)
             row.notifPriorityBadge.setTextColor(accent)
+            row.notifSource.background = ThemeRes.drawable(this, R.attr.visionBadgeNeutralDrawable, night)
+            row.notifSource.setTextColor(secondary)
             row.notifSource.text = "${item.app} · ${item.deviceName}"
+            row.notifTime.setTextColor(muted)
             row.notifTime.text = shortTime(item.timestamp)
+            row.notifTitle.setTextColor(primary)
             row.notifTitle.text = item.title
+            row.notifBody.setTextColor(body)
             if (item.body.isBlank()) {
                 row.notifBody.visibility = View.GONE
             } else {
@@ -1451,6 +1560,7 @@ class MainActivity : AppCompatActivity() {
         for (item in homelabItems) {
             val row = ItemNotificationBinding.inflate(layoutInflater, n.notificationsList, false)
             applyMonospaceRecursive(row.root)
+            row.root.background = ThemeRes.drawable(this, R.attr.visionCardAltDrawable, night)
             when (NotificationPriority.classify(item.priority)) {
                 NotificationPriority.PriorityLevel.CRITICAL -> {
                     row.notifPriorityBar.backgroundTintList = ColorStateList.valueOf(danger)
@@ -1469,9 +1579,14 @@ class MainActivity : AppCompatActivity() {
                     row.notifPriorityBadge.visibility = View.GONE
                 }
             }
+            row.notifSource.background = ThemeRes.drawable(this, R.attr.visionBadgeNeutralDrawable, night)
+            row.notifSource.setTextColor(secondary)
             row.notifSource.text = item.source
+            row.notifTime.setTextColor(muted)
             row.notifTime.text = shortTime(item.timestamp)
+            row.notifTitle.setTextColor(primary)
             row.notifTitle.text = item.title
+            row.notifBody.setTextColor(body)
             if (item.body.isBlank()) {
                 row.notifBody.visibility = View.GONE
             } else {
@@ -1529,10 +1644,11 @@ class MainActivity : AppCompatActivity() {
             if (connected) R.string.todo_empty_none else R.string.todo_empty_waiting
         )
 
-        val body = ThemeRes.color(this, R.attr.visionTextBody)
-        val muted = ThemeRes.color(this, R.attr.visionTextMuted)
-        val accent = ThemeRes.color(this, R.attr.visionAccent)
-        val accentSecondary = ThemeRes.color(this, R.attr.visionAccentSecondary)
+        val night = isNightOrEcoVisual()
+        val body = ThemeRes.color(this, R.attr.visionTextBody, night)
+        val muted = ThemeRes.color(this, R.attr.visionTextMuted, night)
+        val accent = ThemeRes.color(this, R.attr.visionAccent, night)
+        val accentSecondary = ThemeRes.color(this, R.attr.visionAccentSecondary, night)
         for (item in todos) {
             val row = ItemTodoBinding.inflate(layoutInflater, t.todoList, false)
             applyMonospaceRecursive(row.root)
@@ -1589,12 +1705,14 @@ class MainActivity : AppCompatActivity() {
             d.dashboardOnlineContainer.visibility = View.VISIBLE
             d.dashboardOfflineContainer.visibility = View.GONE
 
+            val night = isNightOrEcoVisual()
             val tr = Locale("tr", "TR")
-            val muted = ThemeRes.color(this, R.attr.visionTextMuted)
-            val normal = ThemeRes.color(this, R.attr.visionTextPrimary)
-            val danger = ThemeRes.color(this, R.attr.visionDanger)
+            val muted = ThemeRes.color(this, R.attr.visionTextMuted, night)
+            val normal = ThemeRes.color(this, R.attr.visionTextPrimary, night)
+            val danger = ThemeRes.color(this, R.attr.visionDanger, night)
 
             d.tvCpuValue.text = "%${host.cpuPercent.roundToInt()}"
+            d.tvCpuValue.setTextColor(normal)
             d.cpuGauge.setFraction(MetricGaugeMath.fraction(host.cpuPercent, 0.0, 100.0))
             d.cpuCaption.text = getString(
                 when {
@@ -1740,13 +1858,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stylePrimaryButton(tv: TextView) {
-        tv.background = ThemeRes.drawable(this, R.attr.visionPrimaryButtonDrawable)
-        tv.setTextColor(ThemeRes.color(this, R.attr.visionPrimaryButtonTextColor))
+        val night = isNightOrEcoVisual()
+        tv.background = ThemeRes.drawable(this, R.attr.visionPrimaryButtonDrawable, night)
+        tv.setTextColor(ThemeRes.color(this, R.attr.visionPrimaryButtonTextColor, night))
     }
 
     private fun styleSecondaryButton(tv: TextView) {
-        tv.background = ThemeRes.drawable(this, R.attr.visionButtonDrawable)
-        tv.setTextColor(ThemeRes.color(this, R.attr.visionTextPrimary))
+        val night = isNightOrEcoVisual()
+        tv.background = ThemeRes.drawable(this, R.attr.visionButtonDrawable, night)
+        tv.setTextColor(ThemeRes.color(this, R.attr.visionTextPrimary, night))
     }
 
     private fun setButtonIcon(tv: TextView, iconRes: Int) {
@@ -1770,12 +1890,13 @@ class MainActivity : AppCompatActivity() {
     /** Her servis bir nokta: çalışan dolu, duran halka. */
     private fun renderServices(services: List<ServiceItem>) {
         shownServices = services
+        val night = isNightOrEcoVisual()
         val d = binding.dashboard
         val dp = resources.displayMetrics.density
         d.servicesRows.removeAllViews()
         for (s in services) {
             val health = ServiceStatus.classify(s.status)
-            val color = ThemeRes.color(this, serviceColorAttr(health))
+            val color = ThemeRes.color(this, serviceColorAttr(health), night)
             val dot = View(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -1810,15 +1931,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderActions(actions: List<ActionItem>) {
+        val night = isNightOrEcoVisual()
         val list = binding.dashboard.actionsList
         list.removeAllViews()
         for (a in actions) {
             val item = ItemActionBinding.inflate(layoutInflater, list, false)
             applyMonospaceRecursive(item.root)
             item.actionLabel.text = a.label
-            if (a.confirmRequired) {
-                item.actionLabel.setTextColor(ThemeRes.color(this, R.attr.visionDanger))
-            }
+            item.actionLabel.background = ContextCompat.getDrawable(
+                this,
+                if (night) R.drawable.bg_night_line else R.drawable.bg_flat_action
+            )
+            item.actionLabel.setTextColor(
+                ThemeRes.color(
+                    this,
+                    if (a.confirmRequired) R.attr.visionDanger else R.attr.visionTextPrimary,
+                    night
+                )
+            )
             item.root.setOnClickListener {
                 if (a.confirmRequired) showActionConfirm(a) else executeAction(a)
             }
@@ -1837,23 +1967,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun executeAction(action: ActionItem) {
         val scope = runtimeScope ?: return
-        showActionFeedback(getString(R.string.action_running), ThemeRes.color(this, R.attr.visionWarning))
+        val night = isNightOrEcoVisual()
+        showActionFeedback(getString(R.string.action_running), ThemeRes.color(this, R.attr.visionWarning, night))
         scope.launch {
+            val nightNow = isNightOrEcoVisual()
             when (val r = api.executeAction(prefs.homelabBaseUrl, prefs.homelabApiKey, action.id)) {
                 is ApiResult.Success -> {
                     val color = ThemeRes.color(
                         this@MainActivity,
-                        if (r.data.ok) R.attr.visionSuccess else R.attr.visionDanger
+                        if (r.data.ok) R.attr.visionSuccess else R.attr.visionDanger,
+                        nightNow
                     )
                     showActionFeedback(r.data.message.ifBlank { action.label }, color)
                     poller?.refreshNow()
                 }
                 is ApiResult.Offline ->
-                    showActionFeedback(r.reason, ThemeRes.color(this@MainActivity, R.attr.visionDanger))
+                    showActionFeedback(r.reason, ThemeRes.color(this@MainActivity, R.attr.visionDanger, nightNow))
                 is ApiResult.Error ->
                     showActionFeedback(
                         "HTTP ${r.code}: ${r.message}",
-                        ThemeRes.color(this@MainActivity, R.attr.visionDanger)
+                        ThemeRes.color(this@MainActivity, R.attr.visionDanger, nightNow)
                     )
             }
         }
