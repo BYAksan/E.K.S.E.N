@@ -44,11 +44,10 @@
 
                         <LinearLayout
                             android:id="@+id/btnModeMagicMirror"
+                            style="@style/VisionInteractiveRailTab"
                             android:layout_width="match_parent"
                             android:layout_height="56dp"
                             android:layout_marginBottom="2dp"
-                            android:clickable="true"
-                            android:focusable="true"
                             android:gravity="center"
                             android:orientation="vertical">
 
@@ -78,11 +77,10 @@
 
                         <LinearLayout
                             android:id="@+id/btnModeInfoPanel"
+                            style="@style/VisionInteractiveRailTab"
                             android:layout_width="match_parent"
                             android:layout_height="56dp"
                             android:layout_marginBottom="2dp"
-                            android:clickable="true"
-                            android:focusable="true"
                             android:gravity="center"
                             android:orientation="vertical">
 
@@ -119,11 +117,10 @@
 
                         <LinearLayout
                             android:id="@+id/btnModeAi"
+                            style="@style/VisionInteractiveRailTab"
                             android:layout_width="match_parent"
                             android:layout_height="56dp"
                             android:layout_marginBottom="2dp"
-                            android:clickable="true"
-                            android:focusable="true"
                             android:gravity="center"
                             android:orientation="vertical">
 
@@ -153,11 +150,10 @@
 
                         <LinearLayout
                             android:id="@+id/btnModePcMedia"
+                            style="@style/VisionInteractiveRailTab"
                             android:layout_width="match_parent"
                             android:layout_height="56dp"
                             android:layout_marginBottom="2dp"
-                            android:clickable="true"
-                            android:focusable="true"
                             android:gravity="center"
                             android:orientation="vertical">
 
@@ -187,11 +183,10 @@
 
                         <LinearLayout
                             android:id="@+id/btnModeDashboard"
+                            style="@style/VisionInteractiveRailTab"
                             android:layout_width="match_parent"
                             android:layout_height="56dp"
                             android:layout_marginBottom="2dp"
-                            android:clickable="true"
-                            android:focusable="true"
                             android:gravity="center"
                             android:orientation="vertical">
 
@@ -221,11 +216,10 @@
 
                         <LinearLayout
                             android:id="@+id/btnModeApps"
+                            style="@style/VisionInteractiveRailTab"
                             android:layout_width="match_parent"
                             android:layout_height="56dp"
                             android:layout_marginBottom="2dp"
-                            android:clickable="true"
-                            android:focusable="true"
                             android:gravity="center"
                             android:orientation="vertical">
 
@@ -257,13 +251,12 @@
 
                 <LinearLayout
                     android:id="@+id/badgeOnAir"
+                    style="@style/VisionInteractiveRounded"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
-                    android:layout_marginBottom="3dp"
+                    android:layout_height="48dp"
                     android:background="?attr/visionDangerButtonDrawable"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:gravity="center"
+                    android:minHeight="48dp"
                     android:orientation="horizontal"
                     android:paddingHorizontal="4dp"
                     android:visibility="gone">
@@ -288,13 +281,12 @@
 
                 <LinearLayout
                     android:id="@+id/badgeConnection"
+                    style="@style/VisionInteractiveRounded"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
-                    android:layout_marginBottom="3dp"
+                    android:layout_height="48dp"
                     android:background="?attr/visionBadgeNeutralDrawable"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:gravity="center"
+                    android:minHeight="48dp"
                     android:orientation="horizontal"
                     android:paddingHorizontal="4dp">
 
@@ -318,13 +310,12 @@
 
                 <LinearLayout
                     android:id="@+id/badgeBatteryPower"
+                    style="@style/VisionInteractiveRounded"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
-                    android:layout_marginBottom="3dp"
+                    android:layout_height="48dp"
                     android:background="?attr/visionBadgeNeutralDrawable"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:gravity="center"
+                    android:minHeight="48dp"
                     android:orientation="horizontal"
                     android:paddingHorizontal="4dp"
                     android:contentDescription="@string/battery_badge_cd">
@@ -349,12 +340,11 @@
 
                 <LinearLayout
                     android:id="@+id/btnNightQuickToggle"
+                    style="@style/VisionInteractiveBorderless"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center">
+                    android:layout_height="48dp"
+                    android:gravity="center"
+                    android:minHeight="48dp">
 
                     <ImageView
                         android:id="@+id/nightIcon"
@@ -378,25 +368,27 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal">
+                    android:orientation="vertical">
 
                     <ImageButton
                         android:id="@+id/btnRotate180"
-                        android:layout_width="0dp"
-                        android:layout_height="44dp"
-                        android:layout_weight="1"
-                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        style="@style/VisionInteractiveBorderless"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
                         android:contentDescription="@string/rotate_180_cd"
+                        android:minHeight="48dp"
+                        android:scaleType="center"
                         android:src="@drawable/ic_rotate_180"
                         app:tint="?attr/visionTextSecondary" />
 
                     <ImageButton
                         android:id="@+id/btnSettings"
-                        android:layout_width="0dp"
-                        android:layout_height="44dp"
-                        android:layout_weight="1"
-                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        style="@style/VisionInteractiveBorderless"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
                         android:contentDescription="@string/settings_cd"
+                        android:minHeight="48dp"
+                        android:scaleType="center"
                         android:src="@drawable/ic_settings"
                         app:tint="?attr/visionTextPrimary" />
                 </LinearLayout>

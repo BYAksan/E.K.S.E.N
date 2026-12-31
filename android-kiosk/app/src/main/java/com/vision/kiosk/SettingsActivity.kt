@@ -220,12 +220,14 @@ class SettingsActivity : AppCompatActivity() {
             binding.railAppsTab to ScreenMode.APPS
         )
         for ((view, mode) in targets) {
+            ThemeRes.applyClipToOutline(view)
             view.setOnClickListener {
                 prefs.lastScreenMode = mode
                 MainActivity.requestedMode = mode
                 finish()
             }
         }
+        ThemeRes.applyClipToOutline(binding.railSettingsTab)
         binding.railSettingsTab.setOnClickListener { finish() }
     }
 
@@ -260,6 +262,7 @@ class SettingsActivity : AppCompatActivity() {
                     minHeight = dp(48)
                     isClickable = true
                     isFocusable = true
+                    ThemeRes.applyInteractiveForeground(this)
                     setOnClickListener { openSubPage(null) }
                 }
             }
@@ -286,6 +289,7 @@ class SettingsActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
                 isSelected = active
+                ThemeRes.applyInteractiveForeground(this)
                 setOnClickListener {
                     if (section != item || subPage != null) {
                         section = item
@@ -1369,6 +1373,7 @@ class SettingsActivity : AppCompatActivity() {
             if (onClick != null) {
                 isClickable = true
                 isFocusable = true
+                ThemeRes.applyInteractiveForeground(this)
                 setOnClickListener { onClick() }
             }
         }
@@ -1473,6 +1478,7 @@ class SettingsActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
                 isSelected = active
+                ThemeRes.applyInteractiveForeground(this)
                 setOnClickListener {
                     save(key)
                     render()
@@ -1505,6 +1511,7 @@ class SettingsActivity : AppCompatActivity() {
                 minHeight = dp(52)
                 isClickable = true
                 isFocusable = true
+                ThemeRes.applyInteractiveForeground(this)
                 setOnClickListener { onClick() }
             },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)

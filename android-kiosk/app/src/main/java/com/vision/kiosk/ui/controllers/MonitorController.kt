@@ -109,6 +109,7 @@ class MonitorController(
         metric(row.monitorDisk, R.string.metric_disk, m?.diskUsedPercent, warnAt = 90.0)
         metric(row.monitorExtra, R.string.metric_temp, m?.tempC, text = m?.let { "${it.tempC.roundToInt()}°" }, warnAt = 80.0)
         row.monitorRow.setOnClickListener { onServerClick() }
+        ThemeRes.applyInteractiveForeground(row.monitorRow)
         row.monitorRow.setOnLongClickListener(null)
         row.monitorRow.isLongClickable = false
     }
@@ -137,6 +138,7 @@ class MonitorController(
         }
         row.root.alpha = if (s == null) 0.5f else 1f
         row.monitorRow.setOnClickListener(null)
+        row.monitorRow.foreground = null
         row.monitorRow.setOnLongClickListener {
             onRemoveRequest(pc)
             true

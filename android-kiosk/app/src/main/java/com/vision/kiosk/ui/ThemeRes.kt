@@ -2,7 +2,11 @@ package com.vision.kiosk.ui
 
 import android.content.Context
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
 import android.util.TypedValue
+import android.view.View
+import android.view.ViewOutlineProvider
+import kotlin.math.roundToInt
 
 /** Tema `?attr/vision...` değerlerini çalışma zamanında çözen yardımcı. */
 object ThemeRes {
@@ -18,6 +22,45 @@ object ThemeRes {
         val tv = TypedValue()
         if (!context.theme.resolveAttribute(attr, tv, true)) return null
         return if (tv.resourceId != 0) context.getDrawable(tv.resourceId) else null
+    }
+
+    /**
+     * Tema drawable'ını dikey [verticalInsetDp] boşluğuyla sarar.
+     * 48dp dokunma hedefi içinde görsel olarak daha kompakt çip/rozet çizmek için kullanılır.
+     */
+    fun insetDrawable(context: Context, attr: Int, verticalInsetDp: Int): Drawable? {
+        val base = drawable(context, attr) ?: return null
+        val insetPx = (verticalInsetDp * context.resources.displayMetrics.density).roundToInt()
+        if (insetPx <= 0) return base
+        return InsetDrawable(base, 0, insetPx, 0, insetPx)
+    }
+
+    /** Aktif tema rengine uyumlu sınırlı ön plan dalga/odak drawable'ını döner. */
+    fun selectableForeground(context: Context): Drawable? {
+        val tv = TypedValue()
+        if (!context.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) return null
+        return if (tv.resourceId != 0) context.getDrawable(tv.resourceId) else null
+    }
+
+    /**
+     * Programatik oluşturulan etkileşimli görünümlere tema uyumlu ön plan dalga geri bildirimi ekler.
+     * [clipToBackgroundOutline] true ise dalga efekti arka planın yuvarlatılmış köşelerine kırpılır.
+     */
+    fun applyInteractiveForeground(view: View, clipToBackgroundOutline: Boolean = false) {
+        if (view.foreground == null) {
+            view.foreground = selectableForeground(view.context)
+        }
+        if (clipToBackgroundOutline) {
+            applyClipToOutline(view)
+        }
+    }
+
+    /** API 26–30 dahil tüm sürümlerde arka plan şekline kırpmayı etkinleştirir. */
+    fun applyClipToOutline(vararg views: View) {
+        for (v in views) {
+            v.outlineProvider = ViewOutlineProvider.BACKGROUND
+            v.clipToOutline = true
+        }
     }
 
     fun bool(context: Context, attr: Int): Boolean {

@@ -422,6 +422,7 @@ class SetupActivity : AppCompatActivity() {
             if (click != null) {
                 isClickable = true
                 isFocusable = true
+                ThemeRes.applyInteractiveForeground(this)
                 setOnClickListener { click() }
             }
         }
@@ -449,6 +450,7 @@ class SetupActivity : AppCompatActivity() {
             setPadding(dp(4), 0, dp(12), 0)
             isClickable = true
             isFocusable = true
+            ThemeRes.applyInteractiveForeground(this)
             setOnClickListener { click() }
         }
 

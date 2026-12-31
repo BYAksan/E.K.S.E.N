@@ -1,4 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Temadan bağımsız ön plan dalga ve odak geri bildirimi; çalışma zamanında background değişse de korunur. -->
+    <style name="VisionInteractive">
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:foreground">?android:attr/selectableItemBackground</item>
+    </style>
+
+    <!-- Yuvarlatılmış köşeli düğme, çip, rozet ve kartlar için: dalga efekti arka plan şekline kırpılır. -->
+    <style name="VisionInteractiveRounded" parent="VisionInteractive">
+        <item name="android:outlineProvider">background</item>
+        <item name="android:clipToOutline" tools:targetApi="s">true</item>
+    </style>
+
+    <!-- Yan ray sekmeleri için: pasifken (background=null) bile yuvarlatılmış ön plan dalga tepkisi verir. -->
+    <style name="VisionInteractiveRailTab" parent="VisionInteractiveRounded">
+        <item name="android:foreground">@drawable/fg_ripple_rail_tab</item>
+    </style>
+
+    <!-- Sınırsız (borderless) ikon/metin kontrolleri için ön plan dalga geri bildirimi. -->
+    <style name="VisionInteractiveBorderless">
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:background">@null</item>
+        <item name="android:foreground">?android:attr/selectableItemBackgroundBorderless</item>
+    </style>
 
 </resources>

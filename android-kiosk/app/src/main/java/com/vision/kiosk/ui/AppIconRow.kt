@@ -26,6 +26,7 @@ object AppIconRow {
                 isClickable = true
                 isFocusable = true
                 isSelected = active
+                ThemeRes.applyInteractiveForeground(this)
                 setOnClickListener {
                     if (!active) {
                         AppIcon.select(context, choice)

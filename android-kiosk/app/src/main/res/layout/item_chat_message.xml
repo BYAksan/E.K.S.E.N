@@ -9,11 +9,10 @@
 
     <LinearLayout
         android:id="@+id/chatBubble"
+        style="@style/VisionInteractiveRounded"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:background="?attr/visionCardDrawable"
-        android:clickable="true"
-        android:focusable="true"
         android:longClickable="true"
         android:minWidth="120dp"
         android:orientation="vertical"
@@ -57,14 +56,14 @@
         <!-- Varsayılan kapalı düşünme süreci (<think> / reasoning_content) -->
         <TextView
             android:id="@+id/chatThinkingToggle"
+            style="@style/VisionInteractiveRounded"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:background="?attr/visionBadgeNeutralDrawable"
-            android:clickable="true"
-            android:focusable="true"
             android:gravity="center_vertical"
-            android:minHeight="36dp"
+            android:minHeight="48dp"
+            android:minWidth="48dp"
             android:paddingHorizontal="10dp"
             android:paddingVertical="4dp"
             android:text="@string/ai_thinking_show"
