@@ -1,23 +1,19 @@
 """JSON dosya tabanlı, thread-safe AI bildirim deposu.
 
-Tüm okuma/değiştirme/yazma işlemleri bir `threading.Lock` ile korunur;
-yazma atomik yapılır (aynı dizinde temp dosya + `os.replace`), tıpkı
-`todos.py`'deki `TodoStore` gibi.
+Tüm okuma/değiştirme/yazma işlemleri `JsonListStore` taban sınıfındaki
+`threading.Lock` ve atomik yazma (aynı dizinde temp dosya + `os.replace`)
+katmanı ile korunur.
 
 Sıralama: öncelik `critical` -> `high` -> `normal`; aynı öncelik içinde
 en yeni (timestamp, eşitse eklenme sırası) en üstte olacak şekilde döner.
 Depo `max_items` sınırını aşınca en eski / en düşük öncelikli kayıtlar budanır.
 """
 
-import json
-import os
-import tempfile
-import threading
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timezone
-from pathlib import Path
 
+from .json_store import JsonListStore
 from .models import NotificationItem, NotificationPriority
 
 _PRIORITY_ORDER: dict[NotificationPriority, int] = {"critical": 0, "high": 1, "normal": 2}
@@ -27,41 +23,10 @@ def _priority_order(value: object) -> int:
     return _PRIORITY_ORDER.get(value, 2) if isinstance(value, str) else 2
 
 
-class NotificationStore:
+class NotificationStore(JsonListStore):
     def __init__(self, path_provider: Callable[[], str], max_items: int = 50):
-        self._path_provider = path_provider
+        super().__init__(path_provider)
         self._max_items = max_items
-        self._lock = threading.Lock()
-
-    def _path(self) -> Path:
-        return Path(self._path_provider())
-
-    def _load_unlocked(self) -> list[dict]:
-        try:
-            with open(self._path(), "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, list):
-                return data
-        except (FileNotFoundError, json.JSONDecodeError, OSError):
-            pass
-        return []
-
-    def _save_unlocked(self, items: list[dict]) -> None:
-        path = self._path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(items, f, ensure_ascii=False, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp_name, path)  # atomik rename
-        except BaseException:
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
-            raise
 
     def _sorted_unlocked(self, items: list[dict]) -> list[dict]:
         """Öncelik artan, timestamp ve eklenme sırası azalan sıralı kopya döner.
@@ -115,13 +80,7 @@ class NotificationStore:
             return item
 
     def delete(self, notification_id: str) -> bool:
-        with self._lock:
-            items = self._load_unlocked()
-            remaining = [n for n in items if n.get("id") != notification_id]
-            if len(remaining) == len(items):
-                return False
-            self._save_unlocked(remaining)
-            return True
+        return self._delete_by_id(notification_id)
 
     def clear(self) -> int:
         with self._lock:
