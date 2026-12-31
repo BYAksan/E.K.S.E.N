@@ -56,7 +56,6 @@ import com.vision.kiosk.data.OpenAiChatClient
 import com.vision.kiosk.data.VisionPrefs
 import com.vision.kiosk.model.AiProfile
 import com.vision.kiosk.model.ChatMessage
-import com.vision.kiosk.model.VisualProfile
 import com.vision.kiosk.ui.AiMessageFormatter
 import com.vision.kiosk.ui.FormatSpan
 import com.vision.kiosk.ui.SplitAiContent
@@ -77,7 +76,7 @@ import java.util.UUID
 /**
  * AI sekmesi kontrolörü (v2.1):
  * - Çoklu OpenAI-uyumlu profil & model seçici (`/v1/models`)
- * - Streaming sohbet + birleştirilmiş yeniden çizim (`BALANCED`: 100ms, `RICH`: 80ms) + arka plan ayrıştırma
+ * - Streaming sohbet + birleştirilmiş yeniden çizim (100ms) + arka plan ayrıştırma
  * - Katlanabilir `<think>` / `reasoning_content` düşünme süreci kutusu (TTS yalnızca `answerText` okur!)
  * - Otomatik kaydırma duraklatma + `↓` en alta git butonu
  * - Hızlı komut çipleri (`Özetle`, `Çevir`, `Kod`, `İş Notu`) + `Sohbeti Kopyala`
@@ -165,7 +164,6 @@ class AiTabController(
     private var streamingAssistantIndex = -1
     private val streamingBuffer = StringBuilder()
     private val streamingReasoningBuffer = StringBuilder()
-    private var visualProfile: VisualProfile = prefs.visualProfile
     private var pendingStreamFlush = false
     private var autoScrollPaused = false
 
@@ -297,10 +295,6 @@ class AiTabController(
     // ------------------------------------------------------------ Public API
 
     fun isStreaming(): Boolean = streamingFlag
-
-    fun applyVisualProfile(profile: VisualProfile) {
-        visualProfile = profile
-    }
 
     fun handleBackPressed(): Boolean {
         if (!detailOpen) return false
@@ -1239,8 +1233,7 @@ class AiTabController(
     private fun scheduleStreamFlush() {
         if (pendingStreamFlush) return
         pendingStreamFlush = true
-        val delayMs = if (visualProfile == VisualProfile.RICH) RICH_FLUSH_MS else BALANCED_FLUSH_MS
-        mainHandler.postDelayed(flushStreamRunnable, delayMs)
+        mainHandler.postDelayed(flushStreamRunnable, STREAM_FLUSH_MS)
     }
 
     private fun stopStream(showStoppedMessage: Boolean) {
@@ -1837,7 +1830,6 @@ class AiTabController(
         private const val CLAUDE_PACKAGE = "com.anthropic.claude"
         private const val ANTIGRAVITY_PACKAGE = "com.google.android.apps.antigravity"
         const val PAYLOAD_STREAM_TEXT = "stream_text"
-        const val BALANCED_FLUSH_MS = 100L
-        const val RICH_FLUSH_MS = 80L
+        const val STREAM_FLUSH_MS = 100L
     }
 }

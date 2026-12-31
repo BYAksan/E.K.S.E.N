@@ -51,7 +51,6 @@ import com.vision.kiosk.model.HomelabState
 import com.vision.kiosk.model.PcPresence
 import com.vision.kiosk.model.ScreenMode
 import com.vision.kiosk.model.ServiceItem
-import com.vision.kiosk.model.VisualProfile
 import com.vision.kiosk.model.WeatherData
 import com.vision.kiosk.model.WorkNotificationItem
 import com.vision.kiosk.util.TabletWorkNotifications
@@ -358,11 +357,9 @@ class MainActivity : AppCompatActivity() {
             prefs = prefs
         )
         aiController.applyTheme(ThemeRes)
-        aiController.applyVisualProfile(prefs.visualProfile)
         marketController.applyTheme(ThemeRes)
         appsController.applyTheme()
         pcMediaController.applyTheme()
-        pcMediaController.applyVisualProfile(prefs.visualProfile)
     }
 
     override fun onStart() {
@@ -446,11 +443,9 @@ class MainActivity : AppCompatActivity() {
 
         aiController.onProfilesChanged()
         aiController.onHermesUrlChanged()
-        aiController.applyVisualProfile(prefs.visualProfile)
         appsController.onHostChanged(prefs.lowLevelHost)
         appsController.onCustomShortcutsChanged(prefs.customAppShortcutsJson)
         appsController.onHomelabStateChanged(connected, if (connected) poller?.lastState() else null)
-        pcMediaController.applyVisualProfile(prefs.visualProfile)
         if (prefs.marketWatchlistJson != lastMarketWatchlistJson) {
             lastMarketWatchlistJson = prefs.marketWatchlistJson
             marketController.refresh(force = true)
@@ -722,17 +717,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyTabEntranceAnimation(view: View) {
-        if (prefs.visualProfile == VisualProfile.RICH) {
-            view.alpha = 0.25f
-            view.scaleX = 0.985f
-            view.scaleY = 0.985f
-            view.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220L).start()
-        } else {
-            view.alpha = 0.4f
-            view.scaleX = 1f
-            view.scaleY = 1f
-            view.animate().alpha(1f).setDuration(140L).start()
-        }
+        view.alpha = 0.4f
+        view.scaleX = 1f
+        view.scaleY = 1f
+        view.animate().alpha(1f).setDuration(140L).start()
     }
 
     private fun stylePill(pill: View, icon: ImageView, label: TextView, active: Boolean, nightVisual: Boolean) {
