@@ -740,7 +740,7 @@ class MainActivity : AppCompatActivity() {
             rawY >= loc[1] && rawY <= loc[1] + view.height
     }
 
-    /** Dokunulan yerde yana sürüklenen bir şey (çubuk, kayan sıra, web sayfası) varsa sola çekme ona kalır. */
+    /** Dokunulan yerde yana sürüklenen bir şey (çubuk, kayan sıra, web sayfası) varsa yana çekme ona kalır. */
     private fun hasSidewaysContent(view: View, rawX: Float, rawY: Float): Boolean {
         if (!isTouchInsideView(view, rawX, rawY)) return false
         if (view is AbsSeekBar || view is WebView) return true
@@ -754,7 +754,9 @@ class MainActivity : AppCompatActivity() {
             lastTouchMs = SystemClock.elapsedRealtime()
             val exitedEco = idleEcoController.recordInteraction(lastTouchMs)
             if (exitedEco) {
-                edgeSwipeDetector.reset()
+                // Uyandıran dokunuş yutulur ama menüyü açan bir çekmenin başlangıcı olabilir.
+                val swipeAllowed = !isRailOpen && !hasSidewaysContent(binding.root, ev.rawX, ev.rawY)
+                if (!isRailOpen) edgeSwipeDetector.onTouchEvent(ev.actionMasked, ev.x, ev.y, false, swipeAllowed)
                 applyVisualState()
                 updatePollerRelaxedState()
                 if (currentMode == ScreenMode.PC_MEDIA) showMediaToolsAndScheduleHide()
@@ -769,9 +771,16 @@ class MainActivity : AppCompatActivity() {
             return super.dispatchTouchEvent(ev)
         }
 
-        val leftSwipeAllowed = ev.actionMasked == MotionEvent.ACTION_DOWN &&
+        val swipeAllowed = ev.actionMasked == MotionEvent.ACTION_DOWN &&
             !hasSidewaysContent(binding.root, ev.rawX, ev.rawY)
-        when (edgeSwipeDetector.onTouchEvent(ev.actionMasked, ev.x, ev.y, false, leftSwipeAllowed)) {
+        when (edgeSwipeDetector.onTouchEvent(ev.actionMasked, ev.x, ev.y, false, swipeAllowed)) {
+            SideRailGestureDetector.Result.CLAIM -> {
+                val cancelEvent = MotionEvent.obtain(ev)
+                cancelEvent.action = MotionEvent.ACTION_CANCEL
+                super.dispatchTouchEvent(cancelEvent)
+                cancelEvent.recycle()
+                return true
+            }
             SideRailGestureDetector.Result.TRIGGER_OPEN -> {
                 val cancelEvent = MotionEvent.obtain(ev)
                 cancelEvent.action = MotionEvent.ACTION_CANCEL
