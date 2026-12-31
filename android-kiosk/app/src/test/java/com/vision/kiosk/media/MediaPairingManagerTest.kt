@@ -1,6 +1,6 @@
 package com.vision.kiosk.media
 
-import com.vision.kiosk.model.PcRole
+import com.vision.kiosk.model.PcFeature
 import com.vision.kiosk.model.PairResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -209,23 +209,39 @@ class MediaPairingManagerTest {
     }
 
     @Test
-    fun roleDefaultsToBothAndSurvivesRePairing() {
+    fun eachFeatureBelongsToOnePcAndSurvivesRePairing() {
         var stored = "[]"
-        val storage = object : PairedDeviceStorage {
+        var now = 1_000L
+        val manager = MediaPairingManager(object : PairedDeviceStorage {
             override fun readJson() = stored
             override fun writeJson(json: String) { stored = json }
-        }
-        var now = 1_000L
-        val manager = MediaPairingManager(storage, { now })
-        manager.completePairing(manager.generatePin(), "a", "Is-PC")
-        org.junit.Assert.assertEquals(PcRole.BOTH, manager.roleOf("a"))
-        manager.setRole("a", PcRole.WORK)
+        }, { now })
+        fun owners() = manager.pairedDevices().map { Triple(it.deviceId, it.work, it.homelab) }
+
+        manager.completePairing(manager.generatePin(), "a", "Laptop")
+        now += 1_000L
+        manager.completePairing(manager.generatePin(), "b", "Is-PC")
+        org.junit.Assert.assertEquals(listOf(Triple("a", true, true), Triple("b", false, false)), owners())
+
+        manager.setFeature("b", PcFeature.WORK, true)
+        org.junit.Assert.assertEquals(listOf(Triple("a", false, true), Triple("b", true, false)), owners())
 
         now += 1_000L
-        manager.completePairing(manager.generatePin(), "b", "PC")
-        manager.rememberName("b", "Is-PC")
+        manager.completePairing(manager.generatePin(), "c", "PC")
+        manager.rememberName("c", "Is-PC")
+        org.junit.Assert.assertEquals(listOf(Triple("a", false, true), Triple("c", true, false)), owners())
+    }
 
-        org.junit.Assert.assertEquals(listOf("b"), manager.pairedDevices().map { it.deviceId })
-        org.junit.Assert.assertEquals(PcRole.WORK, manager.roleOf("b"))
+    @Test
+    fun recordsFromBeforeSingleOwnershipAreSplit() {
+        val old = """[{"deviceId":"a","tokenHash":"x","pairedAtMs":1},{"deviceId":"b","tokenHash":"y","pairedAtMs":2}]"""
+        val manager = MediaPairingManager(object : PairedDeviceStorage {
+            override fun readJson() = old
+            override fun writeJson(json: String) = Unit
+        })
+        org.junit.Assert.assertEquals(
+            listOf(false to true, true to false),
+            manager.pairedDevices().map { it.work to it.homelab }
+        )
     }
 }

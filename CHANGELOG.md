@@ -2,11 +2,15 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.20.0 (2026-12-31)
+- Bağlı bilgisayarlarda "İş / Homelab / İkisi" seçimi yerine her bilgisayarda İş ve Homelab düğmesi var; her biri aynı anda tek bilgisayarda açık olur. "Programı eski, yeniden indir" yazısı kalktı.
+- Ayarlar > Bildirimler'deki "İş bilgisayarında okunmamış" satırı kaldırıldı.
+
 ## 2.19.1 (2026-12-30)
 - Medya ekranında düğmeler ve barlar gizlenince kapak ve yazı ekranın ortasına yumuşakça kayar; görününce eski yerine döner.
 
 ## 2.19.0 (2026-12-30)
-- İş bilgisayarındaki Teams uygulamasında okunmamış sayısı sıfıra inince tabletteki Teams bildirimleri silinir (yalnız sayı okunur, ileti içeriği değil). Bilgisayar programının yeniden indirilmesi gerekir. Sayı Ayarlar > Bildirimler'de görünür.
+- İş bilgisayarındaki Teams uygulamasında okunmamış sayısı sıfıra inince tabletteki Teams bildirimleri silinir (yalnız sayı okunur, ileti içeriği değil). Bilgisayar programının yeniden indirilmesi gerekir.
 
 ## 2.18.0 (2026-12-30)
 - Ayarlar > Bağlı bilgisayarlar: her bilgisayara İş, Homelab ya da İkisi seçilir (varsayılan İkisi). İş: Teams/Outlook bildirimleri ve toplantı durumu; Homelab: bilgisayar sağlığı ve ajanlar. Kapalı rolün verisi bilgisayardan gönderilmez. Daha önce kurulmuş ajan yeniden indirilene kadar göndermeyi sürdürür, tablet atar.

@@ -8,7 +8,6 @@ import com.vision.kiosk.model.AgentState
 import com.vision.kiosk.model.PcAgent
 import com.vision.kiosk.model.PcHostStats
 import com.vision.kiosk.model.PcPresence
-import com.vision.kiosk.model.PcRole
 import com.vision.kiosk.model.WorkNotificationItem
 import org.json.JSONArray
 import org.json.JSONException
@@ -525,8 +524,8 @@ object MediaProtocol {
 
     fun encodeDeckExec(buttonId: String): String = serializeLine(MediaMessage.DeckExecMessage(buttonId))
 
-    fun encodeRoles(role: PcRole): String =
-        JSONObject().put("type", "roles").put("work", role.work).put("homelab", role.homelab).toString() + "\n"
+    fun encodeRoles(work: Boolean, homelab: Boolean): String =
+        JSONObject().put("type", "roles").put("work", work).put("homelab", homelab).toString() + "\n"
 
     fun encodeError(reason: String): String = serializeLine(MediaMessage.ErrorMessage(reason))
 

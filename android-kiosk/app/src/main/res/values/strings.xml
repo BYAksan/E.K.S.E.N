@@ -135,7 +135,7 @@
     <string name="media_join_hint_fmt">Başka PC: tarayıcıda %1$s · PIN %2$s</string>
     <string name="metric_battery">Pil</string>
     <string name="monitor_server">Homelab</string>
-    <string name="monitor_work_pc">iş bilgisayarı · sağlık bilgisi alınmıyor</string>
+    <string name="monitor_no_homelab">Homelab kapalı · sağlık bilgisi alınmıyor</string>
     <string name="monitor_no_data">veri gelmiyor</string>
     <string name="monitor_empty">Henüz bilgisayar eklenmedi.</string>
     <string name="monitor_use_media">Medya</string>
@@ -225,9 +225,6 @@
     <string name="set_work_hours_desc">Teams ve Outlook bildirimleri hafta içi bu saatler dışında E.K.S.E.N\'de gizlenir.</string>
     <string name="set_work_start">Başlangıç</string>
     <string name="set_work_end">Bitiş</string>
-    <string name="set_work_teams_pc">İş bilgisayarında okunmamış</string>
-    <string name="set_work_teams_pc_desc">Teams sayısı sıfıra inince tabletteki Teams bildirimleri silinir.</string>
-    <string name="set_work_teams_pc_none">Veri yok</string>
     <string name="notif_dismiss">Listeden kaldır</string>
     <string name="notif_work_off_hours">Mesai dışında bildirimler gizli.</string>
 </resources>

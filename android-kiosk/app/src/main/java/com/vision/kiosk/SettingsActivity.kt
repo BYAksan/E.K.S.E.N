@@ -46,7 +46,8 @@ import com.vision.kiosk.data.VisionPrefs
 import com.vision.kiosk.databinding.ActivitySettingsBinding
 import com.vision.kiosk.media.MediaHostRuntime
 import com.vision.kiosk.model.ConnectedPcInfo
-import com.vision.kiosk.model.PcRole
+import com.vision.kiosk.model.PairedMediaDevice
+import com.vision.kiosk.model.PcFeature
 import com.vision.kiosk.media.MediaPairingManager
 import com.vision.kiosk.model.AiProfile
 import com.vision.kiosk.model.ScreenMode
@@ -590,11 +591,6 @@ class SettingsActivity : AppCompatActivity() {
         addRow(getString(R.string.set_work_notif_hide), getString(R.string.set_work_notif_hide_desc), hide) {
             hide.toggle()
         }
-        addRow(
-            getString(R.string.set_work_teams_pc),
-            getString(R.string.set_work_teams_pc_desc),
-            value = value(TabletWorkNotifications.pcTeamsUnread?.toString() ?: getString(R.string.set_work_teams_pc_none))
-        )
         renderWorkHours()
     }
 
@@ -1321,24 +1317,21 @@ class SettingsActivity : AppCompatActivity() {
             addRow(getString(R.string.set_no_pcs))
             return
         }
-        addHeading(getString(R.string.set_pc_role_work_desc))
-        addHeading(getString(R.string.set_pc_role_homelab_desc))
-        val roles = listOf(
-            PcRole.WORK to getString(R.string.set_pc_role_work),
-            PcRole.HOMELAB to getString(R.string.set_pc_role_homelab),
-            PcRole.BOTH to getString(R.string.set_pc_role_both)
-        )
+        addHeading(getString(R.string.set_pc_work_desc))
+        addHeading(getString(R.string.set_pc_homelab_desc))
+        addHeading(getString(R.string.set_pc_single_desc))
         for (device in devices) {
-            val status = when (MediaHostRuntime.supportsRoles(device.deviceId)) {
-                null -> R.string.set_pc_offline
-                // Eski ajan kapalı rolün verisini yine gönderir; İkisi seçiliyken bunun önemi yok.
-                false -> if (device.role == PcRole.BOTH) R.string.set_pc_online else R.string.set_pc_old_agent
-                true -> R.string.set_pc_online
-            }
+            val switches = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            switches.addView(featureSwitch(device, PcFeature.WORK, R.string.set_pc_work, device.work))
+            switches.addView(
+                featureSwitch(device, PcFeature.HOMELAB, R.string.set_pc_homelab, device.homelab),
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(32) }
+            )
+            val connected = MediaHostRuntime.isPcConnected(device.deviceId)
             addRow(
                 device.deviceName,
-                getString(status),
-                choices(roles, device.role) { MediaHostRuntime.setPcRole(prefs, device.deviceId, it) }
+                getString(if (connected) R.string.set_pc_online else R.string.set_pc_offline),
+                switches
             )
         }
         addAction(getString(R.string.set_pc_reset), R.attr.visionDanger) {
@@ -1354,6 +1347,22 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
     }
+
+    private fun featureSwitch(device: PairedMediaDevice, feature: PcFeature, label: Int, on: Boolean) =
+        SwitchCompat(this).apply {
+            text = getString(label)
+            textSize = 16f
+            setTextColor(color(if (on) R.attr.visionTextPrimary else R.attr.visionTextMuted))
+            switchPadding = dp(10)
+            minHeight = dp(48)
+            isChecked = on
+            contentDescription = "${device.deviceName} ${getString(label)}"
+            setOnCheckedChangeListener { _, checked ->
+                MediaHostRuntime.setPcFeature(prefs, device.deviceId, feature, checked)
+                // Öteki bilgisayarın düğmesi de değişmiş olabilir.
+                binding.content.post { render() }
+            }
+        }
 
     // ------------------------------------------------------------ sistem
 

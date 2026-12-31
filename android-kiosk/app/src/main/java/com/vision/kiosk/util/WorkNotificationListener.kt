@@ -54,14 +54,8 @@ object TabletWorkNotifications {
         remove(key)
     }
 
-    /** İş bilgisayarından gelen son okunmamış sayısı; hiç gelmediyse null. */
-    @Volatile
-    var pcTeamsUnread: Int? = null
-        private set
-
     /** Sayı sıfıra inince tabletteki Teams bildirimleri okunmuş sayılıp silinir. */
-    fun onPcTeamsUnread(count: Int, read: Boolean) {
-        pcTeamsUnread = count
+    fun onPcTeamsUnread(read: Boolean) {
         if (!read) return
         Handler(Looper.getMainLooper()).post {
             entries.values.map { it.second }.filter { it.app == "Teams" }.forEach { dismiss(it.id) }

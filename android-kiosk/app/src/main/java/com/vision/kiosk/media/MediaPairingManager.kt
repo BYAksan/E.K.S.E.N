@@ -3,7 +3,7 @@ package com.vision.kiosk.media
 import com.vision.kiosk.data.VisionPrefs
 import com.vision.kiosk.model.PairResult
 import com.vision.kiosk.model.PairedMediaDevice
-import com.vision.kiosk.model.PcRole
+import com.vision.kiosk.model.PcFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -98,7 +98,9 @@ class MediaPairingManager(
         val cleanName = deviceName.trim().ifEmpty { cleanId }
         val previous = readDevicesLocked().firstOrNull { it.deviceId == cleanId }
         val device = PairedMediaDevice(
-            role = previous?.role ?: PcRole.BOTH,
+            // Yeni bilgisayar yalnız henüz hiçbirinde açık olmayan özellikleri alır.
+            work = previous?.work ?: readDevicesLocked().none { it.work },
+            homelab = previous?.homelab ?: readDevicesLocked().none { it.homelab },
             deviceId = cleanId,
             deviceName = cleanName,
             tokenHash = tokenHash,
@@ -183,28 +185,37 @@ class MediaPairingManager(
         val stale = devices.filter {
             it.deviceId != deviceId && it.deviceName == clean && it.pairedAtMs <= self.pairedAtMs
         }
-        // Aynı bilgisayar yeniden eşleşirse seçilen rol korunur.
-        val role = if (self.role != PcRole.BOTH) self.role
-        else stale.maxByOrNull { it.pairedAtMs }?.role ?: self.role
+        // Aynı bilgisayar yeniden eşleşirse açık özellikleri korunur.
+        val work = self.work || stale.any { it.work }
+        val homelab = self.homelab || stale.any { it.homelab }
         val staleIds = stale.map { it.deviceId }
         if (staleIds.isNotEmpty() || self.deviceName != clean) {
             writeDevicesLocked(
                 devices.filterNot { it.deviceId in staleIds }
-                    .map { if (it.deviceId == deviceId) it.copy(deviceName = clean, role = role) else it }
+                    .map { if (it.deviceId == deviceId) it.copy(deviceName = clean, work = work, homelab = homelab) else it }
             )
         }
         staleIds
     }
 
-    fun roleOf(deviceId: String): PcRole = synchronized(lock) {
-        readDevicesLocked().firstOrNull { it.deviceId == deviceId }?.role ?: PcRole.BOTH
+    fun hasFeature(deviceId: String, feature: PcFeature): Boolean = synchronized(lock) {
+        readDevicesLocked().any { it.deviceId == deviceId && it.has(feature) }
     }
 
-    fun setRole(deviceId: String, role: PcRole) {
-        synchronized(lock) {
-            writeDevicesLocked(readDevicesLocked().map { if (it.deviceId == deviceId) it.copy(role = role) else it })
+    /** Açılan özellik öteki bilgisayarlarda kapanır. Durumu değişen bilgisayarları döner. */
+    fun setFeature(deviceId: String, feature: PcFeature, on: Boolean): List<String> = synchronized(lock) {
+        val before = readDevicesLocked()
+        if (before.none { it.deviceId == deviceId }) return@synchronized emptyList()
+        val after = before.map {
+            val value = if (it.deviceId == deviceId) on else it.has(feature) && !on
+            if (feature == PcFeature.WORK) it.copy(work = value) else it.copy(homelab = value)
         }
+        writeDevicesLocked(after)
+        after.filterIndexed { i, device -> device != before[i] }.map { it.deviceId }
     }
+
+    private fun PairedMediaDevice.has(feature: PcFeature) =
+        if (feature == PcFeature.WORK) work else homelab
 
     fun removeDevice(deviceId: String) {
         synchronized(lock) {
@@ -237,14 +248,32 @@ class MediaPairingManager(
                             deviceName = name.ifBlank { id },
                             tokenHash = hash,
                             pairedAtMs = pairedAt,
-                            role = PcRole.entries.firstOrNull { it.name == obj.optString("role") } ?: PcRole.BOTH
+                            // 2.18.0 "role" yazıyordu; ondan öncekilerde her şey açıktı.
+                            work = obj.optBoolean("work", obj.optString("role") != "HOMELAB"),
+                            homelab = obj.optBoolean("homelab", obj.optString("role") != "WORK")
                         )
                     )
                 }
             }
-            result
+            singleOwner(result)
         } catch (_: Exception) {
             emptyList()
+        }
+    }
+
+    /**
+     * Eski kayıtlarda bir özellik birden çok bilgisayarda açık olabilir. Yalnız o özelliğe ayrılmış
+     * olan kazanır; yoksa iş son eşleşene, homelab ilk eşleşene kalır.
+     */
+    private fun singleOwner(devices: List<PairedMediaDevice>): List<PairedMediaDevice> {
+        val work = devices.filter { it.work }.let { own ->
+            own.lastOrNull { !it.homelab } ?: own.maxByOrNull { it.pairedAtMs }
+        }
+        val homelab = devices.filter { it.homelab }.let { own ->
+            own.firstOrNull { !it.work } ?: own.minByOrNull { it.pairedAtMs }
+        }
+        return devices.map {
+            it.copy(work = it.deviceId == work?.deviceId, homelab = it.deviceId == homelab?.deviceId)
         }
     }
 
@@ -257,7 +286,8 @@ class MediaPairingManager(
                     .put("deviceName", d.deviceName)
                     .put("tokenHash", d.tokenHash)
                     .put("pairedAtMs", d.pairedAtMs)
-                    .put("role", d.role.name)
+                    .put("work", d.work)
+                    .put("homelab", d.homelab)
             )
         }
         storage.writeJson(arr.toString())

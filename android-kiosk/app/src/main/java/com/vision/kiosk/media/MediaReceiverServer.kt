@@ -1,5 +1,6 @@
 package com.vision.kiosk.media
 
+import com.vision.kiosk.model.PcFeature
 import com.vision.kiosk.util.TabletWorkNotifications
 import com.vision.kiosk.model.ConnectedPcInfo
 import com.vision.kiosk.model.MediaCommand
@@ -88,8 +89,7 @@ class MediaReceiverServer(
         val sessionId: Long,
         val deviceId: String,
         val deviceName: String,
-        val socket: Socket,
-        val supportsRoles: Boolean
+        val socket: Socket
     ) {
         val writeLock = Any()
         val outbound = Channel<String>(capacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -769,12 +769,16 @@ class MediaReceiverServer(
                                             sessionId = sessionId,
                                             deviceId = device.deviceId,
                                             deviceName = effectiveName,
-                                            socket = socket,
-                                            supportsRoles = msg.supportsRoles
+                                            socket = socket
                                         )
                                         // Ajan bunu beklemeden iş ya da homelab verisi göndermez.
                                         if (msg.supportsRoles) {
-                                            newSession.enqueue(MediaProtocol.encodeRoles(pairingManager.roleOf(device.deviceId)))
+                                            newSession.enqueue(
+                                                MediaProtocol.encodeRoles(
+                                                    pairingManager.hasFeature(device.deviceId, PcFeature.WORK),
+                                                    pairingManager.hasFeature(device.deviceId, PcFeature.HOMELAB)
+                                                )
+                                            )
                                         }
 
                                         var evictedSession: ClientSession? = null
@@ -859,7 +863,7 @@ class MediaReceiverServer(
                                         val isCurrent = synchronized(sessionsLock) {
                                             running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId
                                         }
-                                        if (isCurrent && pairingManager.roleOf(currentAuth.deviceId).homelab) {
+                                        if (isCurrent && pairingManager.hasFeature(currentAuth.deviceId, PcFeature.HOMELAB)) {
                                             onHostStats(currentAuth.deviceId, msg.stats)
                                         }
                                     }
@@ -876,7 +880,7 @@ class MediaReceiverServer(
                                         val isCurrent = synchronized(sessionsLock) {
                                             running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId
                                         }
-                                        if (isCurrent && pairingManager.roleOf(currentAuth.deviceId).homelab) {
+                                        if (isCurrent && pairingManager.hasFeature(currentAuth.deviceId, PcFeature.HOMELAB)) {
                                             onAgents(currentAuth.deviceId, msg.items)
                                         }
                                     }
@@ -890,7 +894,7 @@ class MediaReceiverServer(
                                             )
                                             break
                                         }
-                                        if (!pairingManager.roleOf(currentAuth.deviceId).work) continue
+                                        if (!pairingManager.hasFeature(currentAuth.deviceId, PcFeature.WORK)) continue
                                         var pcs: List<ConnectedPcInfo>? = null
                                         synchronized(sessionsLock) {
                                             if (running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId) {
@@ -913,8 +917,8 @@ class MediaReceiverServer(
                                             )
                                             break
                                         }
-                                        if (!pairingManager.roleOf(currentAuth.deviceId).work) continue
-                                        TabletWorkNotifications.onPcTeamsUnread(msg.count, msg.read)
+                                        if (!pairingManager.hasFeature(currentAuth.deviceId, PcFeature.WORK)) continue
+                                        TabletWorkNotifications.onPcTeamsUnread(msg.read)
                                     }
 
                                     is MediaProtocol.MediaMessage.WorkNotificationsMessage -> {
@@ -926,7 +930,7 @@ class MediaReceiverServer(
                                             )
                                             break
                                         }
-                                        if (!pairingManager.roleOf(currentAuth.deviceId).work) continue
+                                        if (!pairingManager.hasFeature(currentAuth.deviceId, PcFeature.WORK)) continue
                                         var notifs: List<WorkNotificationItem>? = null
                                         var pcs: List<ConnectedPcInfo>? = null
                                         synchronized(sessionsLock) {
@@ -1032,9 +1036,8 @@ class MediaReceiverServer(
         }
     }
 
-    /** Bağlı ajan rol değişikliğini anlıyor mu; bağlı değilse null. */
-    fun supportsRoles(deviceId: String): Boolean? =
-        synchronized(sessionsLock) { activeSessions[deviceId] }?.supportsRoles
+    fun isDeviceConnected(deviceId: String): Boolean =
+        synchronized(sessionsLock) { activeSessions.containsKey(deviceId) }
 
     /** Listeden çıkarılan PC'nin açık bağlantılarını kapatır. */
     fun dropDevice(deviceId: String) {
