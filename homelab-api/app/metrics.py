@@ -4,6 +4,7 @@ Bu modüldeki hiçbir fonksiyon asla çökmez; sensör/CLI yoksa makul
 varsayılanlar (0.0, "unknown") döner.
 """
 
+from collections.abc import Iterable
 import shutil
 import subprocess
 import threading
@@ -169,3 +170,87 @@ def check_service(name: str, timeout: int = 10) -> str:
         if status is not None:
             return status
     return "unknown"
+
+
+def _docker_services_status(names: list[str], timeout: int) -> dict[str, str]:
+    """Tek `docker inspect` çağrısıyla birden fazla konteyner durumunu döner."""
+    if not names or shutil.which("docker") is None:
+        return {}
+    try:
+        result = subprocess.run(
+            ["docker", "inspect", "-f", "{{.Name}}\t{{.State.Status}}", *names],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            shell=False,
+            check=False,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return {}
+    statuses: dict[str, str] = {}
+    for raw_line in (result.stdout or "").splitlines():
+        if "\t" not in raw_line:
+            continue
+        raw_name, raw_status = raw_line.split("\t", 1)
+        container_name = raw_name.strip().lstrip("/")
+        status = raw_status.strip()
+        if not container_name or not status:
+            continue
+        statuses[container_name] = "running" if status == "running" else "stopped"
+    return statuses
+
+
+def _systemd_services_status(names: list[str], timeout: int) -> dict[str, str]:
+    """Tek `systemctl is-active` çağrısıyla birden fazla birim durumunu döner."""
+    if not names or shutil.which("systemctl") is None:
+        return {}
+    try:
+        result = subprocess.run(
+            ["systemctl", "is-active", *names],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            shell=False,
+            check=False,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return {}
+    lines = (result.stdout or "").splitlines()
+    if len(lines) != len(names):
+        return {}
+    statuses: dict[str, str] = {}
+    for name, raw_line in zip(names, lines):
+        state = raw_line.strip()
+        if state == "active":
+            statuses[name] = "running"
+        elif state in ("inactive", "failed", "deactivating"):
+            statuses[name] = "stopped"
+    return statuses
+
+
+def check_services(names: Iterable[str], timeout: int = 10) -> list[tuple[str, str]]:
+    """Servis durumlarını toplu Docker ve systemd çağrılarıyla çözümler.
+
+    `names` sırasını koruyarak her servis için `(name, status)` ikilisi döner.
+    Durum değeri her zaman 'running', 'stopped' veya 'unknown' olur.
+    """
+    name_list = list(names)
+    if not name_list:
+        return []
+
+    unique_names = list(dict.fromkeys(name_list))
+    resolved: dict[str, str] = {}
+
+    try:
+        resolved.update(_docker_services_status(unique_names, timeout))
+    except Exception:
+        pass
+
+    misses = [name for name in unique_names if name not in resolved]
+    if misses:
+        try:
+            resolved.update(_systemd_services_status(misses, timeout))
+        except Exception:
+            pass
+
+    return [(name, resolved.get(name, "unknown")) for name in name_list]
