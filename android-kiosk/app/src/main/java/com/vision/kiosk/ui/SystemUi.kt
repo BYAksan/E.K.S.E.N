@@ -2,15 +2,13 @@ package com.vision.kiosk.ui
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
-import android.os.Build
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
-/** Tam ekran immersive sticky sistem çubukları (API 30+ ve eski API fallback). */
+/** WindowInsetsControllerCompat ile tam ekran immersive sticky sistem çubukları. */
 object SystemUi {
 
     /** 180° ters tercihi açıkken reverseLandscape, değilse landscape döner. */
@@ -26,20 +24,10 @@ object SystemUi {
 
     fun applyImmersive(activity: Activity) {
         WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val controller = activity.window.insetsController
-            controller?.hide(WindowInsets.Type.systemBars())
-            controller?.systemBarsBehavior =
-                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        } else {
-            @Suppress("DEPRECATION")
-            activity.window.decorView.systemUiVisibility =
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                    View.SYSTEM_UI_FLAG_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 
