@@ -6,4 +6,4 @@
     android:padding="16dp"
     android:singleLine="true"
     android:textColor="?attr/visionTextPrimary"
-    android:textSize="15sp" />
+    android:textAppearance="@style/TextAppearance.Vision.Body" />

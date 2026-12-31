@@ -1,4 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
+    <!-- Anlamsal tipografi ölçeği (gövde/etiket/altyazı alt sınırı 12sp) -->
+    <style name="TextAppearance.Vision.Clock" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">200dp</item>
+        <item name="android:fontFamily">?attr/visionClockFont</item>
+    </style>
+
+    <style name="TextAppearance.Vision.Display" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">72dp</item>
+    </style>
+
+    <style name="TextAppearance.Vision.Headline" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">28sp</item>
+    </style>
+
+    <style name="TextAppearance.Vision.Title" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">20sp</item>
+    </style>
+
+    <style name="TextAppearance.Vision.Body" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="TextAppearance.Vision.Label" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="TextAppearance.Vision.Caption" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <style name="TextAppearance.Vision.Mono" parent="TextAppearance.Vision.Caption">
+        <item name="android:fontFamily">monospace</item>
+    </style>
+
+    <!-- Ortak bileşen stilleri -->
+    <style name="Widget.Vision.Card" parent="">
+        <item name="android:background">?attr/visionCardDrawable</item>
+    </style>
+
+    <style name="Widget.Vision.Button" parent="">
+        <item name="android:background">?attr/visionButtonDrawable</item>
+        <item name="android:textAppearance">@style/TextAppearance.Vision.Label</item>
+        <item name="android:textColor">?attr/visionTextPrimary</item>
+    </style>
+
+    <style name="Widget.Vision.Button.Primary" parent="">
+        <item name="android:background">?attr/visionPrimaryButtonDrawable</item>
+        <item name="android:textAppearance">@style/TextAppearance.Vision.Label</item>
+        <item name="android:textColor">?attr/visionPrimaryButtonTextColor</item>
+    </style>
+
 </resources>

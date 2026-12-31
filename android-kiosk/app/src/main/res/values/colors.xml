@@ -19,6 +19,7 @@
     <color name="obsidian_success">#10B981</color>
     <color name="obsidian_warning">#F59E0B</color>
     <color name="obsidian_danger">#EF4444</color>
+    <color name="obsidian_badge_fill">#2638BDF8</color>
 
     <!-- Theme.Vision.WarmStudio -->
     <color name="warm_background">#11100E</color>
@@ -39,6 +40,7 @@
     <color name="warm_success">#34D399</color>
     <color name="warm_warning">#F59E0B</color>
     <color name="warm_danger">#F87171</color>
+    <color name="warm_badge_fill">#26E5A00D</color>
 
     <!-- Theme.Vision.ClassicMirror -->
     <color name="classic_background">#000000</color>
@@ -59,6 +61,7 @@
     <color name="classic_success">#10B981</color>
     <color name="classic_warning">#F59E0B</color>
     <color name="classic_danger">#EF4444</color>
+    <color name="classic_badge_fill">#26FFFFFF</color>
 
     <!-- Theme.Vision.CyberTerminal -->
     <color name="cyber_background">#070B07</color>
@@ -80,6 +83,7 @@
     <color name="cyber_success">#00FF66</color>
     <color name="cyber_warning">#FFB000</color>
     <color name="cyber_danger">#FF4444</color>
+    <color name="cyber_badge_fill">#2600FF66</color>
 
     <!-- Gece modu kehribar-loş -->
     <color name="night_root_black">#000000</color>
@@ -87,6 +91,7 @@
     <color name="night_amber_secondary">#B45309</color>
     <color name="night_amber_muted">#92400E</color>
     <color name="night_amber_track">#451A03</color>
+    <color name="night_amber_track_visible">#9A4812</color>
 
     <!-- Theme.Vision.Paper (gün ışığına göre tema) -->
     <color name="paper_background">#EEEAE2</color>
@@ -336,4 +341,17 @@
     <color name="words_success">#8DBB8A</color>
     <color name="words_warning">#E0A04A</color>
     <color name="words_danger">#E8705F</color>
+
+    <!-- FaceArt saat yüzü anlamsal renkleri -->
+    <color name="dial_face_track">#23211D</color>
+    <color name="dial_face_tick">#8C877C</color>
+    <color name="dial_face_glow">#2EF3EDE0</color>
+    <color name="board_face_flap_top">#2E2D2A</color>
+    <color name="board_face_flap_bottom">#1B1A18</color>
+    <color name="board_face_highlight">#09FFFFFF</color>
+    <color name="board_face_seam">#0A0A0A</color>
+    <color name="board_face_hinge">#565552</color>
+    <color name="board_face_tile_bg">#232220</color>
+    <color name="words_face_inactive">#35322C</color>
+    <color name="words_face_caption">#A79F90</color>
 </resources>

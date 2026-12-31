@@ -11,4 +11,4 @@
     android:gravity="center"
     android:paddingHorizontal="18dp"
     android:textColor="?attr/visionTextPrimary"
-    android:textSize="14sp" />
+    android:textAppearance="@style/TextAppearance.Vision.Label" />

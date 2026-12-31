@@ -54,7 +54,7 @@ object ThemePreview {
         val picture = picture(theme)
         val background: Drawable = when {
             picture != null -> ContextCompat.getDrawable(context, picture)!!
-            MirrorScene.has(theme) -> MirrorScene.drawable(context, theme)
+            MirrorScene.has(theme) -> MirrorScene.drawable(shown, theme)
             else -> GradientDrawable().apply { setColor(ThemeRes.color(shown, R.attr.visionBackground)) }
         }
 

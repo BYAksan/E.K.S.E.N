@@ -2,17 +2,17 @@ package com.vision.kiosk.ui
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
+import com.vision.kiosk.R
 
 /**
  * To-do satırları için özel checkbox. Kare köşeli kutu çizer; işaretliyken
  * kutuyu doldurur ve tik çizer. Tema renkleri [setBoxColor] / [setFillColor]
- * ile dışarıdan verilir.
+ * ile dışarıdan verilir; başlangıç değerleri tema niteliklerinden gelir.
  */
 class TodoCheckView @JvmOverloads constructor(
     context: Context,
@@ -25,14 +25,18 @@ class TodoCheckView @JvmOverloads constructor(
     private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2f * density
+        color = ThemeRes.color(context, R.attr.visionAccent)
     }
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = ThemeRes.color(context, R.attr.visionAccent)
+    }
     private val checkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2.4f * density
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = Color.WHITE
+        color = ThemeRes.color(context, R.attr.visionCheckIconColor)
     }
 
     private val rect = RectF()

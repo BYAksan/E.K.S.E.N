@@ -41,7 +41,7 @@
                 android:layout_marginTop="18dp"
                 android:text="@string/ai_hub_homelab"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="19sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Title" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -49,7 +49,7 @@
                 android:layout_marginTop="2dp"
                 android:text="@string/ai_hub_homelab_desc"
                 android:textColor="?attr/visionTextMuted"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
         </LinearLayout>
 
         <View
@@ -83,7 +83,7 @@
                 android:layout_marginTop="18dp"
                 android:text="@string/ai_hub_claude"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="19sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Title" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -91,7 +91,7 @@
                 android:layout_marginTop="2dp"
                 android:text="@string/ai_hub_app_desc"
                 android:textColor="?attr/visionTextMuted"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
         </LinearLayout>
 
         <View
@@ -125,7 +125,7 @@
                 android:layout_marginTop="18dp"
                 android:text="@string/ai_hub_antigravity"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="19sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Title" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -133,7 +133,7 @@
                 android:layout_marginTop="2dp"
                 android:text="@string/ai_hub_app_desc"
                 android:textColor="?attr/visionTextMuted"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
         </LinearLayout>
     </LinearLayout>
 
@@ -178,7 +178,7 @@
             android:singleLine="true"
             android:text="@string/ai_subtab_hermes"
             android:textColor="?attr/visionPillActiveTextColor"
-            android:textSize="13sp"
+            android:textAppearance="@style/TextAppearance.Vision.Label"
             android:textStyle="bold" />
 
         <TextView
@@ -195,7 +195,7 @@
             android:singleLine="true"
             android:text="@string/ai_subtab_native"
             android:textColor="?attr/visionTextSecondary"
-            android:textSize="13sp"
+            android:textAppearance="@style/TextAppearance.Vision.Label"
             android:textStyle="bold" />
 
         <View
@@ -225,7 +225,7 @@
                 android:singleLine="true"
                 android:text="@string/ai_hermes_edit_url_hint"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="12sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Mono" />
 
             <ImageButton
                 android:id="@+id/btnAiHermesBack"
@@ -303,7 +303,7 @@
                 android:gravity="center"
                 android:text="@string/ai_hermes_error_title"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="20sp"
+                android:textAppearance="@style/TextAppearance.Vision.Title"
                 android:textStyle="bold" />
 
             <TextView
@@ -315,7 +315,7 @@
                 android:maxWidth="520dp"
                 android:text="@string/ai_hermes_error_subtitle"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="14sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
 
             <TextView
                 android:id="@+id/aiHermesErrorDetail"
@@ -325,7 +325,7 @@
                 android:fontFamily="monospace"
                 android:gravity="center"
                 android:textColor="?attr/visionTextMuted"
-                android:textSize="12sp"
+                android:textAppearance="@style/TextAppearance.Vision.Mono"
                 android:visibility="gone" />
 
             <LinearLayout
@@ -345,7 +345,7 @@
                     android:paddingHorizontal="22dp"
                     android:text="@string/ai_hermes_retry"
                     android:textColor="?attr/visionPrimaryButtonTextColor"
-                    android:textSize="14sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Label"
                     android:textStyle="bold" />
 
                 <TextView
@@ -360,7 +360,7 @@
                     android:paddingHorizontal="22dp"
                     android:text="@string/ai_hermes_change_url"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="14sp"
+                    android:textAppearance="@style/TextAppearance.Vision.Label"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
@@ -438,7 +438,7 @@
                 android:singleLine="true"
                 android:text="@string/ai_tts_off"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
 
             <TextView
                 android:id="@+id/btnAiCopyAll"
@@ -453,7 +453,7 @@
                 android:singleLine="true"
                 android:text="@string/ai_copy_all"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
 
             <TextView
                 android:id="@+id/btnAiNewChat"
@@ -468,7 +468,7 @@
                 android:singleLine="true"
                 android:text="@string/ai_new_chat"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="13sp"
+                android:textAppearance="@style/TextAppearance.Vision.Label"
                 android:textStyle="bold" />
         </LinearLayout>
     </HorizontalScrollView>
@@ -483,7 +483,7 @@
         android:paddingHorizontal="12dp"
         android:paddingVertical="8dp"
         android:textColor="?attr/visionWarning"
-        android:textSize="13sp"
+        android:textAppearance="@style/TextAppearance.Vision.Label"
         android:visibility="gone" />
 
     <!-- Orta alan: Sohbet akışı + En alta git butonu -->
@@ -515,7 +515,7 @@
                 android:layout_height="wrap_content"
                 android:text="@string/ai_empty_title"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="19sp"
+                android:textAppearance="@style/TextAppearance.Vision.Title"
                 android:textStyle="bold" />
 
             <TextView
@@ -527,7 +527,7 @@
                 android:maxWidth="460dp"
                 android:text="@string/ai_empty_subtitle"
                 android:textColor="?attr/visionTextMuted"
-                android:textSize="14sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
         </LinearLayout>
 
         <TextView
@@ -544,7 +544,7 @@
             android:gravity="center"
             android:text="↓"
             android:textColor="?attr/visionPillActiveTextColor"
-            android:textSize="20sp"
+            android:textAppearance="@style/TextAppearance.Vision.Title"
             android:textStyle="bold"
             android:visibility="gone" />
     </FrameLayout>
@@ -575,7 +575,7 @@
                 android:paddingHorizontal="16dp"
                 android:text="@string/ai_chip_summarize"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="13sp"
+                android:textAppearance="@style/TextAppearance.Vision.Label"
                 android:textStyle="bold" />
 
             <TextView
@@ -591,7 +591,7 @@
                 android:paddingHorizontal="16dp"
                 android:text="@string/ai_chip_translate"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="13sp"
+                android:textAppearance="@style/TextAppearance.Vision.Label"
                 android:textStyle="bold" />
 
             <TextView
@@ -607,7 +607,7 @@
                 android:paddingHorizontal="16dp"
                 android:text="@string/ai_chip_code"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="13sp"
+                android:textAppearance="@style/TextAppearance.Vision.Label"
                 android:textStyle="bold" />
 
             <TextView
@@ -623,7 +623,7 @@
                 android:paddingHorizontal="16dp"
                 android:text="@string/ai_chip_work_note"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="13sp"
+                android:textAppearance="@style/TextAppearance.Vision.Label"
                 android:textStyle="bold" />
         </LinearLayout>
     </HorizontalScrollView>
@@ -665,7 +665,7 @@
             android:paddingVertical="10dp"
             android:textColor="?attr/visionTextPrimary"
             android:textColorHint="?attr/visionTextMuted"
-            android:textSize="15sp" />
+            android:textAppearance="@style/TextAppearance.Vision.Body" />
 
         <ImageButton
             android:id="@+id/btnAiSendOrStop"

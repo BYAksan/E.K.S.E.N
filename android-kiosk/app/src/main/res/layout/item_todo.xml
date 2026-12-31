@@ -31,7 +31,7 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:textColor="?attr/visionTextBody"
-            android:textSize="16sp" />
+            android:textAppearance="@style/TextAppearance.Vision.Body" />
 
         <TextView
             android:id="@+id/todoMeta"
@@ -40,7 +40,7 @@
             android:layout_marginTop="2dp"
             android:fontFeatureSettings="tnum"
             android:textColor="?attr/visionAccentSecondary"
-            android:textSize="13sp"
+            android:textAppearance="@style/TextAppearance.Vision.Label"
             android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

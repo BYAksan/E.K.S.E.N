@@ -42,4 +42,42 @@
     <attr name="visionHeroDrawable" format="reference" />
     <attr name="visionHeroTint" format="reference|color" />
     <attr name="visionMicDrawable" format="reference" />
+
+    <!-- Paylaşımlı drawable renk ve yüzey tokenları -->
+    <attr name="visionButtonPrimaryBg" format="color" />
+    <attr name="visionPillActiveBg" format="color" />
+    <attr name="visionBadgeFill" format="color" />
+    <attr name="visionBadgeStroke" format="color" />
+    <attr name="visionCardBg" format="color" />
+    <attr name="visionCardStroke" format="color" />
+    <attr name="visionCardAltStroke" format="color" />
+    <attr name="visionButtonBg" format="color" />
+    <attr name="visionButtonStroke" format="color" />
+    <attr name="visionPillInactiveBg" format="color" />
+    <attr name="visionPillInactiveStroke" format="color" />
+    <attr name="visionDialogSurface" format="color" />
+
+    <!-- Şekil / köşe yarıçapı tokenları -->
+    <attr name="visionCornerRadiusCard" format="dimension" />
+    <attr name="visionCornerRadiusCardAlt" format="dimension" />
+    <attr name="visionCornerRadiusControl" format="dimension" />
+    <attr name="visionCornerRadiusPill" format="dimension" />
+
+    <!-- Özel Canvas görünümleri için durum ve kontrast tokenları -->
+    <attr name="visionTrackOffColor" format="color" />
+    <attr name="visionNightTrackColor" format="color" />
+    <attr name="visionCheckIconColor" format="color" />
+
+    <!-- FaceArt saat yüzü anlamsal tokenları -->
+    <attr name="visionFaceTrack" format="color" />
+    <attr name="visionFaceTick" format="color" />
+    <attr name="visionFaceGlow" format="color" />
+    <attr name="visionFaceFlapTop" format="color" />
+    <attr name="visionFaceFlapBottom" format="color" />
+    <attr name="visionFaceHighlight" format="color" />
+    <attr name="visionFaceSeam" format="color" />
+    <attr name="visionFaceHinge" format="color" />
+    <attr name="visionFaceTileBg" format="color" />
+    <attr name="visionFaceInactive" format="color" />
+    <attr name="visionFaceCaption" format="color" />
 </resources>

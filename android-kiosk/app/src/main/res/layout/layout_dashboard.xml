@@ -35,7 +35,7 @@
                 android:layout_marginTop="12dp"
                 android:text="@string/dash_offline_title"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="24sp"
+                android:textAppearance="@style/TextAppearance.Vision.Headline"
                 android:textStyle="bold" />
 
             <TextView
@@ -45,7 +45,7 @@
                 android:layout_marginTop="8dp"
                 android:gravity="center"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="16sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Body" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -65,7 +65,7 @@
                     android:paddingHorizontal="20dp"
                     android:text="@string/dash_retry"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="15sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Body" />
 
                 <TextView
                     android:id="@+id/btnOpenSettings"
@@ -80,7 +80,7 @@
                     android:paddingHorizontal="20dp"
                     android:text="@string/dash_open_settings"
                     android:textColor="?attr/visionTextSecondary"
-                    android:textSize="15sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Body" />
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>
@@ -102,7 +102,7 @@
             android:drawablePadding="12dp"
             android:gravity="center_vertical"
             android:textColor="?attr/visionTextPrimary"
-            android:textSize="26sp" />
+            android:textAppearance="@style/TextAppearance.Vision.Headline" />
 
         <TextView
             android:id="@+id/tvUptime"
@@ -110,7 +110,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:textColor="?attr/visionTextMuted"
-            android:textSize="14sp" />
+            android:textAppearance="@style/TextAppearance.Vision.Label" />
 
         <Space
             android:layout_width="0dp"
@@ -141,7 +141,7 @@
                     android:layout_weight="1"
                     android:text="@string/metric_disk"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="14sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Label" />
 
                 <TextView
                     android:id="@+id/tvDiskValue"
@@ -149,7 +149,7 @@
                     android:layout_height="wrap_content"
                     android:text="--"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="32sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Headline" />
             </LinearLayout>
 
             <com.vision.kiosk.ui.MetricGaugeView
@@ -164,7 +164,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:textColor="?attr/visionTextMuted"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
         </LinearLayout>
         <LinearLayout
             android:layout_width="0dp"
@@ -184,7 +184,7 @@
                     android:layout_weight="1"
                     android:text="@string/metric_cpu_short"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="14sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Label" />
 
                 <TextView
                     android:id="@+id/tvCpuValue"
@@ -192,7 +192,7 @@
                     android:layout_height="wrap_content"
                     android:text="--"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="32sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Headline" />
             </LinearLayout>
 
             <com.vision.kiosk.ui.MetricGaugeView
@@ -207,7 +207,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:textColor="?attr/visionTextMuted"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
         </LinearLayout>
     </LinearLayout>
 
@@ -235,7 +235,7 @@
                     android:layout_weight="1"
                     android:text="@string/metric_ram_short"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="14sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Label" />
 
                 <TextView
                     android:id="@+id/tvRamValue"
@@ -243,7 +243,7 @@
                     android:layout_height="wrap_content"
                     android:text="--"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="32sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Headline" />
             </LinearLayout>
 
             <com.vision.kiosk.ui.MetricGaugeView
@@ -258,7 +258,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:textColor="?attr/visionTextMuted"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
         </LinearLayout>
         <LinearLayout
             android:layout_width="0dp"
@@ -278,7 +278,7 @@
                     android:layout_weight="1"
                     android:text="@string/metric_temp"
                     android:textColor="?attr/visionTextMuted"
-                    android:textSize="14sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Label" />
 
                 <TextView
                     android:id="@+id/tvTempValue"
@@ -286,7 +286,7 @@
                     android:layout_height="wrap_content"
                     android:text="--"
                     android:textColor="?attr/visionTextPrimary"
-                    android:textSize="32sp" />
+                    android:textAppearance="@style/TextAppearance.Vision.Headline" />
             </LinearLayout>
 
             <com.vision.kiosk.ui.MetricGaugeView
@@ -301,7 +301,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:textColor="?attr/visionTextMuted"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
         </LinearLayout>
     </LinearLayout>
 
@@ -336,7 +336,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="14sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Label" />
 
             <TextView
                 android:id="@+id/actionFeedbackBanner"
@@ -344,7 +344,7 @@
                 android:layout_height="wrap_content"
                 android:maxWidth="360dp"
                 android:maxLines="2"
-                android:textSize="14sp"
+                android:textAppearance="@style/TextAppearance.Vision.Label"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -384,7 +384,7 @@
                 android:layout_height="wrap_content"
                 android:text="@string/mode_homelab_short"
                 android:textColor="?attr/visionTextPrimary"
-                android:textSize="26sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Headline" />
 
             <LinearLayout
                 android:id="@+id/monitorRows"
@@ -400,7 +400,7 @@
                 android:layout_marginTop="12dp"
                 android:text="@string/monitor_empty"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="15sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Body" />
 
             <TextView
                 android:id="@+id/monitorAdd"
@@ -413,14 +413,14 @@
                 android:minHeight="48dp"
                 android:text="@string/monitor_add"
                 android:textColor="?attr/visionAccent"
-                android:textSize="15sp" />
+                android:textAppearance="@style/TextAppearance.Vision.Body" />
 
             <TextView
                 android:id="@+id/monitorAddInfo"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="?attr/visionTextSecondary"
-                android:textSize="15sp"
+                android:textAppearance="@style/TextAppearance.Vision.Body"
                 android:visibility="gone" />
         </LinearLayout>
     </ScrollView>
