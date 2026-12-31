@@ -596,3 +596,21 @@ def test_allowed_http_hosts_and_host_header_preservation(monkeypatch) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_chrome_mpris_cover_in_temp_dir_is_readable(tmp_path, monkeypatch) -> None:
+    """Chrome writes its MPRIS cover as a dot-file directly in the temp directory."""
+    import tempfile
+    from urllib.parse import urlparse
+
+    from vision_media_agent.artwork import _read_file_url
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    cover = tmp_path / ".com.google.Chrome.AbC123"
+    cover.write_bytes(b"cover")
+    other = tmp_path / "other.png"
+    other.write_bytes(b"secret")
+    roots = (tmp_path / "allowed",)
+
+    assert _read_file_url(urlparse(cover.as_uri()), 100, allowed_file_roots=roots) == b"cover"
+    assert _read_file_url(urlparse(other.as_uri()), 100, allowed_file_roots=roots) is None

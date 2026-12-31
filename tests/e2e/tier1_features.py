@@ -1077,6 +1077,19 @@ def test_f17_artwork_16_to_9_scales_within_1280x720_jpeg():
     assert art_hash == info["sha256"]
 
 
+def make_artwork_processor(**kwargs):
+    return import_agent_module("artwork").ArtworkProcessor(**kwargs)
+
+
+def fetch_artwork_with(uri, aspect, processor=None, **kwargs):
+    processor = processor or make_artwork_processor(**kwargs)
+    snapshot = import_agent_module("backends.base").MediaSnapshot(
+        status="playing", media_kind="music", aspect=aspect, app="Test", title="t", artist="a", art_url=uri
+    )
+    art_hash, art_b64 = asyncio.run(processor.resolve_artwork(snapshot))
+    return (art_hash, art_b64) if art_hash else None
+
+
 # Feature: F17
 def test_f17_artwork_returns_64_hex_sha256_and_valid_base64():
     raw = make_test_image_bytes(500, 500, mode="RGB", fmt="PNG")
@@ -1092,7 +1105,8 @@ def test_f17_artwork_returns_64_hex_sha256_and_valid_base64():
 def test_f17_artwork_reads_local_file_uri(tmp_path):
     cover = tmp_path / "cover.png"
     cover.write_bytes(make_test_image_bytes(400, 400, mode="RGB", fmt="PNG"))
-    res = adapter_fetch_artwork(cover.as_uri(), aspect="1:1")
+    # Varsayılan kurallar yalnız oynatıcı önbelleklerine izin verir; test klasörü ayrıca verilir.
+    res = fetch_artwork_with(cover.as_uri(), "1:1", allowed_file_roots=[tmp_path])
     assert res is not None
     art_hash, art_b64 = res
     info = inspect_jpeg_b64(art_b64)
@@ -1121,8 +1135,9 @@ def test_f17_artwork_downloads_http_uri_and_caches_by_url():
     t.start()
     try:
         url = f"http://127.0.0.1:{srv.server_address[1]}/thumb_{uuid.uuid4().hex}.png"
-        r1 = adapter_fetch_artwork(url, aspect="16:9")
-        r2 = adapter_fetch_artwork(url, aspect="16:9")
+        processor = make_artwork_processor(allow_private_hosts=True)
+        r1 = fetch_artwork_with(url, "16:9", processor=processor)
+        r2 = fetch_artwork_with(url, "16:9", processor=processor)
         assert r1 is not None and r1 == r2
         assert hits["count"] == 1, f"Expected URL cache hit (1 HTTP request), got {hits['count']}"
     finally:

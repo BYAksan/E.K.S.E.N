@@ -262,6 +262,9 @@ def youtube_hires_thumbnail_urls(url: str | None) -> tuple[str, ...]:
     return tuple(f"https://i.ytimg.com/vi/{video_id}/{name}.jpg" for name in ("maxresdefault", "hq720"))
 
 
+_BROWSER_COVER_PREFIXES = (".com.google.Chrome.", ".org.chromium.Chromium.")
+
+
 def _default_allowed_file_roots() -> tuple[Path, ...]:
     """Return known local media player / browser artwork cache roots."""
     home = Path.home()
@@ -277,6 +280,8 @@ def _default_allowed_file_roots() -> tuple[Path, ...]:
         home / ".config" / "spotify",
         home / ".config" / "chromium",
         home / ".config" / "google-chrome",
+        home / ".var" / "app" / "com.spotify.Client" / "cache",
+        home / "snap" / "spotify",
         Path(tempfile.gettempdir()) / "firefox-mpris",
     ]
     xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
@@ -492,7 +497,11 @@ def _read_file_url(
     except (OSError, RuntimeError):
         return None
 
-    if not any(resolved_path.is_relative_to(root) for root in roots):
+    is_browser_cover = (
+        resolved_path.parent == Path(tempfile.gettempdir()).resolve()
+        and resolved_path.name.startswith(_BROWSER_COVER_PREFIXES)
+    )
+    if not is_browser_cover and not any(resolved_path.is_relative_to(root) for root in roots):
         return None
 
     try:
