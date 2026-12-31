@@ -105,9 +105,13 @@ class MonitorController(
         row.monitorStatus.text = server.status
         val m = server.metrics
         metric(row.monitorCpu, R.string.metric_cpu_short, m?.cpuPercent)
-        metric(row.monitorRam, R.string.metric_ram_short, m?.let { percent(it.ramUsedMb, it.ramTotalMb) })
-        metric(row.monitorDisk, R.string.metric_disk, m?.diskUsedPercent, warnAt = 90.0)
-        metric(row.monitorExtra, R.string.metric_temp, m?.tempC, text = m?.let { "${it.tempC.roundToInt()}°" }, warnAt = 80.0)
+        metric(row.monitorRam, R.string.metric_ram_short, m?.let { percent(it.ramUsedMb, it.ramTotalMb) }, dangerAt = 90.0)
+        metric(row.monitorDisk, R.string.metric_disk, m?.diskUsedPercent, warnAt = 80.0, dangerAt = 90.0)
+        metric(
+            row.monitorExtra, R.string.metric_temp, m?.tempC,
+            text = m?.let { "${it.tempC.roundToInt()}°" },
+            warnAt = 60.0, dangerAt = 80.0
+        )
         row.monitorRow.setOnClickListener { onServerClick() }
         row.monitorRow.setOnLongClickListener(null)
         row.monitorRow.isLongClickable = false
@@ -124,16 +128,18 @@ class MonitorController(
                 "$up açık"
             }
         }
-        metric(row.monitorCpu, R.string.metric_cpu_short, s?.cpuPercent, warnAt = 95.0)
+        metric(row.monitorCpu, R.string.metric_cpu_short, s?.cpuPercent, dangerAt = 95.0)
         metric(
             row.monitorRam, R.string.metric_ram_short, s?.let { percent(it.ramUsedMb, it.ramTotalMb) },
-            text = s?.let { String.format(Locale("tr", "TR"), "%.1f GB", it.ramUsedMb / 1024.0) }, warnAt = 90.0
+            text = s?.let { String.format(Locale("tr", "TR"), "%.1f GB", it.ramUsedMb / 1024.0) },
+            dangerAt = 90.0
         )
-        metric(row.monitorDisk, R.string.metric_disk, s?.diskUsedPercent, warnAt = 90.0)
+        metric(row.monitorDisk, R.string.metric_disk, s?.diskUsedPercent, warnAt = 80.0, dangerAt = 90.0)
         val battery = s?.batteryPercent
         metric(row.monitorExtra, R.string.metric_battery, battery?.toDouble())
         if (battery != null && battery <= 15 && !s.charging) {
             row.monitorExtra.metricValue.setTextColor(color(R.attr.visionDanger))
+            applyAlertBadge(row.monitorExtra, MetricGaugeMath.GaugeLevel.CRITICAL)
         }
         row.root.alpha = if (s == null) 0.5f else 1f
         row.monitorRow.setOnClickListener(null)
@@ -199,17 +205,76 @@ class MonitorController(
         label: Int,
         value: Double?,
         text: String? = null,
-        warnAt: Double = Double.MAX_VALUE
+        warnAt: Double = Double.MAX_VALUE,
+        dangerAt: Double = Double.MAX_VALUE
     ) {
-        view.metricLabel.setText(label)
+        val labelText = context.getString(label)
+        view.metricLabel.text = labelText
         view.metricValue.text = if (value == null) "--" else text ?: "%${value.roundToInt()}"
+        val level = metricLevel(value, warnAt, dangerAt)
         view.metricValue.setTextColor(
-            color(if (value != null && value >= warnAt) R.attr.visionDanger else R.attr.visionTextPrimary)
+            color(
+                when (level) {
+                    MetricGaugeMath.GaugeLevel.CRITICAL -> R.attr.visionDanger
+                    MetricGaugeMath.GaugeLevel.WARNING -> R.attr.visionWarning
+                    MetricGaugeMath.GaugeLevel.NORMAL -> R.attr.visionTextPrimary
+                }
+            )
+        )
+        applyAlertBadge(view, level)
+        view.metricGauge.contentDescription = labelText
+        view.metricGauge.setThresholds(
+            warnAt = if (warnAt < Double.MAX_VALUE) (warnAt / 100.0).toFloat() else -1f,
+            dangerAt = if (dangerAt < Double.MAX_VALUE) (dangerAt / 100.0).toFloat() else -1f
         )
         view.metricGauge.setFraction(MetricGaugeMath.fraction(value ?: 0.0, 0.0, 100.0))
     }
 
-    private companion object {
-        const val SERVER_KEY = "server"
+    private fun applyAlertBadge(view: ItemMonitorMetricBinding, level: MetricGaugeMath.GaugeLevel) {
+        val badge = view.metricAlertBadge
+        when (level) {
+            MetricGaugeMath.GaugeLevel.NORMAL -> {
+                badge.visibility = View.GONE
+                badge.text = ""
+                badge.background = null
+            }
+            MetricGaugeMath.GaugeLevel.WARNING -> {
+                val fg = color(R.attr.visionWarning)
+                badge.visibility = View.VISIBLE
+                badge.setText(R.string.metric_badge_warning)
+                badge.setTextColor(fg)
+                badge.background = badgeBackground(fg)
+            }
+            MetricGaugeMath.GaugeLevel.CRITICAL -> {
+                val fg = color(R.attr.visionDanger)
+                badge.visibility = View.VISIBLE
+                badge.setText(R.string.metric_badge_critical)
+                badge.setTextColor(fg)
+                badge.background = badgeBackground(fg)
+            }
+        }
+    }
+
+    private fun badgeBackground(strokeColor: Int): Drawable = GradientDrawable().apply {
+        cornerRadius = dp(4f)
+        setColor(Color.TRANSPARENT)
+        setStroke(dp(1f).toInt().coerceAtLeast(1), strokeColor)
+    }
+
+    companion object {
+        private const val SERVER_KEY = "server"
+
+        fun metricLevel(
+            value: Double?,
+            warnAt: Double = Double.MAX_VALUE,
+            dangerAt: Double = Double.MAX_VALUE
+        ): MetricGaugeMath.GaugeLevel {
+            if (value == null || value.isNaN()) return MetricGaugeMath.GaugeLevel.NORMAL
+            return when {
+                value >= dangerAt -> MetricGaugeMath.GaugeLevel.CRITICAL
+                value >= warnAt -> MetricGaugeMath.GaugeLevel.WARNING
+                else -> MetricGaugeMath.GaugeLevel.NORMAL
+            }
+        }
     }
 }

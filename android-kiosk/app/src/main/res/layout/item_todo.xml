@@ -4,8 +4,9 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:clickable="false"
-    android:focusable="false"
+    android:focusable="true"
     android:gravity="center_vertical"
+    android:importantForAccessibility="yes"
     android:minHeight="44dp"
     android:orientation="horizontal"
     android:paddingVertical="6dp">
@@ -15,7 +16,8 @@
         android:layout_width="22dp"
         android:layout_height="22dp"
         android:clickable="false"
-        android:focusable="false" />
+        android:focusable="false"
+        android:importantForAccessibility="yes" />
 
     <LinearLayout
         android:layout_width="0dp"

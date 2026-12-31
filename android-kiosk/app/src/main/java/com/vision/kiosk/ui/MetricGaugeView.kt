@@ -5,6 +5,9 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.view.ViewCompat
+import com.vision.kiosk.R
+import kotlin.math.roundToInt
 
 /**
  * Yatay çentik cetveli (metric gauge) — harici kütüphane yok, saf [View] + [Canvas].
@@ -42,8 +45,16 @@ class MetricGaugeView @JvmOverloads constructor(
     private var warnAt: Float = -1f
     private var dangerAt: Float = -1f
 
+    init {
+        if (importantForAccessibility == IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        updateAccessibilityState()
+    }
+
     fun setFraction(f: Float) {
-        fraction = f.coerceIn(0f, 1f)
+        fraction = if (f.isNaN()) 0f else f.coerceIn(0f, 1f)
+        updateAccessibilityState()
         invalidate()
     }
 
@@ -51,7 +62,22 @@ class MetricGaugeView @JvmOverloads constructor(
     fun setThresholds(warnAt: Float, dangerAt: Float) {
         this.warnAt = warnAt
         this.dangerAt = dangerAt
+        updateAccessibilityState()
         invalidate()
+    }
+
+    private fun updateAccessibilityState() {
+        ViewCompat.setStateDescription(
+            this,
+            formatStateDescription(
+                fraction = fraction,
+                warnAt = warnAt,
+                dangerAt = dangerAt,
+                normalLabel = context.getString(R.string.a11y_level_normal),
+                warningLabel = context.getString(R.string.a11y_level_warning),
+                criticalLabel = context.getString(R.string.a11y_level_critical)
+            )
+        )
     }
 
     fun setColors(track: Int, fill: Int, warnColor: Int, dangerColor: Int, tickColor: Int) {
@@ -111,5 +137,25 @@ class MetricGaugeView @JvmOverloads constructor(
 
         /** Devre dışı eşik işareti: `0..1` aralığındaki kesri asla aşmaz. */
         private const val DISABLED_THRESHOLD = 2f
+
+        fun formatStateDescription(
+            fraction: Float,
+            warnAt: Float,
+            dangerAt: Float,
+            normalLabel: String,
+            warningLabel: String,
+            criticalLabel: String
+        ): String {
+            val safe = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
+            val pct = (safe * 100f).roundToInt()
+            val effWarn = if (warnAt >= 0f) warnAt else DISABLED_THRESHOLD
+            val effDanger = if (dangerAt >= 0f) dangerAt else DISABLED_THRESHOLD
+            val levelLabel = when (MetricGaugeMath.level(safe, effWarn, effDanger)) {
+                MetricGaugeMath.GaugeLevel.NORMAL -> normalLabel
+                MetricGaugeMath.GaugeLevel.WARNING -> warningLabel
+                MetricGaugeMath.GaugeLevel.CRITICAL -> criticalLabel
+            }
+            return "%$pct, $levelLabel"
+        }
     }
 }

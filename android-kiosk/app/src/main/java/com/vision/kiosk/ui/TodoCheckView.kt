@@ -8,6 +8,11 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
+import android.widget.CheckBox
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import com.vision.kiosk.R
 
 /**
  * To-do satırları için özel checkbox. Kare köşeli kutu çizer; işaretliyken
@@ -41,8 +46,38 @@ class TodoCheckView @JvmOverloads constructor(
     var checked: Boolean = false
         set(value) {
             field = value
+            updateAccessibilityState()
             invalidate()
         }
+
+    init {
+        if (importantForAccessibility == IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(
+                host: View,
+                info: AccessibilityNodeInfoCompat
+            ) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = CheckBox::class.java.name
+                info.isCheckable = true
+                info.isChecked = checked
+                info.stateDescription = currentStateDescription()
+            }
+        })
+        updateAccessibilityState()
+    }
+
+    private fun currentStateDescription(): String = stateDescriptionFor(
+        checked = checked,
+        doneLabel = context.getString(R.string.a11y_todo_done),
+        pendingLabel = context.getString(R.string.a11y_todo_pending)
+    )
+
+    private fun updateAccessibilityState() {
+        ViewCompat.setStateDescription(this, currentStateDescription())
+    }
 
     fun setBoxColor(color: Int) {
         boxPaint.color = color
@@ -79,5 +114,10 @@ class TodoCheckView @JvmOverloads constructor(
         } else {
             canvas.drawRoundRect(rect, radius, radius, boxPaint)
         }
+    }
+
+    companion object {
+        fun stateDescriptionFor(checked: Boolean, doneLabel: String, pendingLabel: String): String =
+            if (checked) doneLabel else pendingLabel
     }
 }

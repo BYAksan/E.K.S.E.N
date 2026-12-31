@@ -207,4 +207,17 @@
     <string name="setup_skip">Atla</string>
     <string name="setup_next">Devam</string>
     <string name="setup_done">Bitir</string>
+
+    <!-- Erişilebilirlik ve semantik durum işaretleri -->
+    <string name="a11y_level_normal">Normal</string>
+    <string name="a11y_level_warning">Uyarı</string>
+    <string name="a11y_level_critical">Kritik</string>
+    <string name="a11y_sparkline_empty">Grafik verisi yok</string>
+    <string name="a11y_sparkline_summary_fmt">Son değer %1$s, en düşük %2$s, en yüksek %3$s</string>
+    <string name="a11y_todo_done">Tamamlandı</string>
+    <string name="a11y_todo_pending">Tamamlanmadı</string>
+    <string name="a11y_role_tab">Sekme</string>
+    <string name="a11y_service_status_fmt">%1$s: %2$s</string>
+    <string name="metric_badge_warning">▲ UYARI</string>
+    <string name="metric_badge_critical">! KRİTİK</string>
 </resources>
