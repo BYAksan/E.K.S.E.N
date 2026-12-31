@@ -31,7 +31,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.BufferedInputStream
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -135,6 +134,8 @@ class MediaReceiverServer(
         private const val MAX_HTTP_BODY = 512
         internal const val MAX_PAIR_FAILURE_ENTRIES = 256
         internal const val PAIR_FAILURE_TTL_MS = 5 * 60 * 1000L
+        private const val READ_BUFFER_SIZE = 8192
+        private const val INITIAL_LINE_BUFFER_SIZE = 2048
         private val nextInstanceId = AtomicLong(0L)
         private val registryLock = Any()
         private val activeHandles = ArrayList<AcceptHandle>()
@@ -738,6 +739,8 @@ class MediaReceiverServer(
             }
             if (isBrowser) return
 
+            val lineReader = BoundedLineReader(input)
+
             while (running && serverScope.isActive && !socket.isClosed) {
                 val unauthDeadlineMs = if (authenticatedSession == null) {
                     acceptedAtMs + inactivityTimeoutMs
@@ -747,7 +750,7 @@ class MediaReceiverServer(
                 if (unauthDeadlineMs != null && clockMs() >= unauthDeadlineMs) {
                     break
                 }
-                when (val lineResult = readBoundedLine(serverScope, input, lastInboundAtMs, unauthDeadlineMs)) {
+                when (val lineResult = readBoundedLine(serverScope, lineReader, lastInboundAtMs, unauthDeadlineMs)) {
                     is LineResult.Eof,
                     is LineResult.Timeout -> break
 
@@ -1227,82 +1230,135 @@ class MediaReceiverServer(
         }
     }
 
-    private fun readBoundedLine(
-        serverScope: CoroutineScope,
-        input: BufferedInputStream,
-        lastInboundAtMs: AtomicLong,
-        unauthDeadlineMs: Long?
-    ): LineResult {
-        val baos = ByteArrayOutputStream(minOf(2048, maxLineBytes))
-        var lineStartedAtMs = clockMs()
+    private inner class BoundedLineReader(
+        private val input: BufferedInputStream
+    ) {
+        private val readBuf = ByteArray(READ_BUFFER_SIZE)
+        private var pos = 0
+        private var limit = 0
+        private var lineBuf = ByteArray(minOf(INITIAL_LINE_BUFFER_SIZE, maxLineBytes).coerceAtLeast(0))
+        private val decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
 
-        while (running && serverScope.isActive) {
-            val preReadNow = clockMs()
-            if (unauthDeadlineMs != null && preReadNow >= unauthDeadlineMs) {
-                return LineResult.Timeout
-            }
-            val b = try {
-                input.read()
-            } catch (_: SocketTimeoutException) {
-                val now = clockMs()
-                if (unauthDeadlineMs != null && now >= unauthDeadlineMs) {
+        fun readLine(
+            serverScope: CoroutineScope,
+            lastInboundAtMs: AtomicLong,
+            unauthDeadlineMs: Long?
+        ): LineResult {
+            var lineLen = 0
+            var lineStartedAtMs = -1L
+
+            while (running && serverScope.isActive) {
+                var chunkNowMs = -1L
+                if (pos >= limit) {
+                    val n = try {
+                        input.read(readBuf)
+                    } catch (_: SocketTimeoutException) {
+                        val now = clockMs()
+                        if (unauthDeadlineMs != null && now >= unauthDeadlineMs) {
+                            return LineResult.Timeout
+                        }
+                        if (now - lastInboundAtMs.get() >= inactivityTimeoutMs) {
+                            return LineResult.Timeout
+                        }
+                        if (lineLen > 0 && lineStartedAtMs >= 0L && now - lineStartedAtMs >= inactivityTimeoutMs) {
+                            return LineResult.Timeout
+                        }
+                        continue
+                    } catch (_: IOException) {
+                        return LineResult.Eof
+                    }
+
+                    if (n == -1) {
+                        return if (lineLen == 0) LineResult.Eof else LineResult.Malformed("Truncated frame at EOF")
+                    }
+                    if (n == 0) {
+                        continue
+                    }
+
+                    pos = 0
+                    limit = n
+
+                    val now = clockMs()
+                    chunkNowMs = now
+                    if (unauthDeadlineMs != null && now >= unauthDeadlineMs) {
+                        return LineResult.Timeout
+                    }
+                    if (lineStartedAtMs < 0L) {
+                        lineStartedAtMs = now
+                    }
+                }
+
+                val start = pos
+                var i = start
+                while (i < limit) {
+                    val b = readBuf[i].toInt()
+                    if (b == 0x0A) { // '\n'
+                        val chunkLen = i - start
+                        pos = i + 1
+                        return if (lineLen == 0) {
+                            decodeLine(readBuf, start, chunkLen)
+                        } else {
+                            lineLen = appendToLineBuf(lineLen, readBuf, start, chunkLen)
+                            decodeLine(lineBuf, 0, lineLen)
+                        }
+                    }
+                    if (b == 0x0D) { // '\r'
+                        pos = i + 1
+                        return LineResult.Malformed("CR not permitted in NDJSON")
+                    }
+                    if (lineLen + (i - start) >= maxLineBytes) {
+                        pos = i + 1
+                        return LineResult.TooLong
+                    }
+                    i++
+                }
+
+                val chunkLen = limit - start
+                if (chunkLen > 0) {
+                    if (lineStartedAtMs < 0L) {
+                        lineStartedAtMs = clockMs()
+                    }
+                    lineLen = appendToLineBuf(lineLen, readBuf, start, chunkLen)
+                }
+                pos = limit
+                if (lineLen > 0 && chunkNowMs >= 0L && chunkNowMs - lineStartedAtMs >= inactivityTimeoutMs) {
                     return LineResult.Timeout
                 }
-                if (now - lastInboundAtMs.get() >= inactivityTimeoutMs) {
-                    return LineResult.Timeout
-                }
-                if (baos.size() > 0 && now - lineStartedAtMs >= inactivityTimeoutMs) {
-                    return LineResult.Timeout
-                }
-                if (baos.size() == 0) {
-                    lineStartedAtMs = now
-                }
-                continue
-            } catch (_: IOException) {
-                return LineResult.Eof
             }
+            return LineResult.Eof
+        }
 
-            if (b == -1) {
-                return if (baos.size() == 0) LineResult.Eof else LineResult.Malformed("Truncated frame at EOF")
+        private fun appendToLineBuf(currentLen: Int, src: ByteArray, offset: Int, len: Int): Int {
+            if (len == 0) return currentLen
+            val required = currentLen + len
+            if (required > lineBuf.size) {
+                val doubled = if (lineBuf.size > 0) lineBuf.size * 2 else INITIAL_LINE_BUFFER_SIZE
+                val newCap = maxOf(doubled, required).coerceAtMost(maxLineBytes)
+                lineBuf = lineBuf.copyOf(newCap)
             }
+            System.arraycopy(src, offset, lineBuf, currentLen, len)
+            return required
+        }
 
-            val now = clockMs()
-            if (unauthDeadlineMs != null && now >= unauthDeadlineMs) {
-                return LineResult.Timeout
-            }
-
-            if (baos.size() == 0) {
-                lineStartedAtMs = now
-            }
-
-            if (b == 0x0A) { // '\n'
-                val rawBytes = baos.toByteArray()
-                val decoder = Charsets.UTF_8.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                return try {
-                    val decoded = decoder.decode(ByteBuffer.wrap(rawBytes)).toString()
-                    LineResult.Ok(decoded)
-                } catch (_: CharacterCodingException) {
-                    LineResult.Malformed("Invalid UTF-8")
-                }
-            }
-
-            if (b == 0x0D) { // '\r'
-                return LineResult.Malformed("CR not permitted in NDJSON")
-            }
-
-            if (baos.size() >= maxLineBytes) {
-                return LineResult.TooLong
-            }
-
-            baos.write(b)
-            if (baos.size() > 0 && now - lineStartedAtMs >= inactivityTimeoutMs) {
-                return LineResult.Timeout
+        private fun decodeLine(buf: ByteArray, offset: Int, length: Int): LineResult {
+            decoder.reset()
+            return try {
+                val decoded = decoder.decode(ByteBuffer.wrap(buf, offset, length)).toString()
+                LineResult.Ok(decoded)
+            } catch (_: CharacterCodingException) {
+                LineResult.Malformed("Invalid UTF-8")
             }
         }
-        return LineResult.Eof
     }
+
+    private fun readBoundedLine(
+        serverScope: CoroutineScope,
+        reader: BoundedLineReader,
+        lastInboundAtMs: AtomicLong,
+        unauthDeadlineMs: Long?
+    ): LineResult = reader.readLine(serverScope, lastInboundAtMs, unauthDeadlineMs)
 
     private fun emitSnapshot(snapshot: MediaDisplaySnapshot, seq: Long) {
         synchronized(snapshotLock) {
