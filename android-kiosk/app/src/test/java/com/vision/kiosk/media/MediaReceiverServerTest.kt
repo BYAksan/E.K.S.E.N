@@ -764,4 +764,158 @@ class MediaReceiverServerTest {
             srv1.stop()
         }
     }
+
+    @Test
+    fun sendSeekAndSelectSource_trimTargetFallbackToActiveAndClampNegativePosition() = runBlocking {
+        val activeLatch = CountDownLatch(1)
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            onSnapshot = { snap ->
+                if (snap.activeState?.title == "Track B") {
+                    activeLatch.countDown()
+                }
+            }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        // Aktif oturum yokken false dönmeli
+        assertFalse(srv.sendSeek(1_000L))
+        assertFalse(srv.sendSelectSource("Spotify"))
+
+        fun pair(id: String): String {
+            val pin = pairingManager.generatePin()
+            val reply = MediaProtocol.parseLine(pairOverTcp(port, pin, id, id.uppercase()))
+            return ((reply as MediaProtocol.ParseResult.Ok).message as MediaProtocol.MediaMessage.PairedResponse).token
+        }
+
+        val tokA = pair("pc-a")
+        val tokB = pair("pc-b")
+
+        val (sockA, readerA) = connectAndAuth(port, "pc-a", "PC-A", tokA)
+        val (sockB, readerB) = connectAndAuth(port, "pc-b", "PC-B", tokB)
+        try {
+            // PC-A kimlik doğrulamasının tamamlandığını ping/pong ile doğrula
+            sockA.getOutputStream().write("{\"type\":\"ping\"}\n".toByteArray(Charsets.UTF_8))
+            sockA.getOutputStream().flush()
+            assertEquals(
+                MediaProtocol.MediaMessage.Pong,
+                (MediaProtocol.parseLine(readerA.readLine()) as MediaProtocol.ParseResult.Ok).message
+            )
+
+            // PC-B çalan durum göndererek aktif oturum olsun
+            sockB.getOutputStream().write(
+                ("""{"type":"state","status":"playing","media_kind":"music","aspect":"1:1","app":"Spotify","title":"Track B","artist":"ArtB","art_hash":""}""" + "\n")
+                    .toByteArray(Charsets.UTF_8)
+            )
+            sockB.getOutputStream().flush()
+            assertTrue(activeLatch.await(3, TimeUnit.SECONDS))
+
+            // Negatif konum 0L'ye kırpılır ve yalnızca boşluk içeren hedef aktif oturuma (pc-b) düşer
+            assertTrue(srv.sendSeek(-500L, "   "))
+            assertEquals(
+                MediaProtocol.MediaMessage.SeekCommandMessage(0L),
+                (MediaProtocol.parseLine(readerB.readLine()) as MediaProtocol.ParseResult.Ok).message
+            )
+
+            // Boşluklu hedef cihaz kimliği kırpılarak ilgili cihaza (pc-a) gönderilir
+            assertTrue(srv.sendSeek(42_000L, "  pc-a  "))
+            assertEquals(
+                MediaProtocol.MediaMessage.SeekCommandMessage(42_000L),
+                (MediaProtocol.parseLine(readerA.readLine()) as MediaProtocol.ParseResult.Ok).message
+            )
+
+            // sendSelectSource: boşluklu hedef cihaz ve aktif oturuma geri dönüş (null ve boşluk)
+            assertTrue(srv.sendSelectSource("Spotify", "  pc-a  "))
+            assertEquals(
+                MediaProtocol.MediaMessage.SelectSourceMessage("Spotify"),
+                (MediaProtocol.parseLine(readerA.readLine()) as MediaProtocol.ParseResult.Ok).message
+            )
+
+            assertTrue(srv.sendSelectSource("YouTube"))
+            assertEquals(
+                MediaProtocol.MediaMessage.SelectSourceMessage("YouTube"),
+                (MediaProtocol.parseLine(readerB.readLine()) as MediaProtocol.ParseResult.Ok).message
+            )
+
+            assertTrue(srv.sendSelectSource("Chrome", "   "))
+            assertEquals(
+                MediaProtocol.MediaMessage.SelectSourceMessage("Chrome"),
+                (MediaProtocol.parseLine(readerB.readLine()) as MediaProtocol.ParseResult.Ok).message
+            )
+
+            // Bilinmeyen hedef cihaz aktif oturuma düşmeden false döner
+            assertFalse(srv.sendSeek(10_000L, "unknown-pc"))
+            assertFalse(srv.sendSelectSource("Spotify", "unknown-pc"))
+
+            // sendDeckExec hiçbir zaman aktif oturuma geri dönmez
+            assertFalse(srv.sendDeckExec("   ", "lock"))
+            assertFalse(srv.sendDeckExec("unknown-pc", "lock"))
+        } finally {
+            sockA.close()
+            sockB.close()
+        }
+    }
+
+    @Test
+    fun authenticatedSession_rejectsPairAndAuthRequestsWithBadRequestAndCloses() = runBlocking {
+        val srv = MediaReceiverServer(port = 0, pairingManager = pairingManager)
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val pin = pairingManager.generatePin()
+        val token = ((MediaProtocol.parseLine(pairOverTcp(port, pin, "pc-1", "PC-1")) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.PairedResponse).token
+
+        // 1) Kimlik doğrulamalı sokette PairRequest -> ERR_BAD_REQUEST + bağlantı kapanır
+        val (sockPair, readerPair) = connectAndAuth(port, "pc-1", "PC-1", token)
+        sockPair.use { sock ->
+            sock.getOutputStream().write("{\"type\":\"ping\"}\n".toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+            assertEquals(
+                MediaProtocol.MediaMessage.Pong,
+                (MediaProtocol.parseLine(readerPair.readLine()) as MediaProtocol.ParseResult.Ok).message
+            )
+
+            val pairLine = """{"type":"pair","pin":"123456","device_id":"pc-1","device_name":"PC-1"}""" + "\n"
+            sock.getOutputStream().write(pairLine.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+
+            val errLine = readerPair.readLine()
+            assertNotNull("Expected ERR_BAD_REQUEST response for PairRequest on authenticated socket", errLine)
+            val parsed = MediaProtocol.parseLine(errLine!!) as MediaProtocol.ParseResult.Ok
+            assertEquals(
+                MediaProtocol.ERR_BAD_REQUEST,
+                (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason
+            )
+            assertNull("Expected server to close socket after authenticated PairRequest", readerPair.readLine())
+        }
+
+        // 2) Kimlik doğrulamalı sokette AuthRequest -> ERR_BAD_REQUEST + bağlantı kapanır
+        val (sockAuth, readerAuth) = connectAndAuth(port, "pc-1", "PC-1", token)
+        sockAuth.use { sock ->
+            sock.getOutputStream().write("{\"type\":\"ping\"}\n".toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+            assertEquals(
+                MediaProtocol.MediaMessage.Pong,
+                (MediaProtocol.parseLine(readerAuth.readLine()) as MediaProtocol.ParseResult.Ok).message
+            )
+
+            val authLine = """{"type":"auth","device_id":"pc-1","device_name":"PC-1","token":"$token"}""" + "\n"
+            sock.getOutputStream().write(authLine.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+
+            val errLine = readerAuth.readLine()
+            assertNotNull("Expected ERR_BAD_REQUEST response for AuthRequest on authenticated socket", errLine)
+            val parsed = MediaProtocol.parseLine(errLine!!) as MediaProtocol.ParseResult.Ok
+            assertEquals(
+                MediaProtocol.ERR_BAD_REQUEST,
+                (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason
+            )
+            assertNull("Expected server to close socket after authenticated AuthRequest", readerAuth.readLine())
+        }
+    }
 }
