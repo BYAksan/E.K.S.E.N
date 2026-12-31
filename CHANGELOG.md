@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 3.0.3 (2026-12-31)
+- Bildirimlerde Tümü, Homelab ve Teams/Mail yazılarının arası açıldı.
+
 ## 3.0.2 (2026-12-31)
 - Yan menü artık ekranın herhangi bir yerinden soldan sağa kısa bir çekmeyle açılıyor; sola çekme kaldırıldı; yarım kalan çekme alttaki satıra dokunma sayılmıyor (Teams satırı bilgisayarda Teams'i öne getiriyordu).
 
