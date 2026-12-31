@@ -2,7 +2,6 @@ package com.vision.kiosk.ui.controllers
 
 import android.util.TypedValue
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.Drawable
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -186,24 +185,6 @@ class AppsTabController(
 
     fun invalidatePackageCache() {
         packageCache.invalidate()
-        requestRebuildCards()
-    }
-
-    fun onHostChanged(host: String) {
-        val normalized = AppShortcutsRegistry.normalizeHost(host)
-        if (normalized == currentHost) return
-        currentHost = normalized
-        probedApps = emptyList()
-        lastScanElapsedMs = 0L
-        requestRebuildCards()
-        if (renderState.isTabVisible) {
-            triggerDiscovery(force = true)
-        }
-    }
-
-    fun onCustomShortcutsChanged(json: String) {
-        if (json == currentCustomJson) return
-        currentCustomJson = json
         requestRebuildCards()
     }
 

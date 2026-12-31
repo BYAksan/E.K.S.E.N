@@ -182,7 +182,6 @@ class MediaReceiverServer(
     private var boundDeferred: CompletableDeferred<Int> = CompletableDeferred()
 
     private var startGeneration: Long = 0L
-    private var acceptJob: Job? = null
     private var currentHandle: AcceptHandle? = null
     private var serverScope: CoroutineScope? = null
     private var snapshotSequence = 0L
@@ -236,7 +235,6 @@ class MediaReceiverServer(
                 activeHandles.add(handle)
                 matching
             }
-            acceptJob = job
             currentHandle = handle
             job.invokeOnCompletion {
                 synchronized(registryLock) {

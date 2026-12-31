@@ -20,7 +20,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.EditorInfo
-import android.widget.ImageView
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
