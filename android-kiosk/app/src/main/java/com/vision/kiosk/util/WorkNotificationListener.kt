@@ -38,6 +38,18 @@ object TabletWorkNotifications {
     fun items(): List<WorkNotificationItem> =
         entries.values.sortedByDescending { it.first }.take(MAX).map { it.second }
 
+    /** Tablette kurulu olup bildirimi buradan okunabilen uygulamaların adları. */
+    fun coveredApps(context: Context): Set<String> =
+        if (!hasAccess(context)) emptySet()
+        else apps.filterKeys { context.packageManager.getLaunchIntentForPackage(it) != null }.values.toSet()
+
+    /**
+     * Tabletin zaten okuduğu uygulamanın PC kopyası gösterilmez: Windows bildirim merkezi
+     * okunmuş iletiyi de tutar, liste eskimiş satırlarla dolar.
+     */
+    fun withoutPcCopies(items: List<WorkNotificationItem>, covered: Set<String>): List<WorkNotificationItem> =
+        items.filter { it.deviceId == DEVICE_ID || it.app !in covered }
+
     fun hasAccess(context: Context): Boolean {
         val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
         val own = ComponentName(context, WorkNotificationListener::class.java)

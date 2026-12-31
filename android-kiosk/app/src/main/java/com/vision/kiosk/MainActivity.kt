@@ -804,7 +804,9 @@ class MainActivity : AppCompatActivity() {
         WorkHours.isOpen(Calendar.getInstance(), prefs.workStartMinutes, prefs.workEndMinutes)
 
     private fun visibleWorkNotifications(): List<WorkNotificationItem> =
-        if (isWorkTime()) workNotifications.filterNot { it.id in dismissedWorkNotifIds } else emptyList()
+        if (!isWorkTime()) emptyList()
+        else TabletWorkNotifications.withoutPcCopies(workNotifications, TabletWorkNotifications.coveredApps(this))
+            .filterNot { it.id in dismissedWorkNotifIds }
 
     private fun updateInfoUnreadDot() {
         val show = hasUnreadWorkNotif && visibleWorkNotifications().isNotEmpty()

@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 2.20.1 (2026-12-31)
+- Tabletten okunan uygulamaların (Teams, Outlook) iş bilgisayarından gelen kopyaları artık listelenmiyor; okunmuş mailler eski satır olarak kalmıyor.
+
 ## 2.20.0 (2026-12-31)
 - Bağlı bilgisayarlarda "İş / Homelab / İkisi" seçimi yerine her bilgisayarda İş ve Homelab düğmesi var; her biri aynı anda tek bilgisayarda açık olur. "Programı eski, yeniden indir" yazısı kalktı.
 - Ayarlar > Bildirimler'deki "İş bilgisayarında okunmamış" satırı kaldırıldı.

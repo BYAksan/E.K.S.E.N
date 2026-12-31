@@ -21,4 +21,13 @@ class TabletWorkNotificationsTest {
         assertNull(appFor("com.microsoft.office.outlook", Notification.FLAG_GROUP_SUMMARY))
         assertEquals("Outlook", appFor("com.microsoft.office.outlook", Notification.FLAG_AUTO_CANCEL))
     }
+
+    @Test
+    fun `pc copy of an app read on the tablet is dropped`() {
+        fun item(app: String, device: String) =
+            com.vision.kiosk.model.WorkNotificationItem("$device-$app", device, "", app, "t", "", "", null)
+        val items = listOf(item("Outlook", "pc"), item("Outlook", "tablet"), item("Thunderbird", "pc"))
+        val shown = com.vision.kiosk.util.TabletWorkNotifications.withoutPcCopies(items, setOf("Outlook"))
+        org.junit.Assert.assertEquals(listOf("tablet-Outlook", "pc-Thunderbird"), shown.map { it.id })
+    }
 }
