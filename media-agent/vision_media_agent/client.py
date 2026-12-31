@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import json
 import logging
 import re
+import secrets
 import time
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -39,9 +42,13 @@ _PIN_RE = re.compile(r"^\d{6}$")
 HOST_STATS_INTERVAL_SEC = 5.0
 ROLES_WAIT_SEC = 5.0
 COMMAND_QUEUE_MAXSIZE = 32
+MDNS_FALLBACK_FAILURE_THRESHOLD = 2
 
 class ProtocolError(RuntimeError):
     """Raised on malformed or oversized NDJSON protocol frames."""
+
+class ServerAuthError(ProtocolError):
+    """Raised when the remote server fails mutual identity verification."""
 
 class PairingError(RuntimeError):
     """Raised when pairing with the tablet fails or is rejected."""
@@ -155,6 +162,68 @@ def _update_last_host_if_changed(
         config.last_host = host
         config.port = port
         save_config(config, config_path)
+
+
+def compute_server_auth_proof(token: str, device_id: str, nonce: str) -> str:
+    """Compute expected HMAC-SHA256 proof using the tablet's stored token hash."""
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    message = f"{device_id.strip()}:{nonce.strip()}".encode("utf-8")
+    return hmac.new(token_hash.encode("utf-8"), message, hashlib.sha256).hexdigest()
+
+
+async def verify_server_identity(
+    reader: asyncio.StreamReader,
+    writer: asyncio.StreamWriter,
+    config: AgentConfig,
+    timeout: float = 5.0,
+) -> None:
+    """Verify the remote server holds our pairing credential before transmitting token."""
+    if not config.token or not config.token.strip():
+        raise AuthNotConfiguredError("No pairing token configured; run 'pair' first.")
+
+    nonce = secrets.token_hex(16)
+    challenge = encode_ndjson_line({
+        "type": "auth_challenge",
+        "device_id": config.device_id,
+        "nonce": nonce,
+    })
+    writer.write(challenge)
+    await writer.drain()
+
+    try:
+        raw_line = await asyncio.wait_for(reader.readline(), timeout=timeout)
+    except (asyncio.LimitOverrunError, ValueError) as exc:
+        raise ServerAuthError("Server sent oversized auth_challenge response.") from exc
+    except asyncio.TimeoutError as exc:
+        raise ServerAuthError("Timed out waiting for server identity proof.") from exc
+
+    if not raw_line:
+        raise ServerAuthError("Server closed connection before proving identity.")
+
+    try:
+        msg = decode_ndjson_line(raw_line)
+    except ProtocolError as exc:
+        raise ServerAuthError(f"Invalid server identity response: {exc}") from exc
+
+    msg_type = msg.get("type")
+    if msg_type == "error":
+        reason = str(msg.get("reason") or "unknown")
+        if reason == "unauthorized":
+            raise UnauthorizedError(reason)
+        raise ServerAuthError(f"Server rejected auth_challenge: {reason}")
+    if msg_type != "auth_ok":
+        raise ServerAuthError(f"Unexpected server response during auth_challenge: {msg_type!r}")
+
+    if msg.get("nonce") != nonce:
+        raise ServerAuthError("Server auth_ok nonce mismatch.")
+
+    proof = msg.get("proof")
+    if not isinstance(proof, str) or not proof.strip():
+        raise ServerAuthError("Server auth_ok missing proof.")
+
+    expected = compute_server_auth_proof(config.token, config.device_id, nonce)
+    if not hmac.compare_digest(proof.strip().lower(), expected):
+        raise ServerAuthError("Server identity proof verification failed.")
 
 async def _close_writer(writer: asyncio.StreamWriter | None) -> None:
     if writer is None:
@@ -280,6 +349,7 @@ async def run_session(
     presence_reader: PresenceReader | None = None,
     presence_poll_interval: float = DEFAULT_PRESENCE_POLL_INTERVAL_SEC,
     command_queue_maxsize: int | None = None,
+    verify_server: bool | None = None,
 ) -> None:
     """Run one authenticated TCP NDJSON v2.1 session until disconnect, error, or cancellation."""
     if not config.token or not config.token.strip():
@@ -292,12 +362,20 @@ async def run_session(
     active_presence.reset()
     writer: asyncio.StreamWriter | None = None
 
+    pinned_host = config.last_host.strip() if config.last_host and config.last_host.strip() else None
+    endpoint_changed = pinned_host is not None and (host != pinned_host or port != config.port)
+    should_verify_server = endpoint_changed if verify_server is None else verify_server
+
     try:
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(host, port, limit=MAX_LINE_BYTES),
             timeout=connect_timeout,
         )
-        _update_last_host_if_changed(config, host, port, config_path)
+
+        if should_verify_server:
+            await verify_server_identity(reader, writer, config, timeout=connect_timeout)
+        if should_verify_server or pinned_host is None:
+            _update_last_host_if_changed(config, host, port, config_path)
 
         write_lock = asyncio.Lock()
         last_write_ts = time.monotonic()
@@ -541,6 +619,7 @@ async def run_forever(
     notification_poll_interval: float = DEFAULT_NOTIFICATION_POLL_INTERVAL_SEC,
     presence_reader: PresenceReader | None = None,
     presence_poll_interval: float = DEFAULT_PRESENCE_POLL_INTERVAL_SEC,
+    mdns_fn: Callable[[float], Awaitable[tuple[str, int] | None]] | None = None,
 ) -> None:
     """Continuously discover and maintain the tablet TCP session with backoff."""
     if not config.token or not config.token.strip():
@@ -552,11 +631,26 @@ async def run_forever(
     max_backoff = 2.0
     rejected_delay = 15.0
     last_failure = ""
+    consecutive_connect_failures = 0
 
     while stop_event is None or not stop_event.is_set():
         session_start = time.monotonic()
         try:
-            host, port = await resolve_tablet_endpoint(config, host_override=host_override)
+            has_override = bool(host_override and host_override.strip())
+            has_pinned = bool(config.last_host and config.last_host.strip())
+            use_mdns_fallback = (
+                not has_override
+                and has_pinned
+                and consecutive_connect_failures >= MDNS_FALLBACK_FAILURE_THRESHOLD
+            )
+            host, port = await resolve_tablet_endpoint(
+                config,
+                host_override=host_override,
+                mdns_fn=mdns_fn,
+                prefer_mdns=use_mdns_fallback,
+            )
+            discovered_via_mdns = not has_override and (not has_pinned or use_mdns_fallback)
+            verify_server: bool | None = True if discovered_via_mdns else None
             await run_session(
                 host=host,
                 port=port,
@@ -571,15 +665,22 @@ async def run_forever(
                 notification_poll_interval=notification_poll_interval,
                 presence_reader=presence_reader,
                 presence_poll_interval=presence_poll_interval,
+                verify_server=verify_server,
             )
+            consecutive_connect_failures = 0
             if time.monotonic() - session_start >= 5.0:
                 backoff = 1.0
         except asyncio.CancelledError:
             raise
         except UnauthorizedError:
+            consecutive_connect_failures = 0
             logger.error("Authentication rejected by tablet (unauthorized); retrying in %.0fs", rejected_delay)
             backoff = rejected_delay
+        except ServerAuthError as exc:
+            logger.warning("Server identity verification failed (%s); keeping pinned endpoint", exc)
         except (DiscoveryError, OSError, TimeoutError, asyncio.TimeoutError, ProtocolError) as exc:
+            if isinstance(exc, (OSError, TimeoutError, asyncio.TimeoutError)):
+                consecutive_connect_failures += 1
             # A tablet that is away fails the same way every few seconds: say it once.
             log = logger.debug if str(exc) == last_failure else logger.warning
             log("Connection cycle ended (%s); reconnecting in %.1fs", exc, backoff)

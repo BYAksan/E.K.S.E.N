@@ -654,6 +654,7 @@ class MediaReceiverServer(
         val acceptedAtMs = clockMs()
         val lastInboundAtMs = AtomicLong(acceptedAtMs)
         var authenticatedSession: ClientSession? = null
+        var challengeResponded = false
         var writerJob: Job? = null
         var pingerJob: Job? = null
 
@@ -738,6 +739,35 @@ class MediaReceiverServer(
                                         }
                                         sendAndCloseDirect(socket, null, responseLine)
                                         break
+                                    }
+
+                                    is MediaProtocol.MediaMessage.AuthChallenge -> {
+                                        if (currentAuth != null || challengeResponded) {
+                                            stopWriterAndSendClose(
+                                                socket,
+                                                writerJob,
+                                                currentAuth?.writeLock,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_BAD_REQUEST)
+                                            )
+                                            writerJob = null
+                                            break
+                                        }
+                                        val proof = pairingManager.computeAuthProof(msg.deviceId, msg.nonce)
+                                        if (proof == null) {
+                                            sendAndCloseDirect(
+                                                socket,
+                                                null,
+                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
+                                            )
+                                            break
+                                        }
+                                        challengeResponded = true
+                                        val responseBytes = MediaProtocol
+                                            .encodeAuthOk(msg.nonce, proof)
+                                            .toByteArray(Charsets.UTF_8)
+                                        val out = socket.getOutputStream()
+                                        out.write(responseBytes)
+                                        out.flush()
                                     }
 
                                     is MediaProtocol.MediaMessage.AuthRequest -> {
@@ -976,6 +1006,7 @@ class MediaReceiverServer(
                                     is MediaProtocol.MediaMessage.SelectSourceMessage,
                                     is MediaProtocol.MediaMessage.DeckExecMessage,
                                     is MediaProtocol.MediaMessage.PairedResponse,
+                                    is MediaProtocol.MediaMessage.AuthOk,
                                     is MediaProtocol.MediaMessage.ErrorMessage -> {
                                         stopWriterAndSendClose(
                                             socket,

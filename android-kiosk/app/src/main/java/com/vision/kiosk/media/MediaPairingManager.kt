@@ -9,6 +9,8 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * Eşleşmiş medya cihazlarının ham JSON kalıcılık arayüzü.
@@ -171,6 +173,24 @@ class MediaPairingManager(
         if (valid) device else null
     }
 
+    /**
+     * Eşleşmiş cihazın tek kullanımlık nonce meydan okuması için sunucu kimlik kanıtı üretir.
+     * Anahtar olarak tablette zaten saklanan `tokenHash` (`SHA-256(token)`) kullanılır.
+     */
+    fun computeAuthProof(deviceId: String, nonce: String): String? = synchronized(lock) {
+        val cleanId = deviceId.trim()
+        val cleanNonce = nonce.trim()
+        if (cleanId.isEmpty() || cleanNonce.length !in MIN_NONCE_LENGTH..MAX_NONCE_LENGTH) {
+            return@synchronized null
+        }
+        val device = readDevicesLocked().firstOrNull { it.deviceId == cleanId } ?: return@synchronized null
+        val storedHash = device.tokenHash.lowercase(Locale.US)
+        if (!HEX_64_REGEX.matches(storedHash)) {
+            return@synchronized null
+        }
+        hmacSha256Hex(storedHash, "$cleanId:$cleanNonce")
+    }
+
     fun pairedDevices(): List<PairedMediaDevice> = synchronized(lock) {
         readDevicesLocked()
     }
@@ -298,6 +318,8 @@ class MediaPairingManager(
         const val MAX_FAILED_PIN_ATTEMPTS = 5
         const val TOKEN_BYTES = 32 // 64 hex karakter
         const val MAX_DEVICES = 6
+        const val MIN_NONCE_LENGTH = 16
+        const val MAX_NONCE_LENGTH = 128
         private val PIN_REGEX = Regex("^\\d{6}$")
         private val HEX_64_REGEX = Regex("^[0-9a-f]{64}$")
         private val HEX_CHARS = "0123456789abcdef".toCharArray()
@@ -305,6 +327,12 @@ class MediaPairingManager(
         fun sha256Hex(input: String): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
             return toHex(digest)
+        }
+
+        fun hmacSha256Hex(key: String, message: String): String {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(key.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+            return toHex(mac.doFinal(message.toByteArray(Charsets.UTF_8)))
         }
 
         private fun toHex(bytes: ByteArray): String {

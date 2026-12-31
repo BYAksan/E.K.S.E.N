@@ -65,3 +65,84 @@ def test_install_writes_service_and_launchers(tmp_path):
     launcher = tmp_path / "Masaüstü" / "vision-tablet.desktop"
     assert launcher.stat().st_mode & 0o111
     assert "vision_media_agent.app" in launcher.read_text(encoding="utf-8")
+
+
+def test_connect_pins_last_host_and_verifies_mdns_fallback(monkeypatch, tmp_path):
+    import json
+    from vision_media_agent.client import compute_server_auth_proof
+    from vision_media_agent.config import load_config
+
+    async def run():
+        canary_token = "8" * 64
+        rogue_received = []
+        legit_received = []
+
+        async def handle_legit(reader, writer):
+            line = await reader.readline()
+            msg = json.loads(line.decode("utf-8"))
+            legit_received.append(msg)
+            if msg.get("type") == "auth_challenge":
+                proof = compute_server_auth_proof(canary_token, msg["device_id"], msg["nonce"])
+                writer.write(
+                    (json.dumps({"type": "auth_ok", "nonce": msg["nonce"], "proof": proof}) + "\n").encode("utf-8")
+                )
+                await writer.drain()
+                auth_line = await reader.readline()
+                if auth_line:
+                    legit_received.append(json.loads(auth_line.decode("utf-8")))
+            await asyncio.sleep(0.3)
+            writer.close()
+
+        async def handle_rogue(reader, writer):
+            line = await reader.readline()
+            if line:
+                rogue_received.append(json.loads(line.decode("utf-8")))
+            writer.close()
+
+        legit_server = await asyncio.start_server(handle_legit, "127.0.0.1", 0)
+        rogue_server = await asyncio.start_server(handle_rogue, "127.0.0.1", 0)
+        legit_port = legit_server.sockets[0].getsockname()[1]
+        rogue_port = rogue_server.sockets[0].getsockname()[1]
+
+        async def spoofed_mdns():
+            return ("127.0.0.1", rogue_port)
+
+        monkeypatch.setattr(app, "discover_via_mdns", spoofed_mdns)
+        monkeypatch.setattr(app.check_pairing, "__defaults__", (0.15,))
+        monkeypatch.setattr(app, "ask", lambda *_args, **_kwargs: None)
+
+        async with legit_server, rogue_server:
+            # 1. When pinned last_host is reachable, spoofed mDNS is ignored.
+            cfg_path = tmp_path / "pinned.json"
+            cfg = _config(token=canary_token)
+            cfg.port = legit_port
+            assert await app.connect(cfg, cfg_path)
+            assert not rogue_received
+            assert legit_received and legit_received[0]["type"] == "auth"
+            assert load_config(cfg_path).port == legit_port
+
+            # 2. When pinned last_host is unreachable, rogue mDNS fails verification and never gets token.
+            dead_server = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
+            dead_port = dead_server.sockets[0].getsockname()[1]
+            dead_server.close()
+            await dead_server.wait_closed()
+
+            cfg2 = _config(token=canary_token)
+            cfg2.port = dead_port
+            assert not await app.connect(cfg2, tmp_path / "unverified.json")
+            assert rogue_received and rogue_received[0]["type"] == "auth_challenge"
+            assert not any(m.get("type") == "auth" for m in rogue_received)
+            assert cfg2.port == dead_port
+
+            # 3. When mDNS returns the verified tablet at its new port, connect verifies proof and migrates.
+            async def verified_mdns():
+                return ("127.0.0.1", legit_port)
+
+            monkeypatch.setattr(app, "discover_via_mdns", verified_mdns)
+            cfg3_path = tmp_path / "migrated.json"
+            cfg3 = _config(token=canary_token)
+            cfg3.port = dead_port
+            assert await app.connect(cfg3, cfg3_path)
+            assert load_config(cfg3_path).port == legit_port
+
+    asyncio.run(run())

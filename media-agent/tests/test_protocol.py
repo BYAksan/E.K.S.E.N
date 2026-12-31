@@ -18,7 +18,9 @@ from vision_media_agent.client import (
     MAX_LINE_BYTES,
     PairingError,
     ProtocolError,
+    ServerAuthError,
     build_state_payload,
+    compute_server_auth_proof,
     decode_ndjson_line,
     encode_ndjson_line,
     pair_once,
@@ -103,19 +105,40 @@ def test_discovery_precedence_host_mdns_last_host() -> None:
         last_host="192.168.1.99",
         port=8765,
     )
+    mdns_calls = 0
 
     async def fake_mdns_found(_timeout: float) -> tuple[str, int]:
+        nonlocal mdns_calls
+        mdns_calls += 1
         return ("192.168.1.77", 8765)
 
     async def fake_mdns_none(_timeout: float) -> None:
         return None
 
+    # 1. Explicit --host override always wins.
     host, port = asyncio.run(resolve_tablet_endpoint(cfg, host_override="10.0.0.5:9000", mdns_fn=fake_mdns_found))
     assert (host, port) == ("10.0.0.5", 9000)
+    assert mdns_calls == 0
 
+    # 2. Paired agent with saved last_host pins last_host and skips mDNS.
     host, port = asyncio.run(resolve_tablet_endpoint(cfg, host_override=None, mdns_fn=fake_mdns_found))
+    assert (host, port) == ("192.168.1.99", 8765)
+    assert mdns_calls == 0
+
+    # 3. Paired agent without last_host falls back to mDNS.
+    paired_no_host = AgentConfig(device_id="id-1b", device_name="PC", token="t" * 64, last_host=None, port=8765)
+    host, port = asyncio.run(resolve_tablet_endpoint(paired_no_host, host_override=None, mdns_fn=fake_mdns_found))
+    assert (host, port) == ("192.168.1.77", 8765)
+    assert mdns_calls == 1
+
+    # 4. Unpaired agent (initial pairing) or explicit prefer_mdns=True checks mDNS before last_host.
+    unpaired = AgentConfig(device_id="id-1c", device_name="PC", token=None, last_host="192.168.1.99", port=8765)
+    host, port = asyncio.run(resolve_tablet_endpoint(unpaired, host_override=None, mdns_fn=fake_mdns_found))
+    assert (host, port) == ("192.168.1.77", 8765)
+    host, port = asyncio.run(resolve_tablet_endpoint(cfg, host_override=None, mdns_fn=fake_mdns_found, prefer_mdns=True))
     assert (host, port) == ("192.168.1.77", 8765)
 
+    # 5. If mDNS finds nothing, saved last_host is still used; without either, raise DiscoveryError.
     host, port = asyncio.run(resolve_tablet_endpoint(cfg, host_override=None, mdns_fn=fake_mdns_none))
     assert (host, port) == ("192.168.1.99", 8765)
 
@@ -647,3 +670,327 @@ def test_mdns_handler_accepts_zeroconf_keyword_callback(monkeypatch: pytest.Monk
 
     result = asyncio.run(discovery.discover_via_mdns(timeout=1.0))
     assert result == ("192.168.1.50", 8765)
+
+
+def test_spoofed_mdns_does_not_leak_token_poison_config_or_execute_commands(tmp_path: Path) -> None:
+    """With a live pinned tablet server, spoofed mDNS must not hijack the session."""
+    async def _run() -> None:
+        canary_token = "9" * 64
+        legit_received: list[dict] = []
+        rogue_received: list[dict] = []
+
+        async def handle_legit(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            try:
+                while True:
+                    raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
+                    if not raw:
+                        break
+                    msg = json.loads(raw.decode("utf-8"))
+                    legit_received.append(msg)
+                    if msg.get("type") == "state":
+                        if writer.can_write_eof():
+                            writer.write_eof()
+                        await asyncio.sleep(0.05)
+                        break
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        async def handle_rogue(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            try:
+                raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
+                if raw:
+                    rogue_received.append(json.loads(raw.decode("utf-8")))
+                    writer.write(b'{"type":"cmd","action":"play_pause"}\n')
+                    await writer.drain()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        legit_server = await asyncio.start_server(handle_legit, "127.0.0.1", 0)
+        rogue_server = await asyncio.start_server(handle_rogue, "127.0.0.1", 0)
+        legit_port = legit_server.sockets[0].getsockname()[1]
+        rogue_port = rogue_server.sockets[0].getsockname()[1]
+
+        cfg_path = tmp_path / "config.json"
+        cfg = AgentConfig(
+            device_id="dev-pinned",
+            device_name="Pinned-PC",
+            token=canary_token,
+            last_host="127.0.0.1",
+            port=legit_port,
+        )
+        save_config(cfg, cfg_path)
+        backend = _FakeControlBackend(MediaSnapshot.stopped())
+
+        async def spoofed_mdns(_timeout: float) -> tuple[str, int]:
+            return ("127.0.0.1", rogue_port)
+
+        try:
+            resolved_host, resolved_port = await resolve_tablet_endpoint(
+                cfg, host_override=None, mdns_fn=spoofed_mdns
+            )
+            assert (resolved_host, resolved_port) == ("127.0.0.1", legit_port)
+
+            await run_session(
+                host=resolved_host,
+                port=resolved_port,
+                config=cfg,
+                backend=backend,
+                config_path=cfg_path,
+                ping_interval=5.0,
+                read_timeout=1.5,
+                poll_interval=0.1,
+            )
+
+            persisted = load_config(cfg_path)
+            assert not any(f.get("type") == "auth" and f.get("token") == canary_token for f in rogue_received)
+            assert legit_received and legit_received[0].get("type") == "auth"
+            assert persisted.last_host == "127.0.0.1"
+            assert persisted.port == legit_port
+            assert "play_pause" not in backend.commands
+        finally:
+            legit_server.close()
+            rogue_server.close()
+            await legit_server.wait_closed()
+            await rogue_server.wait_closed()
+
+    asyncio.run(_run())
+
+
+def test_server_identity_verification_blocks_rogue_and_allows_verified_endpoint(tmp_path: Path) -> None:
+    """Connecting to a non-pinned endpoint requires HMAC proof before sending token or updating config."""
+    async def _run() -> None:
+        canary_token = "7" * 64
+        rogue_received: list[dict] = []
+        verified_received: list[dict] = []
+
+        async def handle_rogue(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            try:
+                raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
+                if raw:
+                    msg = json.loads(raw.decode("utf-8"))
+                    rogue_received.append(msg)
+                    # Rogue server does not know token and replies with a forged proof + malicious command
+                    writer.write(
+                        (json.dumps({
+                            "type": "auth_ok",
+                            "nonce": msg.get("nonce", ""),
+                            "proof": "0" * 64,
+                        }) + "\n").encode("utf-8")
+                    )
+                    writer.write(b'{"type":"cmd","action":"play_pause"}\n')
+                    await writer.drain()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        async def handle_verified_tablet(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            try:
+                first = await asyncio.wait_for(reader.readline(), timeout=2.0)
+                challenge = json.loads(first.decode("utf-8"))
+                verified_received.append(challenge)
+                assert challenge["type"] == "auth_challenge"
+                proof = compute_server_auth_proof(
+                    canary_token,
+                    challenge["device_id"],
+                    challenge["nonce"],
+                )
+                writer.write(
+                    (json.dumps({
+                        "type": "auth_ok",
+                        "nonce": challenge["nonce"],
+                        "proof": proof,
+                    }) + "\n").encode("utf-8")
+                )
+                await writer.drain()
+                while True:
+                    raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
+                    if not raw:
+                        break
+                    msg = json.loads(raw.decode("utf-8"))
+                    verified_received.append(msg)
+                    if msg.get("type") == "state":
+                        if writer.can_write_eof():
+                            writer.write_eof()
+                        await asyncio.sleep(0.05)
+                        break
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        rogue_server = await asyncio.start_server(handle_rogue, "127.0.0.1", 0)
+        verified_server = await asyncio.start_server(handle_verified_tablet, "127.0.0.1", 0)
+        rogue_port = rogue_server.sockets[0].getsockname()[1]
+        verified_port = verified_server.sockets[0].getsockname()[1]
+
+        cfg_path = tmp_path / "config.json"
+        cfg = AgentConfig(
+            device_id="dev-verify",
+            device_name="Verify-PC",
+            token=canary_token,
+            last_host="127.0.0.1",
+            port=18765,
+        )
+        save_config(cfg, cfg_path)
+        backend = _FakeControlBackend(MediaSnapshot.stopped())
+
+        try:
+            # 1. Rogue endpoint at different port fails verification; token never sent and config unchanged.
+            with pytest.raises(ServerAuthError):
+                await run_session(
+                    host="127.0.0.1",
+                    port=rogue_port,
+                    config=cfg,
+                    backend=backend,
+                    config_path=cfg_path,
+                    connect_timeout=1.0,
+                )
+
+            assert len(rogue_received) == 1
+            assert rogue_received[0]["type"] == "auth_challenge"
+            assert "token" not in rogue_received[0]
+            assert "play_pause" not in backend.commands
+            assert load_config(cfg_path).port == 18765
+
+            # 2. Verified tablet at new port proves HMAC knowledge; auth succeeds and config.json updates.
+            await run_session(
+                host="127.0.0.1",
+                port=verified_port,
+                config=cfg,
+                backend=backend,
+                config_path=cfg_path,
+                connect_timeout=1.0,
+            )
+
+            assert [f["type"] for f in verified_received[:2]] == ["auth_challenge", "auth"]
+            assert verified_received[1]["token"] == canary_token
+            persisted = load_config(cfg_path)
+            assert persisted.last_host == "127.0.0.1"
+            assert persisted.port == verified_port
+        finally:
+            rogue_server.close()
+            verified_server.close()
+            await rogue_server.wait_closed()
+            await verified_server.wait_closed()
+
+    asyncio.run(_run())
+
+
+def test_run_forever_mdns_fallback_after_failures_verifies_server_identity(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When pinned last_host is unreachable (e.g. DHCP change), run_forever falls back to mDNS only after
+    consecutive failures and migrates only after HMAC server verification succeeds."""
+    from vision_media_agent import client as client_mod
+    from vision_media_agent.client import run_forever
+
+    original_wait_for = asyncio.wait_for
+
+    async def fast_backoff_wait_for(awaitable, timeout):
+        if getattr(awaitable, "__qualname__", "") == "Event.wait" and timeout is not None:
+            timeout = min(timeout, 0.01)
+        return await original_wait_for(awaitable, timeout=timeout)
+
+    monkeypatch.setattr(client_mod.asyncio, "wait_for", fast_backoff_wait_for)
+
+    async def _run() -> None:
+        canary_token = "5" * 64
+        stop_event = asyncio.Event()
+        rogue_received: list[dict] = []
+        verified_received: list[dict] = []
+
+        async def handle_rogue(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            try:
+                raw = await asyncio.wait_for(reader.readline(), timeout=1.0)
+                if raw:
+                    rogue_received.append(json.loads(raw.decode("utf-8")))
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        async def handle_verified(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            try:
+                first = await asyncio.wait_for(reader.readline(), timeout=1.0)
+                challenge = json.loads(first.decode("utf-8"))
+                verified_received.append(challenge)
+                proof = compute_server_auth_proof(
+                    canary_token,
+                    challenge["device_id"],
+                    challenge["nonce"],
+                )
+                writer.write(
+                    (json.dumps({
+                        "type": "auth_ok",
+                        "nonce": challenge["nonce"],
+                        "proof": proof,
+                    }) + "\n").encode("utf-8")
+                )
+                await writer.drain()
+                second = await asyncio.wait_for(reader.readline(), timeout=1.0)
+                if second:
+                    verified_received.append(json.loads(second.decode("utf-8")))
+                stop_event.set()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        rogue_server = await asyncio.start_server(handle_rogue, "127.0.0.1", 0)
+        verified_server = await asyncio.start_server(handle_verified, "127.0.0.1", 0)
+        rogue_port = rogue_server.sockets[0].getsockname()[1]
+        verified_port = verified_server.sockets[0].getsockname()[1]
+
+        # Bind and immediately close a port to get a guaranteed-unreachable pinned port
+        dead_server = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
+        dead_port = dead_server.sockets[0].getsockname()[1]
+        dead_server.close()
+        await dead_server.wait_closed()
+
+        cfg_path = tmp_path / "dhcp_cfg.json"
+        cfg = AgentConfig(
+            device_id="dev-dhcp",
+            device_name="DHCP-PC",
+            token=canary_token,
+            last_host="127.0.0.1",
+            port=dead_port,
+        )
+        save_config(cfg, cfg_path)
+        backend = _FakeControlBackend(MediaSnapshot.stopped())
+
+        mdns_answers = iter([
+            ("127.0.0.1", rogue_port),
+            ("127.0.0.1", verified_port),
+        ])
+
+        async def staged_mdns(_timeout: float) -> tuple[str, int] | None:
+            return next(mdns_answers, ("127.0.0.1", verified_port))
+
+        try:
+            await asyncio.wait_for(
+                run_forever(
+                    config=cfg,
+                    backend=backend,
+                    host_override=None,
+                    config_path=cfg_path,
+                    ping_interval=1.0,
+                    read_timeout=1.0,
+                    poll_interval=0.5,
+                    stop_event=stop_event,
+                    mdns_fn=staged_mdns,
+                ),
+                timeout=3.0,
+            )
+
+            assert rogue_received and rogue_received[0]["type"] == "auth_challenge"
+            assert not any(f.get("type") == "auth" for f in rogue_received)
+            assert [f["type"] for f in verified_received] == ["auth_challenge", "auth"]
+            persisted = load_config(cfg_path)
+            assert persisted.port == verified_port
+        finally:
+            rogue_server.close()
+            verified_server.close()
+            await rogue_server.wait_closed()
+            await verified_server.wait_closed()
+
+    asyncio.run(_run())

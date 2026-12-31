@@ -51,6 +51,16 @@ object MediaProtocol {
             val supportsRoles: Boolean = false
         ) : MediaMessage()
 
+        data class AuthChallenge(
+            val deviceId: String,
+            val nonce: String
+        ) : MediaMessage()
+
+        data class AuthOk(
+            val nonce: String,
+            val proof: String
+        ) : MediaMessage()
+
         data class StateUpdate(val state: MediaState) : MediaMessage()
 
         data class CommandMessage(val action: MediaCommand) : MediaMessage()
@@ -133,6 +143,8 @@ object MediaProtocol {
                 "pair" -> parsePair(obj)
                 "paired" -> parsePaired(obj)
                 "auth" -> parseAuth(obj)
+                "auth_challenge" -> parseAuthChallenge(obj)
+                "auth_ok" -> parseAuthOk(obj)
                 "state" -> parseState(obj)
                 "cmd" -> parseCommand(obj)
                 "deck_config", "deck_state", "deck_result" -> ParseResult.Ok(MediaMessage.Ignored)
@@ -180,6 +192,24 @@ object MediaProtocol {
             return ParseResult.Error(ERR_BAD_REQUEST, "auth requires device_id and token")
         }
         return ParseResult.Ok(MediaMessage.AuthRequest(deviceId, deviceName, token, obj.optBoolean("roles", false)))
+    }
+
+    private fun parseAuthChallenge(obj: JSONObject): ParseResult {
+        val deviceId = optStrictString(obj, "device_id")?.trim().orEmpty()
+        val nonce = optStrictString(obj, "nonce")?.trim().orEmpty()
+        if (deviceId.isEmpty() || nonce.isEmpty()) {
+            return ParseResult.Error(ERR_BAD_REQUEST, "auth_challenge requires device_id and nonce")
+        }
+        return ParseResult.Ok(MediaMessage.AuthChallenge(deviceId, nonce))
+    }
+
+    private fun parseAuthOk(obj: JSONObject): ParseResult {
+        val nonce = optStrictString(obj, "nonce")?.trim().orEmpty()
+        val proof = optStrictString(obj, "proof")?.trim().orEmpty()
+        if (nonce.isEmpty() || proof.isEmpty()) {
+            return ParseResult.Error(ERR_BAD_REQUEST, "auth_ok requires nonce and proof")
+        }
+        return ParseResult.Ok(MediaMessage.AuthOk(nonce, proof))
     }
 
     private fun parseState(obj: JSONObject): ParseResult {
@@ -410,6 +440,16 @@ object MediaProtocol {
                     .put("device_name", message.deviceName)
                     .put("token", message.token)
             }
+            is MediaMessage.AuthChallenge -> {
+                obj.put("type", "auth_challenge")
+                    .put("device_id", message.deviceId)
+                    .put("nonce", message.nonce)
+            }
+            is MediaMessage.AuthOk -> {
+                obj.put("type", "auth_ok")
+                    .put("nonce", message.nonce)
+                    .put("proof", message.proof)
+            }
             is MediaMessage.StateUpdate -> {
                 val s = message.state
                 obj.put("type", "state")
@@ -513,6 +553,9 @@ object MediaProtocol {
     fun serializeLine(message: MediaMessage): String = serialize(message) + "\n"
 
     fun encodePaired(token: String): String = serializeLine(MediaMessage.PairedResponse(token))
+
+    fun encodeAuthOk(nonce: String, proof: String): String =
+        serializeLine(MediaMessage.AuthOk(nonce, proof))
 
     fun encodeCommand(command: MediaCommand): String = serializeLine(MediaMessage.CommandMessage(command))
 
