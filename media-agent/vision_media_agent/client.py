@@ -38,6 +38,7 @@ _PIN_RE = re.compile(r"^\d{6}$")
 
 HOST_STATS_INTERVAL_SEC = 5.0
 ROLES_WAIT_SEC = 5.0
+COMMAND_QUEUE_MAXSIZE = 32
 
 class ProtocolError(RuntimeError):
     """Raised on malformed or oversized NDJSON protocol frames."""
@@ -278,6 +279,7 @@ async def run_session(
     notification_poll_interval: float = DEFAULT_NOTIFICATION_POLL_INTERVAL_SEC,
     presence_reader: PresenceReader | None = None,
     presence_poll_interval: float = DEFAULT_PRESENCE_POLL_INTERVAL_SEC,
+    command_queue_maxsize: int | None = None,
 ) -> None:
     """Run one authenticated TCP NDJSON v2.1 session until disconnect, error, or cancellation."""
     if not config.token or not config.token.strip():
@@ -300,6 +302,11 @@ async def run_session(
         write_lock = asyncio.Lock()
         last_write_ts = time.monotonic()
         wake_poller = asyncio.Event()
+        queue_maxsize = max(
+            1,
+            COMMAND_QUEUE_MAXSIZE if command_queue_maxsize is None else command_queue_maxsize,
+        )
+        command_queue: asyncio.Queue[tuple[str, dict[str, Any]]] = asyncio.Queue(maxsize=queue_maxsize)
 
         # Reset per-connection delta state so newly connected/restarted tablet receives artwork.
         last_art_hash: str | None = None
@@ -353,23 +360,41 @@ async def run_session(
                     for name in roles:
                         roles[name] = msg.get(name) is not False
                     roles_known.set()
-                elif msg_type == "cmd":
-                    action = msg.get("action")
-                    action_str = action if isinstance(action, str) else ""
-                    await _dispatch_command(backend, action_str, payload=msg)
-                    wake_poller.set()
-                elif msg_type == "deck_exec":
-                    raw_button_id = msg.get("button_id")
-                    button_id = raw_button_id if isinstance(raw_button_id, str) else ""
-                    ok, message = await async_focus_work_app(button_id)
-                    if not ok:
-                        logger.warning("Focus request %r failed: %s", button_id, message)
+                elif msg_type in ("cmd", "deck_exec"):
+                    try:
+                        command_queue.put_nowait((msg_type, msg))
+                    except asyncio.QueueFull:
+                        logger.warning(
+                            "Command queue full (maxsize=%d); dropping incoming %r frame",
+                            queue_maxsize,
+                            msg_type,
+                        )
                 elif msg_type == "error":
                     reason = str(msg.get("reason") or "unknown")
                     logger.warning("Tablet returned error frame: %s", reason)
                     if reason == "unauthorized":
                         raise UnauthorizedError(reason)
                     return
+
+        async def command_worker_loop() -> None:
+            while True:
+                msg_type, msg = await command_queue.get()
+                try:
+                    if msg_type == "cmd":
+                        action = msg.get("action")
+                        action_str = action if isinstance(action, str) else ""
+                        await _dispatch_command(backend, action_str, payload=msg)
+                        wake_poller.set()
+                    elif msg_type == "deck_exec":
+                        raw_button_id = msg.get("button_id")
+                        button_id = raw_button_id if isinstance(raw_button_id, str) else ""
+                        ok, message = await async_focus_work_app(button_id)
+                        if not ok:
+                            logger.warning("Focus request %r failed: %s", button_id, message)
+                except Exception as exc:
+                    logger.warning("Command worker failed handling %r frame: %s", msg_type, exc)
+                finally:
+                    command_queue.task_done()
 
         async def keepalive_loop() -> None:
             while True:
@@ -476,6 +501,7 @@ async def run_session(
 
         tasks = [
             asyncio.create_task(reader_loop(), name="vision-reader"),
+            asyncio.create_task(command_worker_loop(), name="vision-command-worker"),
             asyncio.create_task(keepalive_loop(), name="vision-keepalive"),
             asyncio.create_task(publisher_loop(), name="vision-publisher"),
             asyncio.create_task(notifications_loop(), name="vision-notifications"),
