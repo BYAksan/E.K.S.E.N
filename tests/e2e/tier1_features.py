@@ -6,7 +6,6 @@ import asyncio
 import base64
 import hashlib
 import http.server
-import inspect
 import json
 import os
 import re
@@ -16,18 +15,14 @@ import sys
 import threading
 import tomllib
 import uuid
-import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from helpers import (
-    ANDROID_NS,
     ANDROID_ROOT,
-    APP_NS,
     MEDIA_AGENT_ROOT,
-    ReferenceTabletServer,
     aapt2_dump_permissions,
     adapter_default_config_path,
     adapter_disable_mdns,
@@ -41,20 +36,16 @@ from helpers import (
     cli_host_args,
     collect_android_id_map,
     ensure_debug_apk,
-    ensure_gradle_unit_tests,
     ensure_media_agent_on_sys_path,
     get_android_attr,
-    get_app_attr,
     import_agent_module,
     inspect_jpeg_b64,
     isolated_env,
     make_test_image_bytes,
     parse_attrs,
-    parse_colors,
     parse_dp,
     parse_manifest,
     parse_strings,
-    parse_themes,
     parse_xml,
     resolve_string_ref,
     run_agent_cli,
@@ -1036,7 +1027,7 @@ def test_f16_factory_selects_linux_mpris_on_linux(monkeypatch):
 # Feature: F16
 def test_f16_backend_selection_prioritizes_playing_over_paused():
     # Run media-agent's own backend selection unit test + direct inspection of priority logic
-    base_mod = import_agent_module("backends.base")
+    import_agent_module("backends.base")
     # Also check linux_mpris / windows_smtc / base selection helper if exposed
     lin_src = (MEDIA_AGENT_ROOT / "vision_media_agent" / "backends" / "linux_mpris.py").read_text(encoding="utf-8")
     win_src = (MEDIA_AGENT_ROOT / "vision_media_agent" / "backends" / "windows_smtc.py").read_text(encoding="utf-8")

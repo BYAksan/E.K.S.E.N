@@ -12,12 +12,10 @@ import json
 import os
 import py_compile
 import re
-import shutil
 import socket
 import subprocess
 import sys
 from collections import Counter
-from pathlib import Path
 
 import pytest
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import glob
 import hashlib
 import hmac
 import importlib
@@ -21,9 +20,8 @@ import sys
 import threading
 import time
 import types
-import uuid
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -40,7 +38,6 @@ BRIDGE_STUB_LOG = BRIDGE_DIR / "stubs" / "android" / "util" / "Log.java"
 BRIDGE_RUNNER_JAVA = BRIDGE_DIR / "MediaBridgeRunner.java"
 
 ANDROID_NS = "http://schemas.android.com/apk/res/android"
-APP_NS = "http://schemas.android.com/apk/res-auto"
 
 MAX_LINE_BYTES = 393_216  # 384 KB
 MAX_ART_B64_BYTES = 262_144  # 256 KB
@@ -50,18 +47,6 @@ JAVA_HOME = Path(os.environ.get("JAVA_HOME", str(Path.home() / "Android" / "jdk-
 ANDROID_HOME = Path(os.environ.get("ANDROID_HOME", str(Path.home() / "Android" / "Sdk")))
 
 ALL_FEATURE_IDS: list[str] = [f"F{i:02d}" for i in range(1, 21)]
-
-
-# ---------------------------------------------------------------------------
-# Immutable file & Gradle dependency verification
-# ---------------------------------------------------------------------------
-
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -84,10 +69,6 @@ def parse_xml(path: Path) -> ET.Element:
 
 def get_android_attr(elem: ET.Element, name: str) -> Optional[str]:
     return elem.attrib.get(f"{{{ANDROID_NS}}}{name}")
-
-
-def get_app_attr(elem: ET.Element, name: str) -> Optional[str]:
-    return elem.attrib.get(f"{{{APP_NS}}}{name}")
 
 
 def parse_manifest() -> tuple[ET.Element, list[str], list[dict[str, Any]]]:
@@ -132,16 +113,6 @@ def parse_attrs() -> dict[str, str]:
     return out
 
 
-def parse_colors() -> dict[str, str]:
-    root = parse_xml(android_res_path("values", "colors.xml"))
-    out: dict[str, str] = {}
-    for elem in root.findall("color"):
-        name = elem.attrib.get("name")
-        if name and elem.text:
-            out[name] = elem.text.strip()
-    return out
-
-
 def parse_themes() -> dict[str, dict[str, str]]:
     root = parse_xml(android_res_path("values", "themes.xml"))
     raw_items: dict[str, dict[str, str]] = {}
@@ -179,18 +150,6 @@ def parse_themes() -> dict[str, dict[str, str]]:
         return dict(merged)
 
     return {sname: _resolve(sname, set()) for sname in raw_items}
-
-
-def parse_dimens() -> dict[str, str]:
-    dimens_file = android_res_path("values", "dimens.xml")
-    if not dimens_file.is_file():
-        return {}
-    root = parse_xml(dimens_file)
-    return {
-        elem.attrib["name"]: "".join(elem.itertext()).strip()
-        for elem in root.findall("dimen")
-        if "name" in elem.attrib
-    }
 
 
 def resolve_string_ref(val: Optional[str], strings: dict[str, str]) -> Optional[str]:
@@ -352,18 +311,6 @@ def aapt2_dump_permissions(apk_path: Path) -> str:
         timeout=30,
     )
     assert proc.returncode == 0, f"aapt2 dump permissions failed: {proc.stderr}"
-    return proc.stdout
-
-
-def aapt2_dump_xmltree(apk_path: Path, internal_xml_path: str) -> str:
-    aapt2 = find_aapt2()
-    proc = subprocess.run(
-        [str(aapt2), "dump", "xmltree", str(apk_path), "--file", internal_xml_path],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert proc.returncode == 0, f"aapt2 dump xmltree failed for {internal_xml_path}: {proc.stderr}"
     return proc.stdout
 
 

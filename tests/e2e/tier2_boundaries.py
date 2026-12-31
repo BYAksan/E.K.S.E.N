@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import hashlib
 import http.server
 import inspect
 import json
@@ -46,8 +45,6 @@ from helpers import (
     inspect_jpeg_b64,
     isolated_env,
     make_test_image_bytes,
-    parse_attrs,
-    parse_dimens,
     parse_dp,
     parse_manifest,
     parse_sp,

@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import socket
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 import pytest
 
@@ -23,7 +21,6 @@ from helpers import (
     adb_package_permissions,
     adb_run,
     cli_host_args,
-    ensure_debug_apk,
     isolated_env,
     make_test_image_bytes,
     parse_dumpsys_view_bounds,
