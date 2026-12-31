@@ -47,6 +47,8 @@ class MediaPairingManager(
     private var pinExpiresAtMs: Long = 0L
     private var pinExpiredFlag: Boolean = false
     private var failedPinAttemptsCount: Int = 0
+    private var cachedRawJson: String? = null
+    private var cachedDevices: List<PairedMediaDevice> = emptyList()
 
     fun failedPinAttempts(): Int = synchronized(lock) { failedPinAttemptsCount }
 
@@ -98,11 +100,12 @@ class MediaPairingManager(
         val tokenHash = sha256Hex(token)
 
         val cleanName = deviceName.trim().ifEmpty { cleanId }
-        val previous = readDevicesLocked().firstOrNull { it.deviceId == cleanId }
+        val existing = readDevicesLocked()
+        val previous = existing.firstOrNull { it.deviceId == cleanId }
         val device = PairedMediaDevice(
             // Yeni bilgisayar yalnız henüz hiçbirinde açık olmayan özellikleri alır.
-            work = previous?.work ?: readDevicesLocked().none { it.work },
-            homelab = previous?.homelab ?: readDevicesLocked().none { it.homelab },
+            work = previous?.work ?: existing.none { it.work },
+            homelab = previous?.homelab ?: existing.none { it.homelab },
             deviceId = cleanId,
             deviceName = cleanName,
             tokenHash = tokenHash,
@@ -110,7 +113,7 @@ class MediaPairingManager(
         )
 
         // Eşleşen her PC tam bağlı kalır; medyanın hangisinde olacağını kullanıcı seçer.
-        val others = readDevicesLocked()
+        val others = existing
             .filter { it.deviceId != cleanId }
             .takeLast(MAX_DEVICES - 1)
         writeDevicesLocked(others + device)
@@ -246,39 +249,48 @@ class MediaPairingManager(
     fun clearPairedDevices() {
         synchronized(lock) {
             storage.writeJson("[]")
+            cachedRawJson = "[]"
+            cachedDevices = emptyList()
         }
     }
 
     private fun readDevicesLocked(): List<PairedMediaDevice> {
         val raw = storage.readJson()
-        if (raw.isBlank()) return emptyList()
-        return try {
-            val arr = JSONArray(raw)
-            val result = ArrayList<PairedMediaDevice>(arr.length())
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val id = if (!obj.has("deviceId") || obj.isNull("deviceId")) "" else (obj.opt("deviceId") as? String ?: "")
-                val name = if (!obj.has("deviceName") || obj.isNull("deviceName")) "" else (obj.opt("deviceName") as? String ?: "")
-                val hash = if (!obj.has("tokenHash") || obj.isNull("tokenHash")) "" else (obj.opt("tokenHash") as? String ?: "")
-                val pairedAt = obj.optLong("pairedAtMs", 0L)
-                if (id.isNotBlank() && hash.isNotBlank()) {
-                    result.add(
-                        PairedMediaDevice(
-                            deviceId = id,
-                            deviceName = name.ifBlank { id },
-                            tokenHash = hash,
-                            pairedAtMs = pairedAt,
-                            // 2.18.0 "role" yazıyordu; ondan öncekilerde her şey açıktı.
-                            work = obj.optBoolean("work", obj.optString("role") != "HOMELAB"),
-                            homelab = obj.optBoolean("homelab", obj.optString("role") != "WORK")
-                        )
-                    )
-                }
-            }
-            singleOwner(result)
-        } catch (_: Exception) {
+        if (raw == cachedRawJson) return cachedDevices
+        val parsed = if (raw.isBlank()) {
             emptyList()
+        } else {
+            try {
+                val arr = JSONArray(raw)
+                val result = ArrayList<PairedMediaDevice>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = if (!obj.has("deviceId") || obj.isNull("deviceId")) "" else (obj.opt("deviceId") as? String ?: "")
+                    val name = if (!obj.has("deviceName") || obj.isNull("deviceName")) "" else (obj.opt("deviceName") as? String ?: "")
+                    val hash = if (!obj.has("tokenHash") || obj.isNull("tokenHash")) "" else (obj.opt("tokenHash") as? String ?: "")
+                    val pairedAt = obj.optLong("pairedAtMs", 0L)
+                    if (id.isNotBlank() && hash.isNotBlank()) {
+                        result.add(
+                            PairedMediaDevice(
+                                deviceId = id,
+                                deviceName = name.ifBlank { id },
+                                tokenHash = hash,
+                                pairedAtMs = pairedAt,
+                                // 2.18.0 "role" yazıyordu; ondan öncekilerde her şey açıktı.
+                                work = obj.optBoolean("work", obj.optString("role") != "HOMELAB"),
+                                homelab = obj.optBoolean("homelab", obj.optString("role") != "WORK")
+                            )
+                        )
+                    }
+                }
+                singleOwner(result)
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
+        cachedRawJson = raw
+        cachedDevices = parsed
+        return parsed
     }
 
     /**
@@ -298,8 +310,9 @@ class MediaPairingManager(
     }
 
     private fun writeDevicesLocked(devices: List<PairedMediaDevice>) {
+        val normalized = singleOwner(devices)
         val arr = JSONArray()
-        for (d in devices) {
+        for (d in normalized) {
             arr.put(
                 JSONObject()
                     .put("deviceId", d.deviceId)
@@ -310,7 +323,10 @@ class MediaPairingManager(
                     .put("homelab", d.homelab)
             )
         }
-        storage.writeJson(arr.toString())
+        val raw = arr.toString()
+        storage.writeJson(raw)
+        cachedRawJson = raw
+        cachedDevices = normalized
     }
 
     companion object {

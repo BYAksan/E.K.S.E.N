@@ -34,16 +34,13 @@ class MetricGaugeView @JvmOverloads constructor(
         strokeWidth = 2.5f * density
     }
 
-    private var trackColor: Int = ThemeRes.color(context, R.attr.visionTrackOffColor)
-    private var fillColor: Int = ThemeRes.color(context, R.attr.visionAccent)
-    private var warnColor: Int = ThemeRes.color(context, R.attr.visionWarning)
-    private var dangerColor: Int = ThemeRes.color(context, R.attr.visionDanger)
-    private var tickColor: Int = ThemeRes.color(context, R.attr.visionTextMuted)
-
-    private var fraction: Float = 0f
-    /** Negatif değer = çentik çizilmez (devre dışı). */
-    private var warnAt: Float = -1f
-    private var dangerAt: Float = -1f
+    private val state = GaugeState(
+        trackColor = ThemeRes.color(context, R.attr.visionTrackOffColor),
+        fillColor = ThemeRes.color(context, R.attr.visionAccent),
+        warnColor = ThemeRes.color(context, R.attr.visionWarning),
+        dangerColor = ThemeRes.color(context, R.attr.visionDanger),
+        tickColor = ThemeRes.color(context, R.attr.visionTextMuted)
+    )
 
     init {
         if (importantForAccessibility == IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
@@ -53,15 +50,14 @@ class MetricGaugeView @JvmOverloads constructor(
     }
 
     fun setFraction(f: Float) {
-        fraction = if (f.isNaN()) 0f else f.coerceIn(0f, 1f)
+        if (!state.updateFraction(f)) return
         updateAccessibilityState()
         invalidate()
     }
 
     /** Eşik çentikleri; `0..1` dışı (negatif) değerler o çentiği devre dışı bırakır. */
     fun setThresholds(warnAt: Float, dangerAt: Float) {
-        this.warnAt = warnAt
-        this.dangerAt = dangerAt
+        if (!state.updateThresholds(warnAt, dangerAt)) return
         updateAccessibilityState()
         invalidate()
     }
@@ -70,9 +66,9 @@ class MetricGaugeView @JvmOverloads constructor(
         ViewCompat.setStateDescription(
             this,
             formatStateDescription(
-                fraction = fraction,
-                warnAt = warnAt,
-                dangerAt = dangerAt,
+                fraction = state.fraction,
+                warnAt = state.warnAt,
+                dangerAt = state.dangerAt,
                 normalLabel = context.getString(R.string.a11y_level_normal),
                 warningLabel = context.getString(R.string.a11y_level_warning),
                 criticalLabel = context.getString(R.string.a11y_level_critical)
@@ -81,11 +77,7 @@ class MetricGaugeView @JvmOverloads constructor(
     }
 
     fun setColors(track: Int, fill: Int, warnColor: Int, dangerColor: Int, tickColor: Int) {
-        this.trackColor = track
-        this.fillColor = fill
-        this.warnColor = warnColor
-        this.dangerColor = dangerColor
-        this.tickColor = tickColor
+        if (!state.updateColors(track, fill, warnColor, dangerColor, tickColor)) return
         invalidate()
     }
 
@@ -99,25 +91,25 @@ class MetricGaugeView @JvmOverloads constructor(
         val count = (w / step).toInt()
         if (count < 2) return
 
-        val effWarn = if (warnAt >= 0f) warnAt else DISABLED_THRESHOLD
-        val effDanger = if (dangerAt >= 0f) dangerAt else DISABLED_THRESHOLD
-        val filledColor = when (MetricGaugeMath.level(fraction, effWarn, effDanger)) {
-            MetricGaugeMath.GaugeLevel.NORMAL -> fillColor
-            MetricGaugeMath.GaugeLevel.WARNING -> warnColor
-            MetricGaugeMath.GaugeLevel.CRITICAL -> dangerColor
+        val effWarn = if (state.warnAt >= 0f) state.warnAt else DISABLED_THRESHOLD
+        val effDanger = if (state.dangerAt >= 0f) state.dangerAt else DISABLED_THRESHOLD
+        val filledColor = when (MetricGaugeMath.level(state.fraction, effWarn, effDanger)) {
+            MetricGaugeMath.GaugeLevel.NORMAL -> state.fillColor
+            MetricGaugeMath.GaugeLevel.WARNING -> state.warnColor
+            MetricGaugeMath.GaugeLevel.CRITICAL -> state.dangerColor
         }
-        val filled = Math.round(count * fraction)
+        val filled = Math.round(count * state.fraction)
         val inset = 4f * density
         for (i in 0 until count) {
             val x = i * step + BAR_DP * density
-            barPaint.color = if (i < filled) filledColor else trackColor
+            barPaint.color = if (i < filled) filledColor else state.trackColor
             canvas.drawLine(x, inset, x, h - inset, barPaint)
         }
 
         // Kritik eşik işareti
-        if (dangerAt >= 0f) {
-            markPaint.color = tickColor
-            val x = count * step * dangerAt.coerceIn(0f, 1f)
+        if (state.dangerAt >= 0f) {
+            markPaint.color = state.tickColor
+            val x = count * step * state.dangerAt.coerceIn(0f, 1f)
             canvas.drawLine(x, 0f, x, h, markPaint)
         }
     }
@@ -131,12 +123,59 @@ class MetricGaugeView @JvmOverloads constructor(
         setMeasuredDimension(w, resolveSize((24 * density).toInt(), heightMeasureSpec))
     }
 
+    internal class GaugeState(
+        var trackColor: Int = 0,
+        var fillColor: Int = 0,
+        var warnColor: Int = 0,
+        var dangerColor: Int = 0,
+        var tickColor: Int = 0,
+        var fraction: Float = 0f,
+        /** Negatif değer = çentik çizilmez (devre dışı). */
+        var warnAt: Float = -1f,
+        var dangerAt: Float = -1f
+    ) {
+        fun updateFraction(f: Float): Boolean {
+            val next = normalizeFraction(f)
+            if (next == fraction) return false
+            fraction = next
+            return true
+        }
+
+        fun updateThresholds(warnAt: Float, dangerAt: Float): Boolean {
+            if (this.warnAt == warnAt && this.dangerAt == dangerAt) return false
+            this.warnAt = warnAt
+            this.dangerAt = dangerAt
+            return true
+        }
+
+        fun updateColors(track: Int, fill: Int, warnColor: Int, dangerColor: Int, tickColor: Int): Boolean {
+            if (
+                this.trackColor == track &&
+                this.fillColor == fill &&
+                this.warnColor == warnColor &&
+                this.dangerColor == dangerColor &&
+                this.tickColor == tickColor
+            ) {
+                return false
+            }
+            this.trackColor = track
+            this.fillColor = fill
+            this.warnColor = warnColor
+            this.dangerColor = dangerColor
+            this.tickColor = tickColor
+            return true
+        }
+    }
+
     companion object {
         private const val BAR_DP = 3.5f
         private const val STEP_DP = 7.5f
 
         /** Devre dışı eşik işareti: `0..1` aralığındaki kesri asla aşmaz. */
         private const val DISABLED_THRESHOLD = 2f
+
+        internal fun normalizeFraction(fraction: Float): Float =
+            if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
 
         fun formatStateDescription(
             fraction: Float,
@@ -146,7 +185,7 @@ class MetricGaugeView @JvmOverloads constructor(
             warningLabel: String,
             criticalLabel: String
         ): String {
-            val safe = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
+            val safe = normalizeFraction(fraction)
             val pct = (safe * 100f).roundToInt()
             val effWarn = if (warnAt >= 0f) warnAt else DISABLED_THRESHOLD
             val effDanger = if (dangerAt >= 0f) dangerAt else DISABLED_THRESHOLD

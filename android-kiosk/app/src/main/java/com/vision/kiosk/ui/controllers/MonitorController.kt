@@ -39,7 +39,8 @@ class MonitorController(
     data class Server(val metrics: HostMetrics?, val status: String)
 
     private val context = rows.context
-    private var shownKeys: List<String> = emptyList()
+    private val renderState = RenderState()
+    private val badgeCache = AlertBadgeCache<Drawable>()
     private val bindings = ArrayList<ItemMonitorPcBinding>()
 
     /** Gece ve eko modunda zemin siyah; tema renkleri yerine kehribar kullanılır. */
@@ -59,8 +60,8 @@ class MonitorController(
 
     fun render(server: Server?, pcs: List<MonitoredPc>, use: Use) {
         val keys = listOfNotNull(server?.let { SERVER_KEY }) + pcs.map { it.deviceId }
-        if (keys != shownKeys) {
-            shownKeys = keys
+        val plan = renderState.plan(keys, night)
+        if (plan.rowsChanged) {
             rows.removeAllViews()
             bindings.clear()
             repeat(keys.size) {
@@ -71,7 +72,9 @@ class MonitorController(
         }
         hint.visibility = if (keys.isEmpty()) View.VISIBLE else View.GONE
 
-        bindings.forEach { applyColors(it) }
+        if (plan.shouldApplyColors) {
+            bindings.forEach { applyColors(it) }
+        }
 
         var index = 0
         if (server != null) bindServer(bindings[index++], server)
@@ -130,11 +133,12 @@ class MonitorController(
         )
         metric(row.monitorDisk, R.string.metric_disk, s?.diskUsedPercent, warnAt = 80.0, dangerAt = 90.0)
         val battery = s?.batteryPercent
-        metric(row.monitorExtra, R.string.metric_battery, battery?.toDouble())
-        if (battery != null && battery <= 15 && !s.charging) {
-            row.monitorExtra.metricValue.setTextColor(color(R.attr.visionDanger))
-            applyAlertBadge(row.monitorExtra, MetricGaugeMath.GaugeLevel.CRITICAL)
-        }
+        metric(
+            row.monitorExtra,
+            R.string.metric_battery,
+            battery?.toDouble(),
+            levelOverride = batteryLevel(battery, s?.charging == true)
+        )
         row.root.alpha = if (s == null && pc.homelab) 0.5f else 1f
         row.monitorRow.setOnClickListener(null)
         row.monitorRow.foreground = null
@@ -201,12 +205,13 @@ class MonitorController(
         value: Double?,
         text: String? = null,
         warnAt: Double = Double.MAX_VALUE,
-        dangerAt: Double = Double.MAX_VALUE
+        dangerAt: Double = Double.MAX_VALUE,
+        levelOverride: MetricGaugeMath.GaugeLevel? = null
     ) {
         val labelText = context.getString(label)
         view.metricLabel.text = labelText
         view.metricValue.text = if (value == null) "--" else text ?: "%${value.roundToInt()}"
-        val level = metricLevel(value, warnAt, dangerAt)
+        val level = levelOverride ?: metricLevel(value, warnAt, dangerAt)
         view.metricValue.setTextColor(
             color(
                 when (level) {
@@ -227,6 +232,14 @@ class MonitorController(
 
     private fun applyAlertBadge(view: ItemMonitorMetricBinding, level: MetricGaugeMath.GaugeLevel) {
         val badge = view.metricAlertBadge
+        val fg = when (level) {
+            MetricGaugeMath.GaugeLevel.NORMAL -> 0
+            MetricGaugeMath.GaugeLevel.WARNING -> color(R.attr.visionWarning)
+            MetricGaugeMath.GaugeLevel.CRITICAL -> color(R.attr.visionDanger)
+        }
+        val nextState = BadgeState(level, fg)
+        if (!badgeCache.shouldUpdate(badge.tag, nextState)) return
+        badge.tag = nextState
         when (level) {
             MetricGaugeMath.GaugeLevel.NORMAL -> {
                 badge.visibility = View.GONE
@@ -234,14 +247,12 @@ class MonitorController(
                 badge.background = null
             }
             MetricGaugeMath.GaugeLevel.WARNING -> {
-                val fg = color(R.attr.visionWarning)
                 badge.visibility = View.VISIBLE
                 badge.setText(R.string.metric_badge_warning)
                 badge.setTextColor(fg)
                 badge.background = badgeBackground(fg)
             }
             MetricGaugeMath.GaugeLevel.CRITICAL -> {
-                val fg = color(R.attr.visionDanger)
                 badge.visibility = View.VISIBLE
                 badge.setText(R.string.metric_badge_critical)
                 badge.setTextColor(fg)
@@ -250,14 +261,54 @@ class MonitorController(
         }
     }
 
-    private fun badgeBackground(strokeColor: Int): Drawable = GradientDrawable().apply {
-        cornerRadius = dp(4f)
-        setColor(Color.TRANSPARENT)
-        setStroke(dp(1f).toInt().coerceAtLeast(1), strokeColor)
+    private fun badgeBackground(strokeColor: Int): Drawable =
+        badgeCache.getOrCreateDrawable(strokeColor) { color ->
+            GradientDrawable().apply {
+                cornerRadius = dp(4f)
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(1f).toInt().coerceAtLeast(1), color)
+            }
+        }
+
+    internal data class RenderPlan(val rowsChanged: Boolean, val shouldApplyColors: Boolean)
+
+    internal class RenderState {
+        private var shownKeys: List<String> = emptyList()
+        private var appliedNight: Boolean? = null
+
+        fun plan(keys: List<String>, night: Boolean): RenderPlan {
+            val rowsChanged = keys != shownKeys
+            if (rowsChanged) {
+                shownKeys = keys
+            }
+            val shouldApplyColors = rowsChanged || night != appliedNight
+            if (shouldApplyColors) {
+                appliedNight = night
+            }
+            return RenderPlan(rowsChanged = rowsChanged, shouldApplyColors = shouldApplyColors)
+        }
+    }
+
+    internal data class BadgeState(val level: MetricGaugeMath.GaugeLevel, val fg: Int)
+
+    internal class AlertBadgeCache<D> {
+        private val drawables = HashMap<Int, D>()
+
+        fun shouldUpdate(currentTag: Any?, nextState: BadgeState): Boolean = currentTag != nextState
+
+        fun getOrCreateDrawable(strokeColor: Int, factory: (Int) -> D): D =
+            drawables.getOrPut(strokeColor) { factory(strokeColor) }
     }
 
     companion object {
         private const val SERVER_KEY = "server"
+
+        internal fun batteryLevel(batteryPercent: Int?, charging: Boolean): MetricGaugeMath.GaugeLevel? =
+            if (batteryPercent != null && batteryPercent <= 15 && !charging) {
+                MetricGaugeMath.GaugeLevel.CRITICAL
+            } else {
+                null
+            }
 
         fun metricLevel(
             value: Double?,
