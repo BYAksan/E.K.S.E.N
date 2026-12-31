@@ -72,7 +72,7 @@ class PcMediaTabController(
     private val controlsRow: View = root.findViewById(R.id.mediaControlsRow)
     private val ruleView: View = root.findViewById(R.id.mediaRule)
     private val extrasBar: View = root.findViewById(R.id.mediaExtrasBar)
-    /** Sol ray görünürken true; ray gizlenince medya ekranındaki araçlar da gizlenir. */
+    /** Medya ekranı araç çubuklarının görünürlüğü (içerik dokunuşuyla açılır, süre sonunda gizlenir). */
     private var toolsVisible = true
     /** Araçlar gizlenip açılırken sahne kayarak yerine gider; bu sırada anlık konumlama yapılmaz. */
     private var stageMoving = false

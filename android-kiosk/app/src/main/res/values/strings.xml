@@ -22,6 +22,8 @@
     <string name="night_label_on">Gece: Açık</string>
     <string name="rotate_180_cd">Ekranı 180 derece döndür</string>
     <string name="settings_cd">Ayarlar ekranını aç</string>
+    <string name="rail_open_cd">Yan menüyü aç</string>
+    <string name="rail_close_cd">Yan menüyü kapat</string>
 
     <!-- MagicMirror -->
     <string name="cancel">İptal</string>

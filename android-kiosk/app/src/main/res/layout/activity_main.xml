@@ -6,19 +6,92 @@
     android:layout_height="match_parent"
     android:background="?attr/visionBackground">
 
-    <!-- Yatay akış: 1) yan ray (88dp), 2) içerik (0dp + weight=1). -->
-    <LinearLayout
+    <!-- Sekme içerikleri: her zaman tam genişlikte, yan ray açılıp kapanırken kaymaz. -->
+    <FrameLayout
+        android:id="@+id/contentFrame"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <include
+            android:id="@+id/magicMirror"
+            layout="@layout/layout_magic_mirror"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <include
+            android:id="@+id/infoPanel"
+            layout="@layout/layout_info_panel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/dashboard"
+            layout="@layout/layout_dashboard"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/aiPanel"
+            layout="@layout/layout_ai"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/pcMediaPanel"
+            layout="@layout/layout_pc_media"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/appsPanel"
+            layout="@layout/layout_apps"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- Yan ray açıkken içeriği hafifçe karartan ve dış dokunuşları tüketen perde -->
+    <View
+        android:id="@+id/railScrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:baselineAligned="false"
-        android:orientation="horizontal">
+        android:background="#66000000"
+        android:clickable="true"
+        android:contentDescription="@string/rail_close_cd"
+        android:visibility="gone" />
 
-        <LinearLayout
-            android:id="@+id/topBar"
-            android:layout_width="88dp"
-            android:layout_height="match_parent"
-            android:background="?attr/visionTopBarBg"
-            android:orientation="horizontal">
+    <!-- Yan ray kapalıyken sol kenarda düşük görsel ağırlıklı açma tutamacı -->
+    <FrameLayout
+        android:id="@+id/railEdgeHandle"
+        android:layout_width="24dp"
+        android:layout_height="96dp"
+        android:layout_gravity="start|center_vertical"
+        android:clickable="true"
+        android:contentDescription="@string/rail_open_cd"
+        android:focusable="true">
+
+        <View
+            android:id="@+id/railEdgeHandlePill"
+            android:layout_width="4dp"
+            android:layout_height="44dp"
+            android:layout_gravity="start|center_vertical"
+            android:layout_marginStart="4dp" />
+    </FrameLayout>
+
+    <!-- Katmanlı kayan sol yan ray (88dp): içeriğin üzerinde açılıp kapanır -->
+    <LinearLayout
+        android:id="@+id/topBar"
+        android:layout_width="88dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:background="?attr/visionTopBarBg"
+        android:clickable="true"
+        android:elevation="8dp"
+        android:orientation="horizontal">
 
             <LinearLayout
                 android:layout_width="87dp"
@@ -407,55 +480,5 @@
                 android:layout_width="1dp"
                 android:layout_height="match_parent"
                 android:background="?attr/visionDividerColor" />
-        </LinearLayout>
-
-        <!-- Sekme içerikleri: 6 sekme include'u -->
-        <FrameLayout
-            android:id="@+id/contentFrame"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1">
-
-            <include
-                android:id="@+id/magicMirror"
-                layout="@layout/layout_magic_mirror"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-
-            <include
-                android:id="@+id/infoPanel"
-                layout="@layout/layout_info_panel"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone" />
-
-            <include
-                android:id="@+id/dashboard"
-                layout="@layout/layout_dashboard"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone" />
-
-            <include
-                android:id="@+id/aiPanel"
-                layout="@layout/layout_ai"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone" />
-
-            <include
-                android:id="@+id/pcMediaPanel"
-                layout="@layout/layout_pc_media"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone" />
-
-            <include
-                android:id="@+id/appsPanel"
-                layout="@layout/layout_apps"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone" />
-        </FrameLayout>
     </LinearLayout>
 </FrameLayout>
