@@ -2,7 +2,6 @@ package com.vision.kiosk
 
 import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
@@ -24,9 +23,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
@@ -219,6 +218,11 @@ class MainActivity : AppCompatActivity() {
     private val dismissedWorkNotifIds = mutableSetOf<String>()
 
     private lateinit var aiController: AiTabController
+    private val recordAudioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (::aiController.isInitialized) aiController.onAudioPermissionResult(granted)
+    }
     private lateinit var pcMediaController: PcMediaTabController
     private lateinit var appsController: AppsTabController
     private lateinit var marketController: MarketWidgetController
@@ -359,11 +363,7 @@ class MainActivity : AppCompatActivity() {
             rootView = binding.aiPanel.root,
             prefs = prefs,
             onRequestAudioPermission = {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.RECORD_AUDIO),
-                    REQ_RECORD_AUDIO
-                )
+                recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         )
         pcMediaController = PcMediaTabController(
@@ -552,18 +552,6 @@ class MainActivity : AppCompatActivity() {
         runtimeScope?.cancel()
         activityScope.cancel()
         super.onDestroy()
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_RECORD_AUDIO) {
-            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
-            aiController.onAudioPermissionResult(granted)
-        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -2472,6 +2460,5 @@ class MainActivity : AppCompatActivity() {
         private const val RAIL_ANIM_MS = 200L
         private const val EDGE_HANDLE_ALPHA_DAY = 0.55f
         private const val EDGE_HANDLE_ALPHA_NIGHT = 0.40f
-        private const val REQ_RECORD_AUDIO = 2001
     }
 }
