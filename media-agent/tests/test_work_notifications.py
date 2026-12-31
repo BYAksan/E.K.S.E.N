@@ -10,7 +10,6 @@ from vision_media_agent.work_notifications import (
     WorkNotificationReader,
     match_work_app,
     parse_toast_xml,
-    read_wpn_notifications,
 )
 
 
@@ -134,7 +133,12 @@ def test_wpn_reader_filters_deduplicates_caps_20_and_detects_deltas(tmp_path: Pa
         )
     _create_wpn_db(db, rows)
 
-    items = read_wpn_notifications(db, max_items=MAX_NOTIFICATIONS)
+    items = WorkNotificationReader(
+        db_path=db,
+        platform="win32",
+        max_items=MAX_NOTIFICATIONS,
+        retry_delay_sec=0.0,
+    ).read_items()
     assert len(items) == MAX_NOTIFICATIONS
     assert items[0].id == "wn-102"
     assert items[0].app == "Teams"
@@ -175,8 +179,24 @@ def test_wpn_reader_filters_deduplicates_caps_20_and_detects_deltas(tmp_path: Pa
     # Missing/corrupt DB returns empty safely
     corrupt = tmp_path / "corrupt.db"
     corrupt.write_bytes(b"not sqlite data")
-    assert read_wpn_notifications(corrupt, retry_delay_sec=0.0) == []
-    assert read_wpn_notifications(tmp_path / "missing.db", retry_delay_sec=0.0) == []
+    assert (
+        WorkNotificationReader(
+            db_path=corrupt,
+            platform="win32",
+            max_items=MAX_NOTIFICATIONS,
+            retry_delay_sec=0.0,
+        ).read_items()
+        == []
+    )
+    assert (
+        WorkNotificationReader(
+            db_path=tmp_path / "missing.db",
+            platform="win32",
+            max_items=MAX_NOTIFICATIONS,
+            retry_delay_sec=0.0,
+        ).read_items()
+        == []
+    )
 
 
 def test_wpn_reader_stat_gate_skips_copy_and_retries_transient_wal_error(

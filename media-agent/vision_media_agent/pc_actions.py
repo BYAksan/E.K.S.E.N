@@ -171,7 +171,7 @@ def _launch_safe_argv(argv: tuple[str, ...]) -> tuple[bool, str]:
 def _is_wayland_session() -> bool:
     return os.environ.get("XDG_SESSION_TYPE", "").strip().lower() == "wayland"
 
-def _is_process_running(launch_argv: tuple[str, ...], window_match: tuple[str, ...] = ()) -> bool:
+def _is_process_running(launch_argv: tuple[str, ...]) -> bool:
     """Return True if a Linux process matching ``launch_argv[0]`` appears active in ``/proc``."""
     candidates: list[str] = []
     if launch_argv:
@@ -385,7 +385,7 @@ def focus_work_app(
         focus = focus_fn or (_windows_focus_window if os_name == "windows" else _linux_focus_window)
         if focus(target.window_match):
             return True, f"{target.label} öne getirildi"
-        if os_name == "linux" and _is_process_running(target.launch, target.window_match):
+        if os_name == "linux" and _is_process_running(target.launch):
             return False, f"{target.label} zaten çalışıyor (odaklama aracı bulunamadı)"
         ok, msg = (launch_fn or _launch_safe_argv)(target.launch)
         return ok, f"{target.label} başlatıldı" if ok else msg

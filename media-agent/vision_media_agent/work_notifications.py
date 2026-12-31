@@ -311,16 +311,6 @@ def _read_wpn_with_retry(
     return None
 
 
-def read_wpn_notifications(
-    db_path: Path,
-    max_items: int = MAX_NOTIFICATIONS,
-    retry_delay_sec: float = _WAL_RETRY_DELAY_SEC,
-) -> list[WorkNotification]:
-    """Read, filter, parse, deduplicate, and cap notifications from a WPN SQLite database."""
-    result = _read_wpn_with_retry(db_path, max_items=max_items, retry_delay_sec=retry_delay_sec)
-    return [] if result is None else result
-
-
 def to_protocol_payload(items: list[WorkNotification]) -> dict[str, Any]:
     """Serialize work notification items into the NDJSON v2 wire frame."""
     return {

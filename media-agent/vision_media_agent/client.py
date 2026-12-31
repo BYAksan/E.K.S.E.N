@@ -13,7 +13,7 @@ from typing import Any
 
 from .artwork import MAX_ART_B64_BYTES, ArtworkProcessor
 from .backends.base import MediaBackend, MediaSnapshot
-from .config import DEFAULT_PORT, AgentConfig, save_config
+from .config import AgentConfig, save_config
 from .pc_actions import async_focus_work_app, execute_system_action
 from .discovery import DiscoveryError, resolve_tablet_endpoint
 from .host_stats import HostStatsReader
