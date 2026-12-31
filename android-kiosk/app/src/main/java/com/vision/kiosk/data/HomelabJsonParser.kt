@@ -5,10 +5,8 @@ import com.vision.kiosk.model.ActionResult
 import com.vision.kiosk.model.AppShortcut
 import com.vision.kiosk.model.HomelabState
 import com.vision.kiosk.model.HostMetrics
-import com.vision.kiosk.model.NewsItem
 import com.vision.kiosk.model.NotificationItem
 import com.vision.kiosk.model.ServiceItem
-import com.vision.kiosk.model.TickerItem
 import com.vision.kiosk.model.TodoItem
 import org.json.JSONArray
 import org.json.JSONException
@@ -65,7 +63,6 @@ object HomelabJsonParser {
                     id = o.optString("id", ""),
                     title = o.optString("title", ""),
                     done = o.optBoolean("done", false),
-                    isLocal = false,
                     dueTime = if (o.isNull("due_time")) null else o.optString("due_time", "").ifBlank { null },
                     category = if (o.isNull("category")) null else o.optString("category", "").ifBlank { null }
                 )
@@ -78,20 +75,6 @@ object HomelabJsonParser {
                     body = o.optString("body", ""),
                     timestamp = o.optString("timestamp", ""),
                     priority = o.optString("priority", "normal")
-                )
-            },
-            tickers = optArray(root, "tickers").map { o ->
-                TickerItem(
-                    symbol = o.optString("symbol", ""),
-                    price = o.optDouble("price", 0.0),
-                    changePercent = o.optDouble("change_percent", 0.0)
-                )
-            },
-            news = optArray(root, "news").map { o ->
-                NewsItem(
-                    title = o.optString("title", ""),
-                    source = o.optString("source", ""),
-                    url = o.optString("url", "")
                 )
             },
             apps = optArray(root, "apps").mapIndexedNotNull { idx, o ->

@@ -185,7 +185,6 @@ data class TodoItem(
     val id: String,
     val title: String,
     val done: Boolean,
-    val isLocal: Boolean = false,
     val dueTime: String? = null,
     val category: String? = null
 )
@@ -211,10 +210,6 @@ data class NotificationItem(
     val priority: String = "normal"
 )
 
-data class TickerItem(val symbol: String, val price: Double, val changePercent: Double)
-
-data class NewsItem(val title: String, val source: String, val url: String)
-
 /** GET /api/state kökü (v2 alanları opsiyonel). */
 data class HomelabState(
     val timestamp: String,
@@ -223,8 +218,6 @@ data class HomelabState(
     val actions: List<ActionItem>,
     val todos: List<TodoItem>,
     val notifications: List<NotificationItem> = emptyList(),
-    val tickers: List<TickerItem> = emptyList(),
-    val news: List<NewsItem> = emptyList(),
     val apps: List<AppShortcut> = emptyList()
 )
 
