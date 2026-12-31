@@ -71,8 +71,17 @@ class MediaReceiverServer(
     private val onConnectedCountChanged: (Int) -> Unit = {},
     private val agentZip: (() -> ByteArray?)? = null,
     private val onHostStats: (deviceId: String, stats: PcHostStats) -> Unit = { _, _ -> },
-    private val onAgents: (deviceId: String, agents: List<PcAgent>) -> Unit = { _, _ -> }
+    private val onAgents: (deviceId: String, agents: List<PcAgent>) -> Unit = { _, _ -> },
+    private val maxConcurrentConnections: Int = 32,
+    private val maxConnectionsPerIp: Int = 8,
+    private val preAuthTimeoutMs: Long = 5_000L
 ) {
+    private enum class AcceptDecision {
+        ACCEPT,
+        REJECT_LIMIT,
+        STOPPING
+    }
+
     private data class PairFailureState(
         val failures: Int,
         val cooldownUntilMs: Long,
@@ -150,6 +159,7 @@ class MediaReceiverServer(
     private val nextSessionId = AtomicLong(0L)
     private val activeSessions = HashMap<String, ClientSession>()
     private val openSockets = ConcurrentHashMap<Long, Socket>()
+    private val openCountByIp = HashMap<String, Int>()
     private val pairFailuresByIp = HashMap<String, PairFailureState>()
     private val webSetup: MediaWebSetup? = agentZip?.let { zipSource ->
         MediaWebSetup(
@@ -304,6 +314,7 @@ class MediaReceiverServer(
 
             clientSocketsToClose = openSockets.values.toMutableList()
             openSockets.clear()
+            openCountByIp.clear()
 
             synchronized(sessionsLock) {
                 if (wasRunning || activeSessions.isNotEmpty()) {
@@ -408,6 +419,19 @@ class MediaReceiverServer(
     fun getAllWorkNotifications(): List<WorkNotificationItem> = sessionSelector.getAllWorkNotifications()
 
     fun getSelectedDeviceId(): String? = sessionSelector.getSelectedDeviceId()
+
+    private fun releaseOpenSocket(sessionId: Long, remoteIp: String) {
+        synchronized(lifecycleLock) {
+            if (openSockets.remove(sessionId) != null) {
+                val remaining = (openCountByIp[remoteIp] ?: 0) - 1
+                if (remaining <= 0) {
+                    openCountByIp.remove(remoteIp)
+                } else {
+                    openCountByIp[remoteIp] = remaining
+                }
+            }
+        }
+    }
 
     private fun isCurrentGeneration(generation: Long, scope: CoroutineScope): Boolean =
         synchronized(lifecycleLock) {
@@ -531,27 +555,54 @@ class MediaReceiverServer(
                 }
 
                 val sessionId = nextSessionId.incrementAndGet()
-                val acceptedClient = synchronized(lifecycleLock) {
-                    if (running && scope.isActive && generation == startGeneration) {
-                        openSockets[sessionId] = clientSocket
-                        true
+                val remoteIp = clientSocket.inetAddress?.hostAddress ?: "unknown"
+                val effectiveMaxConcurrent = maxConcurrentConnections.coerceAtLeast(1)
+                val effectiveMaxPerIp = maxConnectionsPerIp.coerceAtLeast(1)
+                val acceptDecision = synchronized(lifecycleLock) {
+                    if (!running || !scope.isActive || generation != startGeneration) {
+                        AcceptDecision.STOPPING
+                    } else if (openSockets.size >= effectiveMaxConcurrent ||
+                        (openCountByIp[remoteIp] ?: 0) >= effectiveMaxPerIp
+                    ) {
+                        AcceptDecision.REJECT_LIMIT
                     } else {
-                        false
+                        openSockets[sessionId] = clientSocket
+                        openCountByIp[remoteIp] = (openCountByIp[remoteIp] ?: 0) + 1
+                        AcceptDecision.ACCEPT
                     }
                 }
-                if (!acceptedClient) {
+                when (acceptDecision) {
+                    AcceptDecision.STOPPING -> {
+                        try {
+                            clientSocket.close()
+                        } catch (_: Throwable) {
+                        }
+                        break
+                    }
+                    AcceptDecision.REJECT_LIMIT -> {
+                        try {
+                            clientSocket.close()
+                        } catch (_: Throwable) {
+                        }
+                        continue
+                    }
+                    AcceptDecision.ACCEPT -> Unit
+                }
+
+                val clientJob = try {
+                    scope.launch {
+                        handleClient(scope, sessionId, remoteIp, clientSocket)
+                    }
+                } catch (t: Throwable) {
+                    releaseOpenSocket(sessionId, remoteIp)
                     try {
                         clientSocket.close()
                     } catch (_: Throwable) {
                     }
-                    break
-                }
-
-                val clientJob = scope.launch {
-                    handleClient(scope, sessionId, clientSocket)
+                    throw t
                 }
                 clientJob.invokeOnCompletion {
-                    openSockets.remove(sessionId)
+                    releaseOpenSocket(sessionId, remoteIp)
                     try {
                         clientSocket.close()
                     } catch (_: Throwable) {
@@ -641,13 +692,18 @@ class MediaReceiverServer(
     }
 
     /** İlk baytlar "GET "/"POST" ise tarayıcıdır; NDJSON satırları her zaman "{" ile başlar. */
-    private fun serveIfBrowser(socket: Socket, input: BufferedInputStream): Boolean {
+    private fun serveIfBrowser(socket: Socket, input: BufferedInputStream, deadlineMs: Long): Boolean {
         val setup = webSetup ?: return false
         input.mark(4)
         val head = ByteArray(4)
         var read = 0
         try {
             while (read < 4) {
+                val remaining = deadlineMs - clockMs()
+                if (remaining <= 0L) break
+                if (input.available() == 0) {
+                    socket.soTimeout = minOf(remaining, 5_000L).coerceAtLeast(1L).toInt()
+                }
                 val n = input.read(head, read, 4 - read)
                 if (n < 0) break
                 read += n
@@ -661,6 +717,11 @@ class MediaReceiverServer(
 
         val header = StringBuilder()
         while (header.length < MAX_HTTP_HEADER && !header.endsWith("\r\n\r\n")) {
+            val remaining = deadlineMs - clockMs()
+            if (remaining <= 0L) return true
+            if (input.available() == 0) {
+                socket.soTimeout = minOf(remaining, 5_000L).coerceAtLeast(1L).toInt()
+            }
             val c = input.read()
             if (c < 0) return true
             header.append(c.toChar())
@@ -686,6 +747,11 @@ class MediaReceiverServer(
         val body = ByteArray(length)
         var got = 0
         while (got < length) {
+            val remaining = deadlineMs - clockMs()
+            if (remaining <= 0L) return true
+            if (input.available() == 0) {
+                socket.soTimeout = minOf(remaining, 5_000L).coerceAtLeast(1L).toInt()
+            }
             val n = input.read(body, got, length - got)
             if (n < 0) break
             got += n
@@ -718,9 +784,16 @@ class MediaReceiverServer(
         return true
     }
 
-    private suspend fun handleClient(serverScope: CoroutineScope, sessionId: Long, socket: Socket) {
+    private suspend fun handleClient(
+        serverScope: CoroutineScope,
+        sessionId: Long,
+        remoteIp: String,
+        socket: Socket
+    ) {
 
         val acceptedAtMs = clockMs()
+        val effectivePreAuthTimeoutMs = minOf(inactivityTimeoutMs, preAuthTimeoutMs).coerceAtLeast(1L)
+        val preAuthDeadlineMs = acceptedAtMs + effectivePreAuthTimeoutMs
         val lastInboundAtMs = AtomicLong(acceptedAtMs)
         var authenticatedSession: ClientSession? = null
         var challengeResponded = false
@@ -729,11 +802,12 @@ class MediaReceiverServer(
 
         try {
             socket.tcpNoDelay = true
-            socket.soTimeout = minOf(inactivityTimeoutMs, 5_000L).coerceAtLeast(50L).toInt()
+            socket.soTimeout = minOf(inactivityTimeoutMs, effectivePreAuthTimeoutMs, 5_000L)
+                .coerceAtLeast(50L).toInt()
             val input = BufferedInputStream(socket.getInputStream(), 8192)
 
             val isBrowser = try {
-                serveIfBrowser(socket, input)
+                serveIfBrowser(socket, input, preAuthDeadlineMs)
             } catch (_: IOException) {
                 true // yarım kalan tarayıcı isteği alıcıyı etkilemez
             }
@@ -743,7 +817,7 @@ class MediaReceiverServer(
 
             while (running && serverScope.isActive && !socket.isClosed) {
                 val unauthDeadlineMs = if (authenticatedSession == null) {
-                    acceptedAtMs + inactivityTimeoutMs
+                    preAuthDeadlineMs
                 } else {
                     null
                 }
@@ -801,7 +875,6 @@ class MediaReceiverServer(
                                             writerJob = null
                                             break
                                         }
-                                        val remoteIp = socket.inetAddress?.hostAddress ?: "unknown"
                                         val responseLine = when (
                                             val pairRes = pairWithCooldown(msg.pin, msg.deviceId, msg.deviceName, remoteIp)
                                         ) {
@@ -907,6 +980,7 @@ class MediaReceiverServer(
                                         }
 
                                         authenticatedSession = newSession
+                                        socket.soTimeout = minOf(inactivityTimeoutMs, 5_000L).coerceAtLeast(50L).toInt()
                                         writerJob = launchWriter(serverScope, newSession)
                                         pingerJob = launchPinger(serverScope, newSession, lastInboundAtMs)
                                         emitSnapshot(snap!!, seq)
@@ -1104,7 +1178,7 @@ class MediaReceiverServer(
             pingerJob?.cancel()
             writerJob?.cancel()
             authenticatedSession?.outbound?.close()
-            openSockets.remove(sessionId)
+            releaseOpenSocket(sessionId, remoteIp)
 
             val auth = authenticatedSession
             if (auth != null) {
