@@ -7,15 +7,20 @@ import base64
 import hashlib
 import http.server
 import io
+import socket
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 
 from PIL import Image
 
+from vision_media_agent import artwork as artwork_mod
 from vision_media_agent.artwork import (
     MAX_ART_B64_BYTES,
     ArtworkProcessor,
+    _is_public_ip,
+    _read_file_url,
     process_artwork_bytes,
 )
 from vision_media_agent.backends.base import MediaSnapshot
@@ -119,7 +124,7 @@ def test_resolve_artwork_file_url_and_missing_file(tmp_path: Path) -> None:
     img_path = tmp_path / "cover art.png"
     img_path.write_bytes(_make_png_bytes(500, 500, "RGB", (80, 40, 160)))
 
-    processor = ArtworkProcessor()
+    processor = ArtworkProcessor(allowed_file_roots=(tmp_path,))
     snap = MediaSnapshot(
         status="playing",
         media_kind="music",
@@ -180,7 +185,7 @@ def test_resolve_artwork_http_caching_404_and_timeout() -> None:
     port = server.server_address[1]
 
     try:
-        processor = ArtworkProcessor(http_timeout=0.15, negative_ttl=5.0)
+        processor = ArtworkProcessor(http_timeout=0.15, negative_ttl=5.0, allow_private_hosts=True)
 
         ok_snap = MediaSnapshot(
             status="playing",
@@ -220,6 +225,336 @@ def test_resolve_artwork_http_caching_404_and_timeout() -> None:
             art_url=f"http://127.0.0.1:{port}/slow.png",
         )
         assert asyncio.run(processor.resolve_artwork(slow_snap)) == ("", None)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_is_public_ip_rejects_non_public_and_ipv4_mapped_ranges() -> None:
+    blocked = (
+        "127.0.0.1",
+        "127.0.0.2",
+        "::1",
+        "::ffff:127.0.0.1",
+        "::ffff:10.0.0.1",
+        "::ffff:169.254.169.254",
+        "10.0.0.1",
+        "172.16.0.1",
+        "192.168.1.1",
+        "169.254.169.254",
+        "100.64.0.1",
+        "0.0.0.0",
+        "::",
+        "224.0.0.1",
+        "ff02::1",
+        "fe80::1",
+        "fe80::1%eth0",
+        "fc00::1",
+        "not-an-ip",
+    )
+    for addr in blocked:
+        assert _is_public_ip(addr) is False, f"Expected {addr} to be rejected"
+
+    allowed = (
+        "8.8.8.8",
+        "1.1.1.1",
+        "2606:4700:4700::1111",
+        "::ffff:8.8.8.8",
+    )
+    for addr in allowed:
+        assert _is_public_ip(addr) is True, f"Expected {addr} to be allowed"
+
+
+def test_default_processor_rejects_loopback_ssrf_unc_and_outside_file_urls(tmp_path: Path) -> None:
+    png_bytes = _make_png_bytes(320, 320, "RGB", (50, 150, 90))
+    received_paths: list[str] = []
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            received_paths.append(self.path)
+            if self.path == "/redirect-to-internal":
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_address[1]}/ssrf-marker")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(png_bytes)))
+            self.end_headers()
+            self.wfile.write(png_bytes)
+
+        def log_message(self, format: str, *args: object) -> None:
+            return None
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+
+    canary_file = tmp_path / "canary.png"
+    canary_file.write_bytes(png_bytes)
+
+    try:
+        processor = ArtworkProcessor(http_timeout=2.0, negative_ttl=1.0)
+
+        ssrf_snap = MediaSnapshot(
+            status="playing",
+            media_kind="music",
+            aspect="1:1",
+            app="Spotify",
+            title="SSRF Direct",
+            artist="Test",
+            art_url=f"http://127.0.0.1:{port}/ssrf-marker",
+        )
+        assert asyncio.run(processor.resolve_artwork(ssrf_snap)) == ("", None)
+
+        redir_snap = MediaSnapshot(
+            status="playing",
+            media_kind="music",
+            aspect="1:1",
+            app="Spotify",
+            title="SSRF Redirect",
+            artist="Test",
+            art_url=f"http://127.0.0.1:{port}/redirect-to-internal",
+        )
+        assert asyncio.run(processor.resolve_artwork(redir_snap)) == ("", None)
+        assert received_paths == []
+
+        unc_snap = MediaSnapshot(
+            status="playing",
+            media_kind="music",
+            aspect="1:1",
+            app="Spotify",
+            title="UNC Read",
+            artist="Test",
+            art_url="file://attacker.invalid/share/cover.png",
+        )
+        assert asyncio.run(processor.resolve_artwork(unc_snap)) == ("", None)
+
+        outside_file_snap = MediaSnapshot(
+            status="playing",
+            media_kind="music",
+            aspect="1:1",
+            app="Spotify",
+            title="File Read",
+            artist="Test",
+            art_url=canary_file.as_uri(),
+        )
+        assert asyncio.run(processor.resolve_artwork(outside_file_snap)) == ("", None)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_http_redirects_validate_target_ip_scheme_and_hop_limit(monkeypatch) -> None:
+    png_bytes = _make_png_bytes(320, 320, "RGB", (90, 60, 210))
+    internal_hits: list[str] = []
+
+    class _InternalHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            internal_hits.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(png_bytes)))
+            self.end_headers()
+            self.wfile.write(png_bytes)
+
+        def log_message(self, format: str, *args: object) -> None:
+            return None
+
+    internal_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _InternalHandler)
+    internal_port = internal_server.server_address[1]
+
+    class _PublicHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path == "/to-loopback":
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{internal_port}/secret")
+                self.end_headers()
+            elif self.path == "/to-file":
+                self.send_response(302)
+                self.send_header("Location", "file:///etc/passwd")
+                self.end_headers()
+            elif self.path == "/hop1":
+                self.send_response(302)
+                self.send_header("Location", "/hop2")
+                self.end_headers()
+            elif self.path == "/hop2":
+                self.send_response(302)
+                self.send_header("Location", "/hop3")
+                self.end_headers()
+            elif self.path == "/hop3":
+                self.send_response(302)
+                self.send_header("Location", "/hop4")
+                self.end_headers()
+            elif self.path == "/hop4":
+                self.send_response(302)
+                self.send_header("Location", "/ok.png")
+                self.end_headers()
+            elif self.path == "/short-hop":
+                self.send_response(302)
+                self.send_header("Location", "/ok.png")
+                self.end_headers()
+            elif self.path == "/ok.png":
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(png_bytes)))
+                self.end_headers()
+                self.wfile.write(png_bytes)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            return None
+
+    public_server = http.server.ThreadingHTTPServer(("127.0.0.2", 0), _PublicHandler)
+    public_port = public_server.server_address[1]
+
+    t1 = threading.Thread(target=internal_server.serve_forever, daemon=True)
+    t2 = threading.Thread(target=public_server.serve_forever, daemon=True)
+    t1.start()
+    t2.start()
+
+    real_is_public = artwork_mod._is_public_ip
+    monkeypatch.setattr(
+        artwork_mod,
+        "_is_public_ip",
+        lambda raw_ip: True if raw_ip == "127.0.0.2" else real_is_public(raw_ip),
+    )
+
+    try:
+        processor = ArtworkProcessor(http_timeout=2.0, negative_ttl=1.0, max_redirects=3)
+
+        def _snap(path: str) -> MediaSnapshot:
+            return MediaSnapshot(
+                status="playing",
+                media_kind="music",
+                aspect="1:1",
+                app="Spotify",
+                title="Redirect Test",
+                artist="Test",
+                art_url=f"http://127.0.0.2:{public_port}{path}",
+            )
+
+        assert asyncio.run(processor.resolve_artwork(_snap("/to-loopback"))) == ("", None)
+        assert internal_hits == []
+        assert asyncio.run(processor.resolve_artwork(_snap("/to-file"))) == ("", None)
+        assert asyncio.run(processor.resolve_artwork(_snap("/hop1"))) == ("", None)
+
+        ok_hash, ok_b64 = asyncio.run(processor.resolve_artwork(_snap("/short-hop")))
+        assert len(ok_hash) == 64
+        assert ok_b64 is not None
+    finally:
+        public_server.shutdown()
+        public_server.server_close()
+        internal_server.shutdown()
+        internal_server.server_close()
+
+
+def test_file_url_blocks_symlink_escape_and_enforces_size_limit(tmp_path: Path) -> None:
+    png_bytes = _make_png_bytes(200, 200, "RGB", (20, 180, 120))
+    allowed_root = tmp_path / "cache"
+    allowed_root.mkdir()
+    outside_file = tmp_path / "outside.png"
+    outside_file.write_bytes(png_bytes)
+
+    symlink_escape = allowed_root / "escape.png"
+    symlink_escape.symlink_to(outside_file)
+
+    inside_file = allowed_root / "inside.png"
+    inside_file.write_bytes(png_bytes)
+
+    processor = ArtworkProcessor(allowed_file_roots=(allowed_root,))
+
+    escape_snap = MediaSnapshot(
+        status="playing",
+        media_kind="music",
+        aspect="1:1",
+        app="Spotify",
+        title="Symlink Escape",
+        artist="Test",
+        art_url=symlink_escape.as_uri(),
+    )
+    assert asyncio.run(processor.resolve_artwork(escape_snap)) == ("", None)
+
+    inside_snap = MediaSnapshot(
+        status="playing",
+        media_kind="music",
+        aspect="1:1",
+        app="Spotify",
+        title="Valid Cache File",
+        artist="Test",
+        art_url=inside_file.as_uri(),
+    )
+    art_hash, art_b64 = asyncio.run(processor.resolve_artwork(inside_snap))
+    assert len(art_hash) == 64
+    assert art_b64 is not None
+
+    # Bounded read rejects files exceeding max_bytes
+    parsed_inside = urllib.parse.urlparse(inside_file.as_uri())
+    assert _read_file_url(parsed_inside, max_bytes=10, allowed_file_roots=(allowed_root,)) is None
+
+
+def test_allowed_http_hosts_and_host_header_preservation(monkeypatch) -> None:
+    png_bytes = _make_png_bytes(240, 240, "RGB", (200, 120, 40))
+    seen_hosts: list[str | None] = []
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen_hosts.append(self.headers.get("Host"))
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(png_bytes)))
+            self.end_headers()
+            self.wfile.write(png_bytes)
+
+        def log_message(self, format: str, *args: object) -> None:
+            return None
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+
+    def _fake_getaddrinfo(host: str, p: int, *args, **kwargs):
+        return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("127.0.0.1", int(p)))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo)
+
+    try:
+        processor = ArtworkProcessor(
+            http_timeout=2.0,
+            negative_ttl=1.0,
+            allow_private_hosts=True,
+            allowed_http_hosts=("i.scdn.co",),
+        )
+
+        allowed_snap = MediaSnapshot(
+            status="playing",
+            media_kind="music",
+            aspect="1:1",
+            app="Spotify",
+            title="Allowed CDN",
+            artist="Test",
+            art_url=f"http://i.scdn.co:{port}/cover.png",
+        )
+        art_hash, art_b64 = asyncio.run(processor.resolve_artwork(allowed_snap))
+        assert len(art_hash) == 64
+        assert art_b64 is not None
+        assert seen_hosts == [f"i.scdn.co:{port}"]
+
+        blocked_snap = MediaSnapshot(
+            status="playing",
+            media_kind="music",
+            aspect="1:1",
+            app="Spotify",
+            title="Blocked Host",
+            artist="Test",
+            art_url=f"http://evil.example:{port}/cover.png",
+        )
+        assert asyncio.run(processor.resolve_artwork(blocked_snap)) == ("", None)
+        assert len(seen_hosts) == 1
     finally:
         server.shutdown()
         server.server_close()

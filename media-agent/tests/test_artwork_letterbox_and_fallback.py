@@ -108,7 +108,7 @@ def test_artwork_processor_uses_youtube_fallback_when_art_url_missing(monkeypatc
             "youtube_thumbnail_url",
             lambda url: f"http://127.0.0.1:{port}/vi/dQw4w9WgXcQ/hqdefault.jpg" if url else None,
         )
-        processor = ArtworkProcessor()
+        processor = ArtworkProcessor(allow_private_hosts=True)
         snap = MediaSnapshot(
             status="playing",
             media_kind="video",
