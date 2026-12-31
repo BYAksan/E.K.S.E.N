@@ -43,23 +43,30 @@ MAX_CACHE_ENTRIES = 64
 
 
 def _prepare_rgb_image(img: Image.Image) -> Image.Image:
-    """Apply EXIF orientation and alpha-composite RGBA/LA/P onto an RGB canvas."""
-    transposed = ImageOps.exif_transpose(img)
-    if transposed.mode in ("RGBA", "LA") or (
-        transposed.mode == "P" and "transparency" in transposed.info
+    """Apply EXIF orientation when needed and alpha-composite RGBA/LA/P onto an RGB canvas."""
+    orientation = img.getexif().get(274, 1)
+    if orientation in (2, 3, 4, 5, 6, 7, 8):
+        prepared = ImageOps.exif_transpose(img)
+    else:
+        prepared = img
+
+    if prepared.mode in ("RGBA", "LA") or (
+        prepared.mode == "P" and "transparency" in prepared.info
     ):
-        rgba = transposed.convert("RGBA")
+        rgba = prepared.convert("RGBA")
         background = Image.new("RGB", rgba.size, (0, 0, 0))
         background.paste(rgba, mask=rgba.split()[3])
         return background
-    if transposed.mode != "RGB":
-        return transposed.convert("RGB")
-    return transposed
+    if prepared.mode != "RGB":
+        return prepared.convert("RGB")
+    if prepared is img:
+        prepared.load()
+    return prepared
 
 
-def _encode_jpeg_bytes(img: Image.Image, quality: int) -> bytes:
+def _encode_jpeg_bytes(img: Image.Image, quality: int, *, optimize: bool = False) -> bytes:
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=quality, optimize=True)
+    img.save(buf, format="JPEG", quality=quality, optimize=optimize)
     return buf.getvalue()
 
 
@@ -239,6 +246,7 @@ def process_artwork_bytes(
             art_hash = hashlib.sha256(jpeg_bytes).hexdigest()
             return art_hash, b64_str
 
+    shrunk: Image.Image | None = None
     for scale in (0.75, 0.5):
         new_w = max(1, int(rgb_img.width * scale))
         new_h = max(1, int(rgb_img.height * scale))
@@ -249,6 +257,13 @@ def process_artwork_bytes(
                 b64_str = base64.b64encode(jpeg_bytes).decode("ascii")
                 art_hash = hashlib.sha256(jpeg_bytes).hexdigest()
                 return art_hash, b64_str
+
+    if shrunk is not None:
+        jpeg_bytes = _encode_jpeg_bytes(shrunk, 50, optimize=True)
+        if 4 * ((len(jpeg_bytes) + 2) // 3) <= max_art_b64_bytes:
+            b64_str = base64.b64encode(jpeg_bytes).decode("ascii")
+            art_hash = hashlib.sha256(jpeg_bytes).hexdigest()
+            return art_hash, b64_str
 
     logger.warning("Artwork exceeded %d-byte base64 limit after downscaling; omitting", max_art_b64_bytes)
     return None
