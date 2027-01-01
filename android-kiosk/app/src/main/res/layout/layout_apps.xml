@@ -303,12 +303,33 @@
     </LinearLayout>
 
     <!-- HTML5 Tam Ekran Video Katmanı -->
-    <FrameLayout
+    <com.vision.kiosk.ui.TouchObservingFrameLayout
         android:id="@+id/appsWebFullscreenContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="#000000"
         android:clickable="true"
         android:focusable="true"
-        android:visibility="gone" />
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/appsWebFullscreenVideoSlot"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <ImageButton
+            android:id="@+id/btnWebFullscreenExit"
+            style="@style/VisionInteractiveRounded"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="16dp"
+            android:background="@drawable/bg_fullscreen_exit_button"
+            android:contentDescription="@string/apps_web_fullscreen_exit_cd"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_close"
+            android:visibility="gone"
+            app:tint="#FFFFFFFF" />
+    </com.vision.kiosk.ui.TouchObservingFrameLayout>
 </FrameLayout>
