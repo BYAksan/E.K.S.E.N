@@ -14,6 +14,7 @@ from dataclasses import dataclass
 import psutil
 
 from .config import get_settings
+from .metrics import invalidate_services_cache
 from .models import ActionItem, ActionResult
 
 
@@ -127,3 +128,6 @@ def run_action(action_id: str) -> ActionResult | None:
         return action.handler()
     except Exception as exc:  # bir aksiyon asla uygulamayı çökertmez
         return ActionResult(ok=False, message=f"Aksiyon hatası: {exc}")
+    finally:
+        if action.category == "service":
+            invalidate_services_cache()

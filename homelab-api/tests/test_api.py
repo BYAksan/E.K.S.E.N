@@ -6,6 +6,8 @@ Her test `tmp_path` içinde izole TODOS_FILE ve NOTIFICATIONS_FILE kullanır.
 
 import os
 import subprocess
+import threading
+import time
 
 # Uygulama import edilmeden önce test anahtarı tanımlanır
 os.environ["HOMELAB_API_KEY"] = "test-secret-key"
@@ -24,10 +26,12 @@ AUTH = {"X-API-Key": API_KEY}
 
 @pytest.fixture(autouse=True)
 def isolated_data_files(tmp_path, monkeypatch):
-    """Her test için izole TODOS_FILE ve NOTIFICATIONS_FILE (tmp_path)."""
+    """Her test için izole TODOS_FILE, NOTIFICATIONS_FILE ve temiz servis önbelleği."""
     monkeypatch.setenv("TODOS_FILE", str(tmp_path / "todos.json"))
     monkeypatch.setenv("NOTIFICATIONS_FILE", str(tmp_path / "notifications.json"))
+    metrics.invalidate_services_cache()
     yield
+    metrics.invalidate_services_cache()
 
 
 @pytest.fixture()
@@ -433,7 +437,18 @@ def test_state_batches_10_mixed_services_into_at_most_two_subprocesses(client, m
             return subprocess.CompletedProcess(
                 args=cmd,
                 returncode=3,  # inactive/failed birimler nedeniyle 3 döner
-                stdout="active\ninactive\nfailed\ndeactivating\nunknown\n",
+                stdout=(
+                    "unknown\n"
+                    "active\n"
+                    "unknown\n"
+                    "inactive\n"
+                    "unknown\n"
+                    "failed\n"
+                    "unknown\n"
+                    "deactivating\n"
+                    "unknown\n"
+                    "unknown\n"
+                ),
                 stderr="",
             )
         raise AssertionError(f"Beklenmeyen komut: {cmd}")
@@ -446,15 +461,16 @@ def test_state_batches_10_mixed_services_into_at_most_two_subprocesses(client, m
     body = r.json()
 
     assert len(run_calls) == 2
-    assert which_calls == ["docker", "systemctl"]
+    assert set(which_calls) == {"docker", "systemctl"}
 
-    docker_cmd, docker_kwargs = run_calls[0]
+    by_cmd = {cmd[0]: (cmd, kwargs) for cmd, kwargs in run_calls}
+    docker_cmd, docker_kwargs = by_cmd["docker"]
     assert docker_cmd == ["docker", "inspect", "-f", "{{.Name}}\t{{.State.Status}}", *services]
     assert docker_kwargs["shell"] is False
     assert docker_kwargs["timeout"] == 7
 
-    systemd_cmd, systemd_kwargs = run_calls[1]
-    assert systemd_cmd == ["systemctl", "is-active", "sshd", "cron", "systemd-journald", "fail2ban", "dockerd"]
+    systemd_cmd, systemd_kwargs = by_cmd["systemctl"]
+    assert systemd_cmd == ["systemctl", "is-active", *services]
     assert systemd_kwargs["shell"] is False
     assert systemd_kwargs["timeout"] == 7
 
@@ -473,7 +489,7 @@ def test_state_batches_10_mixed_services_into_at_most_two_subprocesses(client, m
 
 
 def test_check_services_docker_only_skips_systemctl(monkeypatch):
-    """Yalnızca Docker servislerinden oluşan listede systemctl hiç çağrılmaz."""
+    """Her iki ikili dosya varken paralel sorgulama yapılır ve Docker durumu önceliklidir."""
     which_calls: list[str] = []
     run_calls: list[list[str]] = []
 
@@ -484,10 +500,17 @@ def test_check_services_docker_only_skips_systemctl(monkeypatch):
     def fake_run(cmd, **kwargs):
         run_calls.append(list(cmd))
         assert kwargs["shell"] is False
+        if cmd[0] == "docker":
+            return subprocess.CompletedProcess(
+                args=cmd,
+                returncode=0,
+                stdout="/adguard\trunning\n/jellyfin\texited\n",
+                stderr="",
+            )
         return subprocess.CompletedProcess(
             args=cmd,
-            returncode=0,
-            stdout="/adguard\trunning\n/jellyfin\texited\n",
+            returncode=3,
+            stdout="inactive\nactive\n",  # çakışan systemd yanıtı Docker tarafından ezilmeli
             stderr="",
         )
 
@@ -496,9 +519,9 @@ def test_check_services_docker_only_skips_systemctl(monkeypatch):
 
     result = metrics.check_services(["adguard", "jellyfin"], timeout=5)
     assert result == [("adguard", "running"), ("jellyfin", "stopped")]
-    assert len(run_calls) == 1
-    assert run_calls[0][0] == "docker"
-    assert which_calls == ["docker"]
+    assert len(run_calls) == 2
+    assert {cmd[0] for cmd in run_calls} == {"docker", "systemctl"}
+    assert set(which_calls) == {"docker", "systemctl"}
 
 
 def test_check_services_without_docker_calls_only_systemctl(monkeypatch):
@@ -548,7 +571,7 @@ def test_check_services_deduplicates_cli_args_and_preserves_order(monkeypatch):
         return subprocess.CompletedProcess(
             args=cmd,
             returncode=0,
-            stdout="active\n",
+            stdout="unknown\nactive\n",
             stderr="",
         )
 
@@ -562,11 +585,12 @@ def test_check_services_deduplicates_cli_args_and_preserves_order(monkeypatch):
         ("adguard", "running"),
         ("sshd", "running"),
     ]
-    assert which_calls == ["docker", "systemctl"]
-    assert run_calls == [
-        ["docker", "inspect", "-f", "{{.Name}}\t{{.State.Status}}", "adguard", "sshd"],
-        ["systemctl", "is-active", "sshd"],
-    ]
+    assert set(which_calls) == {"docker", "systemctl"}
+    by_cmd = {cmd[0]: cmd for cmd in run_calls}
+    assert by_cmd == {
+        "docker": ["docker", "inspect", "-f", "{{.Name}}\t{{.State.Status}}", "adguard", "sshd"],
+        "systemctl": ["systemctl", "is-active", "adguard", "sshd"],
+    }
 
 
 def test_check_services_systemd_line_mismatch_falls_back_to_unknown(monkeypatch):
@@ -622,6 +646,8 @@ def test_check_services_handles_timeout_oserror_and_unexpected_errors(monkeypatc
     ]
 
     # 3) Beklenmeyen istisnada hiçbir hata sızmaz
+    metrics.invalidate_services_cache()
+
     def fake_run_unexpected(cmd, **kwargs):
         raise RuntimeError("unexpected")
 
@@ -771,4 +797,221 @@ def test_get_host_metrics_is_non_blocking():
     elapsed_ms = (time.perf_counter() - start) * 1000.0
     # Önceden 5 çağrı en az 500ms sürüyordu; artık çağrı başına 100ms bekleme yok (sensör okuma süresi makineye göre değişir)
     assert elapsed_ms < 400.0, f"get_host_metrics 5 çağrıda {elapsed_ms:.1f}ms sürdü"
+
+
+# --- Servis kontrolü TTL önbelleği, single-flight, paralel yürütme ve geçersiz kılma ---
+
+
+def test_check_services_ttl_cache_reuses_result_and_expires(monkeypatch):
+    """Aynı servis listesiyle TTL içindeki 10 çağrı yalnızca 1 yenileme yapar; süre dolunca yenilenir."""
+    monkeypatch.setenv("SERVICES_CACHE_TTL_SECONDS", "5.0")
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: f"/usr/bin/{cmd}")
+
+    clock = [1000.0]
+    monkeypatch.setattr(metrics.time, "monotonic", lambda: clock[0])
+
+    run_calls: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        run_calls.append(list(cmd))
+        if cmd[0] == "docker":
+            status = "running" if len(run_calls) <= 2 else "exited"
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=f"/adguard\t{status}\n", stderr="")
+        return subprocess.CompletedProcess(args=cmd, returncode=3, stdout="unknown\n", stderr="")
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+
+    for i in range(10):
+        clock[0] = 1000.0 + i * 0.4  # toplam 3.6 sn (< 5.0 sn TTL)
+        assert metrics.check_services(["adguard"], timeout=5) == [("adguard", "running")]
+
+    # 10 çağrıda yalnızca 1 docker + 1 systemctl alt süreci çalışmış olmalı
+    assert len(run_calls) == 2
+
+    # Farklı timeout farklı önbellek anahtarı üretmeli
+    assert metrics.check_services(["adguard"], timeout=9) == [("adguard", "stopped")]
+    assert len(run_calls) == 4
+
+    # TTL dolduğunda orijinal anahtar yenilenmeli
+    clock[0] = 1005.1
+    assert metrics.check_services(["adguard"], timeout=5) == [("adguard", "stopped")]
+    assert len(run_calls) == 6
+
+
+@pytest.mark.parametrize("ttl_value", ["0", "-2.5"])
+def test_check_services_cache_disabled_when_ttl_zero_or_negative(monkeypatch, ttl_value):
+    """SERVICES_CACHE_TTL_SECONDS <= 0 iken her çağrı taze kontrol yürütür."""
+    monkeypatch.setenv("SERVICES_CACHE_TTL_SECONDS", ttl_value)
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: "/usr/bin/docker" if cmd == "docker" else None)
+
+    call_count = 0
+
+    def fake_run(cmd, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="/adguard\trunning\n", stderr="")
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+
+    for _ in range(3):
+        assert metrics.check_services(["adguard"], timeout=5) == [("adguard", "running")]
+
+    assert call_count == 3
+
+
+def test_check_services_single_flight_deduplicates_5_concurrent_calls(monkeypatch):
+    """5 eşzamanlı check_services çağrısı toplamda en fazla 1 docker ve 1 systemctl alt süreci başlatır."""
+    monkeypatch.setenv("SERVICES_CACHE_TTL_SECONDS", "5.0")
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: f"/usr/bin/{cmd}")
+
+    run_lock = threading.Lock()
+    run_cmds: list[str] = []
+
+    def fake_run(cmd, **kwargs):
+        with run_lock:
+            run_cmds.append(cmd[0])
+        time.sleep(0.03)
+        if cmd[0] == "docker":
+            return subprocess.CompletedProcess(args=cmd, returncode=1, stdout="/adguard\trunning\n", stderr="")
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="unknown\nactive\n", stderr="")
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+
+    barrier = threading.Barrier(5)
+    results: list[list[tuple[str, str]]] = []
+    results_lock = threading.Lock()
+
+    def worker():
+        barrier.wait()
+        res = metrics.check_services(["adguard", "sshd"], timeout=5)
+        with results_lock:
+            results.append(res)
+
+    threads = [threading.Thread(target=worker) for _ in range(5)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=5)
+        assert not t.is_alive()
+
+    assert len(results) == 5
+    for res in results:
+        assert res == [("adguard", "running"), ("sshd", "running")]
+    assert run_cmds.count("docker") == 1
+    assert run_cmds.count("systemctl") == 1
+
+
+def test_check_services_runs_docker_and_systemd_in_parallel(monkeypatch):
+    """40 ms Docker ve 20 ms systemd gecikmesinde önbellek kaçırması paralel yürür (< 55 ms)."""
+    monkeypatch.setenv("SERVICES_CACHE_TTL_SECONDS", "5.0")
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: f"/usr/bin/{cmd}")
+
+    def fake_run(cmd, **kwargs):
+        if cmd[0] == "docker":
+            time.sleep(0.04)
+            return subprocess.CompletedProcess(args=cmd, returncode=1, stdout="/adguard\trunning\n", stderr="")
+        time.sleep(0.02)
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="inactive\nactive\n", stderr="")
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+
+    start = time.perf_counter()
+    res = metrics.check_services(["adguard", "sshd"], timeout=5)
+    elapsed_ms = (time.perf_counter() - start) * 1000.0
+
+    assert res == [("adguard", "running"), ("sshd", "running")]
+    assert elapsed_ms < 58.0, f"Paralel servis kontrolü beklenenden uzun sürdü: {elapsed_ms:.1f} ms"
+
+
+def test_restart_jellyfin_invalidates_services_cache_for_next_state(client, monkeypatch):
+    """POST /api/actions/restart_jellyfin servis önbelleğini sıfırlar; sonraki GET /api/state taze durumu döner."""
+    monkeypatch.setenv("MONITORED_SERVICES", "jellyfin")
+    monkeypatch.setenv("ENABLE_DOCKER_ACTIONS", "true")
+    monkeypatch.setenv("SERVICES_CACHE_TTL_SECONDS", "60.0")
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: "/usr/bin/docker" if cmd == "docker" else None)
+
+    jellyfin_state = ["exited"]
+    inspect_calls = 0
+
+    def fake_run(cmd, **kwargs):
+        nonlocal inspect_calls
+        if cmd[:2] == ["docker", "inspect"]:
+            inspect_calls += 1
+            return subprocess.CompletedProcess(
+                args=cmd, returncode=0, stdout=f"/jellyfin\t{jellyfin_state[0]}\n", stderr=""
+            )
+        if cmd[:2] == ["docker", "restart"]:
+            jellyfin_state[0] = "running"
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="jellyfin\n", stderr="")
+        raise AssertionError(f"Beklenmeyen komut: {cmd}")
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+
+    # 1) İlk GET /api/state -> stopped (önbelleğe alınır)
+    r1 = client.get("/api/state", headers=AUTH)
+    assert r1.status_code == 200
+    assert [(s["name"], s["status"]) for s in r1.json()["services"]] == [("jellyfin", "stopped")]
+    assert inspect_calls == 1
+
+    # 2) İkinci GET /api/state -> önbellekten döner (ek alt süreç yok)
+    r2 = client.get("/api/state", headers=AUTH)
+    assert r2.status_code == 200
+    assert [(s["name"], s["status"]) for s in r2.json()["services"]] == [("jellyfin", "stopped")]
+    assert inspect_calls == 1
+
+    # 3) Bilgi aksiyonu (category='info') servis önbelleğini sıfırlamaz
+    r_info = client.post("/api/actions/disk_summary", headers=AUTH)
+    assert r_info.status_code == 200
+    r3 = client.get("/api/state", headers=AUTH)
+    assert [(s["name"], s["status"]) for s in r3.json()["services"]] == [("jellyfin", "stopped")]
+    assert inspect_calls == 1
+
+    # 4) Servis aksiyonu (restart_jellyfin) önbelleği sıfırlar
+    r_restart = client.post("/api/actions/restart_jellyfin", headers=AUTH)
+    assert r_restart.status_code == 200
+    assert r_restart.json()["ok"] is True
+
+    # 5) Sonraki ilk GET /api/state taze durumu okur
+    r4 = client.get("/api/state", headers=AUTH)
+    assert r4.status_code == 200
+    assert [(s["name"], s["status"]) for s in r4.json()["services"]] == [("jellyfin", "running")]
+    assert inspect_calls == 2
+
+
+def test_invalidate_services_cache_during_in_flight_prevents_stale_cache_write(monkeypatch):
+    """Yenileme sürerken invalidate_services_cache() çağrılırsa eski sonuç önbelleğe yazılmaz."""
+    monkeypatch.setenv("SERVICES_CACHE_TTL_SECONDS", "60.0")
+    monkeypatch.setattr(metrics.shutil, "which", lambda cmd: "/usr/bin/docker" if cmd == "docker" else None)
+
+    started = threading.Event()
+    release = threading.Event()
+    call_num = 0
+
+    def fake_run(cmd, **kwargs):
+        nonlocal call_num
+        call_num += 1
+        current = call_num
+        if current == 1:
+            started.set()
+            release.wait(timeout=2)
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="/jellyfin\texited\n", stderr="")
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="/jellyfin\trunning\n", stderr="")
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+
+    first_result: list[tuple[str, str]] = []
+    t = threading.Thread(target=lambda: first_result.extend(metrics.check_services(["jellyfin"], timeout=5)))
+    t.start()
+    assert started.wait(timeout=2)
+
+    # Yenileme devam ederken önbellek geçersiz kılınır
+    metrics.invalidate_services_cache()
+    release.set()
+    t.join(timeout=2)
+
+    assert first_result == [("jellyfin", "stopped")]
+
+    # Sonraki çağrı eski sonucu önbellekten almamalı, taze kontrol yapmalı
+    assert metrics.check_services(["jellyfin"], timeout=5) == [("jellyfin", "running")]
+    assert call_num == 2
 

@@ -5,6 +5,7 @@ varsayılanlar (0.0, "unknown") döner.
 """
 
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 import shutil
 import subprocess
 import threading
@@ -12,6 +13,7 @@ import time
 
 import psutil
 
+from .config import get_settings
 from .models import HostMetrics
 
 # Bloklamayan CPU örneklemesi için minimum pencere ve eşzamanlılık kilidi
@@ -19,6 +21,33 @@ _CPU_SAMPLE_MIN_INTERVAL_SEC = 0.5
 _cpu_lock = threading.Lock()
 _cpu_last_value: float = 0.0
 _cpu_last_sampled_at: float | None = None
+
+# Servis durum önbelleği, single-flight tablosu ve sınırlı iş parçacığı havuzu
+_ServicesCacheKey = tuple[tuple[str, ...], int]
+
+
+class _InFlightServicesCheck:
+    __slots__ = ("event", "result")
+
+    def __init__(self) -> None:
+        self.event = threading.Event()
+        self.result: dict[str, str] = {}
+
+
+_services_cache_lock = threading.Lock()
+_services_cache: dict[_ServicesCacheKey, tuple[float, dict[str, str]]] = {}
+_services_in_flight: dict[_ServicesCacheKey, _InFlightServicesCheck] = {}
+_services_cache_generation: int = 0
+_service_check_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="service-check")
+
+
+def invalidate_services_cache() -> None:
+    """Servis durum önbelleğini sıfırlar; devam eden eski yenilemelerin önbelleği kirletmesini önler."""
+    global _services_cache_generation
+    with _services_cache_lock:
+        _services_cache_generation += 1
+        _services_cache.clear()
+        _services_in_flight.clear()
 
 
 def _prime_cpu_percent() -> None:
@@ -120,9 +149,11 @@ def check_service(name: str, timeout: int = 10) -> str:
     return check_services([name], timeout)[0][1]
 
 
-def _docker_services_status(names: list[str], timeout: int) -> dict[str, str]:
+def _docker_services_status(
+    names: list[str], timeout: int, *, _check_which: bool = True
+) -> dict[str, str]:
     """Tek `docker inspect` çağrısıyla birden fazla konteyner durumunu döner."""
-    if not names or shutil.which("docker") is None:
+    if not names or (_check_which and shutil.which("docker") is None):
         return {}
     try:
         result = subprocess.run(
@@ -148,9 +179,11 @@ def _docker_services_status(names: list[str], timeout: int) -> dict[str, str]:
     return statuses
 
 
-def _systemd_services_status(names: list[str], timeout: int) -> dict[str, str]:
+def _systemd_services_status(
+    names: list[str], timeout: int, *, _check_which: bool = True
+) -> dict[str, str]:
     """Tek `systemctl is-active` çağrısıyla birden fazla birim durumunu döner."""
-    if not names or shutil.which("systemctl") is None:
+    if not names or (_check_which and shutil.which("systemctl") is None):
         return {}
     try:
         result = subprocess.run(
@@ -176,8 +209,56 @@ def _systemd_services_status(names: list[str], timeout: int) -> dict[str, str]:
     return statuses
 
 
-def check_services(names: Iterable[str], timeout: int = 10) -> list[tuple[str, str]]:
-    """Servis durumlarını toplu Docker ve systemd çağrılarıyla çözümler.
+def _fetch_services_status(unique_names: list[str], timeout: int) -> dict[str, str]:
+    """Docker ve systemd kontrollerini mevcutsa paralel yürütür; Docker durumuna öncelik verir."""
+    try:
+        has_docker = shutil.which("docker") is not None
+    except Exception:
+        has_docker = False
+    try:
+        has_systemd = shutil.which("systemctl") is not None
+    except Exception:
+        has_systemd = False
+
+    if has_docker and has_systemd:
+        docker_future = _service_check_executor.submit(
+            _docker_services_status, unique_names, timeout, _check_which=False
+        )
+        systemd_future = _service_check_executor.submit(
+            _systemd_services_status, unique_names, timeout, _check_which=False
+        )
+        try:
+            systemd_statuses = systemd_future.result()
+        except Exception:
+            systemd_statuses = {}
+        try:
+            docker_statuses = docker_future.result()
+        except Exception:
+            docker_statuses = {}
+        resolved: dict[str, str] = {}
+        resolved.update(systemd_statuses)
+        resolved.update(docker_statuses)
+        return resolved
+
+    if has_docker:
+        try:
+            return _docker_services_status(unique_names, timeout, _check_which=False)
+        except Exception:
+            return {}
+
+    if has_systemd:
+        try:
+            return _systemd_services_status(unique_names, timeout, _check_which=False)
+        except Exception:
+            return {}
+
+    return {}
+
+
+def check_services(
+    names: Iterable[str], timeout: int = 10, ttl_seconds: float | None = None
+) -> list[tuple[str, str]]:
+    """Servis durumlarını TTL önbellekli, single-flight ve paralel Docker/systemd çağrılarıyla çözümler.
 
     `names` sırasını koruyarak her servis için `(name, status)` ikilisi döner.
     Durum değeri her zaman 'running', 'stopped' veya 'unknown' olur.
@@ -187,18 +268,45 @@ def check_services(names: Iterable[str], timeout: int = 10) -> list[tuple[str, s
         return []
 
     unique_names = list(dict.fromkeys(name_list))
+    ttl = get_settings().services_cache_ttl if ttl_seconds is None else ttl_seconds
+    cache_key: _ServicesCacheKey = (tuple(unique_names), timeout)
+
+    with _services_cache_lock:
+        if ttl > 0:
+            cached = _services_cache.get(cache_key)
+            if cached is not None:
+                cached_at, cached_resolved = cached
+                if (time.monotonic() - cached_at) < ttl:
+                    return [(name, cached_resolved.get(name, "unknown")) for name in name_list]
+
+        existing_in_flight = _services_in_flight.get(cache_key)
+        if existing_in_flight is not None:
+            in_flight = existing_in_flight
+            is_leader = False
+            generation = 0
+        else:
+            in_flight = _InFlightServicesCheck()
+            _services_in_flight[cache_key] = in_flight
+            is_leader = True
+            generation = _services_cache_generation
+
+    if not is_leader:
+        in_flight.event.wait()
+        resolved = in_flight.result
+        return [(name, resolved.get(name, "unknown")) for name in name_list]
+
     resolved: dict[str, str] = {}
-
     try:
-        resolved.update(_docker_services_status(unique_names, timeout))
+        resolved = _fetch_services_status(unique_names, timeout)
     except Exception:
-        pass
-
-    misses = [name for name in unique_names if name not in resolved]
-    if misses:
-        try:
-            resolved.update(_systemd_services_status(misses, timeout))
-        except Exception:
-            pass
+        resolved = {}
+    finally:
+        in_flight.result = resolved
+        with _services_cache_lock:
+            if _services_in_flight.get(cache_key) is in_flight:
+                del _services_in_flight[cache_key]
+            if ttl > 0 and _services_cache_generation == generation:
+                _services_cache[cache_key] = (time.monotonic(), dict(resolved))
+        in_flight.event.set()
 
     return [(name, resolved.get(name, "unknown")) for name in name_list]
