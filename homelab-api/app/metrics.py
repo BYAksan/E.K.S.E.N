@@ -115,61 +115,9 @@ def get_host_metrics() -> HostMetrics:
     )
 
 
-def _docker_service_status(name: str, timeout: int) -> str | None:
-    """Docker konteyner durumunu döner; bu isimde konteyner yoksa None."""
-    if shutil.which("docker") is None:
-        return None
-    try:
-        result = subprocess.run(
-            ["docker", "inspect", "-f", "{{.State.Status}}", name],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            shell=False,
-            check=False,
-        )
-    except (subprocess.TimeoutExpired, OSError):
-        return None
-    if result.returncode != 0:
-        return None
-    status = result.stdout.strip()
-    if not status:
-        return None
-    return "running" if status == "running" else "stopped"
-
-
-def _systemd_service_status(name: str, timeout: int) -> str | None:
-    if shutil.which("systemctl") is None:
-        return None
-    try:
-        result = subprocess.run(
-            ["systemctl", "is-active", name],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            shell=False,
-            check=False,
-        )
-    except (subprocess.TimeoutExpired, OSError):
-        return None
-    state = result.stdout.strip()
-    if state == "active":
-        return "running"
-    if state in ("inactive", "failed", "deactivating"):
-        return "stopped"
-    return None
-
-
 def check_service(name: str, timeout: int = 10) -> str:
     """Önce Docker, sonra systemd; ikisi de yoksa/erişilemiyorsa 'unknown'."""
-    for checker in (_docker_service_status, _systemd_service_status):
-        try:
-            status = checker(name, timeout)
-        except Exception:
-            status = None
-        if status is not None:
-            return status
-    return "unknown"
+    return check_services([name], timeout)[0][1]
 
 
 def _docker_services_status(names: list[str], timeout: int) -> dict[str, str]:
