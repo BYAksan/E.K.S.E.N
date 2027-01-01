@@ -12,7 +12,6 @@
     <color name="obsidian_text_secondary">#A8B6C8</color>
     <color name="obsidian_text_muted">#8393A7</color>
     <color name="obsidian_accent">#38BDF8</color>
-    <color name="obsidian_accent_secondary">#38BDF8</color>
     <color name="obsidian_pill_active_fill">#1C293B</color>
     <color name="obsidian_button_primary">#0EA5E9</color>
     <color name="obsidian_button_primary_text">#0B1117</color>
@@ -33,10 +32,7 @@
     <color name="warm_text_secondary">#C2B8AA</color>
     <color name="warm_text_muted">#998F82</color>
     <color name="warm_accent">#E5A00D</color>
-    <color name="warm_accent_secondary">#F59E0B</color>
     <color name="warm_pill_active_fill">#2B2419</color>
-    <color name="warm_button_primary">#E5A00D</color>
-    <color name="warm_button_primary_text">#11100E</color>
     <color name="warm_success">#34D399</color>
     <color name="warm_warning">#F59E0B</color>
     <color name="warm_danger">#F87171</color>
@@ -46,7 +42,6 @@
     <color name="classic_background">#000000</color>
     <color name="classic_surface">#000000</color>
     <color name="classic_surface_alt">#0D0D0D</color>
-    <color name="classic_top_bar_bg">#000000</color>
     <color name="classic_border">#1E1E1E</color>
     <color name="classic_divider">#1E1E1E</color>
     <color name="classic_text_primary">#FFFFFF</color>
@@ -54,10 +49,7 @@
     <color name="classic_text_secondary">#B8B8B8</color>
     <color name="classic_text_muted">#8E8E8E</color>
     <color name="classic_accent">#FFFFFF</color>
-    <color name="classic_accent_secondary">#B8B8B8</color>
     <color name="classic_pill_active_fill">#141414</color>
-    <color name="classic_button_primary">#FFFFFF</color>
-    <color name="classic_button_primary_text">#000000</color>
     <color name="classic_success">#10B981</color>
     <color name="classic_warning">#F59E0B</color>
     <color name="classic_danger">#EF4444</color>
@@ -76,10 +68,7 @@
     <color name="cyber_text_secondary">#6EE7B7</color>
     <color name="cyber_text_muted">#4CA66B</color>
     <color name="cyber_accent">#00FF66</color>
-    <color name="cyber_accent_secondary">#FFB000</color>
     <color name="cyber_pill_active_fill">#102A18</color>
-    <color name="cyber_button_primary">#00FF66</color>
-    <color name="cyber_button_primary_text">#070B07</color>
     <color name="cyber_success">#00FF66</color>
     <color name="cyber_warning">#FFB000</color>
     <color name="cyber_danger">#FF4444</color>
@@ -105,10 +94,7 @@
     <color name="paper_text_secondary">#4A463F</color>
     <color name="paper_text_muted">#625D53</color>
     <color name="paper_accent">#A8480F</color>
-    <color name="paper_accent_secondary">#8A5A12</color>
     <color name="paper_pill_active_fill">#D5CFC1</color>
-    <color name="paper_button_primary">#A8480F</color>
-    <color name="paper_button_primary_text">#FFFFFF</color>
     <color name="paper_success">#1E6B45</color>
     <color name="paper_warning">#8A5A00</color>
     <color name="paper_danger">#B3261E</color>
@@ -125,10 +111,6 @@
     <color name="ivory_text_secondary">#CFC8B8</color>
     <color name="ivory_text_muted">#978F80</color>
     <color name="ivory_accent">#C9B37E</color>
-    <color name="ivory_accent_secondary">#C9B37E</color>
-    <color name="ivory_pill_active_fill">#1C1B19</color>
-    <color name="ivory_button_primary">#C9B37E</color>
-    <color name="ivory_button_primary_text">#050505</color>
     <color name="ivory_success">#8DBB8A</color>
     <color name="ivory_warning">#E0A04A</color>
     <color name="ivory_danger">#E8705F</color>
@@ -144,13 +126,6 @@
     <color name="moon_text_secondary">#C3C8D8</color>
     <color name="moon_text_muted">#8A93AD</color>
     <color name="moon_accent">#E6C882</color>
-    <color name="moon_accent_secondary">#E6C882</color>
-    <color name="moon_pill_active_fill">#1A2544</color>
-    <color name="moon_button_primary">#E6C882</color>
-    <color name="moon_button_primary_text">#0A1022</color>
-    <color name="moon_success">#8DBB8A</color>
-    <color name="moon_warning">#E0A04A</color>
-    <color name="moon_danger">#E8705F</color>
 
     <color name="ember_background">#131110</color>
     <color name="ember_surface">#1C1815</color>
@@ -163,11 +138,6 @@
     <color name="ember_text_secondary">#CDB9AB</color>
     <color name="ember_text_muted">#9F8E83</color>
     <color name="ember_accent">#F58A45</color>
-    <color name="ember_accent_secondary">#F58A45</color>
-    <color name="ember_pill_active_fill">#2A211C</color>
-    <color name="ember_button_primary">#F58A45</color>
-    <color name="ember_button_primary_text">#131110</color>
-    <color name="ember_success">#8DBB8A</color>
     <color name="ember_warning">#E0B04A</color>
     <color name="ember_danger">#F0705A</color>
 
@@ -182,13 +152,6 @@
     <color name="dune_text_secondary">#454B5A</color>
     <color name="dune_text_muted">#5F5A4C</color>
     <color name="dune_accent">#2F4C8C</color>
-    <color name="dune_accent_secondary">#2F4C8C</color>
-    <color name="dune_pill_active_fill">#E0D3B8</color>
-    <color name="dune_button_primary">#2F4C8C</color>
-    <color name="dune_button_primary_text">#FFFFFF</color>
-    <color name="dune_success">#1E6B45</color>
-    <color name="dune_warning">#8A5A00</color>
-    <color name="dune_danger">#B3261E</color>
 
     <color name="poster_background">#F2F1EC</color>
     <color name="poster_surface">#E9E8E2</color>
@@ -201,18 +164,11 @@
     <color name="poster_text_secondary">#45464C</color>
     <color name="poster_text_muted">#5C5D64</color>
     <color name="poster_accent">#BE2F1C</color>
-    <color name="poster_accent_secondary">#BE2F1C</color>
-    <color name="poster_pill_active_fill">#DEDDD6</color>
-    <color name="poster_button_primary">#BE2F1C</color>
-    <color name="poster_button_primary_text">#FFFFFF</color>
-    <color name="poster_success">#1E6B45</color>
-    <color name="poster_warning">#8A5A00</color>
     <color name="poster_danger">#A01D12</color>
 
     <color name="orbit_background">#08090D</color>
     <color name="orbit_surface">#111218</color>
     <color name="orbit_surface_alt">#1C1E26</color>
-    <color name="orbit_top_bar_bg">#08090D</color>
     <color name="orbit_border">#2E303A</color>
     <color name="orbit_divider">#23252D</color>
     <color name="orbit_text_primary">#F6F1E4</color>
@@ -220,18 +176,10 @@
     <color name="orbit_text_secondary">#B9BBC4</color>
     <color name="orbit_text_muted">#8B8D96</color>
     <color name="orbit_accent">#FFB55A</color>
-    <color name="orbit_accent_secondary">#FFB55A</color>
-    <color name="orbit_pill_active_fill">#1C1E26</color>
-    <color name="orbit_button_primary">#FFB55A</color>
-    <color name="orbit_button_primary_text">#08090D</color>
-    <color name="orbit_success">#8DBB8A</color>
-    <color name="orbit_warning">#E0A04A</color>
-    <color name="orbit_danger">#E8705F</color>
 
     <color name="aurora_background">#030814</color>
     <color name="aurora_surface">#0A1624</color>
     <color name="aurora_surface_alt">#12263A</color>
-    <color name="aurora_top_bar_bg">#030814</color>
     <color name="aurora_border">#1E3A4C</color>
     <color name="aurora_divider">#163040</color>
     <color name="aurora_text_primary">#F2FAF7</color>
@@ -239,10 +187,6 @@
     <color name="aurora_text_secondary">#B7CBD2</color>
     <color name="aurora_text_muted">#7F93A0</color>
     <color name="aurora_accent">#47F0B0</color>
-    <color name="aurora_accent_secondary">#47F0B0</color>
-    <color name="aurora_pill_active_fill">#12263A</color>
-    <color name="aurora_button_primary">#47F0B0</color>
-    <color name="aurora_button_primary_text">#030814</color>
     <color name="aurora_success">#47F0B0</color>
     <color name="aurora_warning">#E0B04A</color>
     <color name="aurora_danger">#F0705A</color>
@@ -250,7 +194,6 @@
     <color name="rain_background">#0C1219</color>
     <color name="rain_surface">#141D27</color>
     <color name="rain_surface_alt">#22313E</color>
-    <color name="rain_top_bar_bg">#0C1219</color>
     <color name="rain_border">#30424F</color>
     <color name="rain_divider">#23323F</color>
     <color name="rain_text_primary">#F4F8FB</color>
@@ -258,18 +201,11 @@
     <color name="rain_text_secondary">#BFD0DD</color>
     <color name="rain_text_muted">#8496A5</color>
     <color name="rain_accent">#FFB347</color>
-    <color name="rain_accent_secondary">#FFB347</color>
-    <color name="rain_pill_active_fill">#22313E</color>
-    <color name="rain_button_primary">#FFB347</color>
-    <color name="rain_button_primary_text">#0C1219</color>
-    <color name="rain_success">#8DBB8A</color>
-    <color name="rain_warning">#E0A04A</color>
     <color name="rain_danger">#F0705A</color>
 
     <color name="snow_background">#E6ECF2</color>
     <color name="snow_surface">#DAE2EA</color>
     <color name="snow_surface_alt">#CCD7E2</color>
-    <color name="snow_top_bar_bg">#E6ECF2</color>
     <color name="snow_border">#AFBDCB</color>
     <color name="snow_divider">#C3CFDA</color>
     <color name="snow_text_primary">#17283A</color>
@@ -277,13 +213,6 @@
     <color name="snow_text_secondary">#27384A</color>
     <color name="snow_text_muted">#56687A</color>
     <color name="snow_accent">#A8401F</color>
-    <color name="snow_accent_secondary">#A8401F</color>
-    <color name="snow_pill_active_fill">#CCD7E2</color>
-    <color name="snow_button_primary">#A8401F</color>
-    <color name="snow_button_primary_text">#FFFFFF</color>
-    <color name="snow_success">#1E6B45</color>
-    <color name="snow_warning">#8A5A00</color>
-    <color name="snow_danger">#B3261E</color>
 
     <color name="dial_background">#050505</color>
     <color name="dial_surface">#100F0D</color>
@@ -296,13 +225,6 @@
     <color name="dial_text_secondary">#BDB5A5</color>
     <color name="dial_text_muted">#978F80</color>
     <color name="dial_accent">#C9B37E</color>
-    <color name="dial_accent_secondary">#C9B37E</color>
-    <color name="dial_pill_active_fill">#1D1B17</color>
-    <color name="dial_button_primary">#C9B37E</color>
-    <color name="dial_button_primary_text">#050505</color>
-    <color name="dial_success">#8DBB8A</color>
-    <color name="dial_warning">#E0A04A</color>
-    <color name="dial_danger">#E8705F</color>
 
     <color name="board_background">#101010</color>
     <color name="board_surface">#1A1A18</color>
@@ -315,13 +237,6 @@
     <color name="board_text_secondary">#BAB6AB</color>
     <color name="board_text_muted">#8F8B80</color>
     <color name="board_accent">#F2B63C</color>
-    <color name="board_accent_secondary">#F2B63C</color>
-    <color name="board_pill_active_fill">#262522</color>
-    <color name="board_button_primary">#F2B63C</color>
-    <color name="board_button_primary_text">#101010</color>
-    <color name="board_success">#8DBB8A</color>
-    <color name="board_warning">#E0A04A</color>
-    <color name="board_danger">#E8705F</color>
 
     <color name="words_background">#0A090C</color>
     <color name="words_surface">#131116</color>
@@ -334,13 +249,6 @@
     <color name="words_text_secondary">#BBB4A6</color>
     <color name="words_text_muted">#8C857A</color>
     <color name="words_accent">#E8C98A</color>
-    <color name="words_accent_secondary">#E8C98A</color>
-    <color name="words_pill_active_fill">#211E25</color>
-    <color name="words_button_primary">#E8C98A</color>
-    <color name="words_button_primary_text">#0A090C</color>
-    <color name="words_success">#8DBB8A</color>
-    <color name="words_warning">#E0A04A</color>
-    <color name="words_danger">#E8705F</color>
     <color name="agent_claude">#D97757</color>
     <color name="agent_antigravity">#5B8DEF</color>
 

@@ -61,21 +61,4 @@
         <item name="android:fontFamily">monospace</item>
     </style>
 
-    <!-- Ortak bileşen stilleri -->
-    <style name="Widget.Vision.Card" parent="">
-        <item name="android:background">?attr/visionCardDrawable</item>
-    </style>
-
-    <style name="Widget.Vision.Button" parent="">
-        <item name="android:background">?attr/visionButtonDrawable</item>
-        <item name="android:textAppearance">@style/TextAppearance.Vision.Label</item>
-        <item name="android:textColor">?attr/visionTextPrimary</item>
-    </style>
-
-    <style name="Widget.Vision.Button.Primary" parent="">
-        <item name="android:background">?attr/visionPrimaryButtonDrawable</item>
-        <item name="android:textAppearance">@style/TextAppearance.Vision.Label</item>
-        <item name="android:textColor">?attr/visionPrimaryButtonTextColor</item>
-    </style>
-
 </resources>
