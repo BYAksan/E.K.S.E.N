@@ -139,3 +139,243 @@ def test_a_new_connection_gets_the_list_even_when_empty(tmp_path):
     reader = AgentStatusReader(tmp_path)
     assert reader.poll(100) == {"type": "agents", "items": []}
     assert reader.poll(101) is None
+
+
+def test_unchanged_files_skip_open_and_json_loads(tmp_path, monkeypatch):
+    import builtins
+    import io
+
+    agents, sessions, aliases = tmp_path / "agents", tmp_path / "sessions", tmp_path / "projects.json"
+    agents.mkdir()
+    sessions.mkdir()
+    (sessions / "1.json").write_text(json.dumps({"sessionId": "a", "name": "Sohbet A", "bridgeSessionId": "session_01Ab"}))
+    (sessions / "bad.json").write_text("{broken json")
+    aliases.write_text(json.dumps({"chan_X1": "Proje X"}))
+    handle("claude", "UserPromptSubmit", {"session_id": "a", "prompt": "iş", "cwd": "/x/repo"}, agents, 100)
+    (agents / "corrupt.json").write_text("{not valid json")
+
+    reader = AgentStatusReader(agents, sessions, aliases)
+    first = reader.poll(101)
+    assert first is not None and len(first["items"]) == 1
+
+    opens = 0
+    loads = 0
+    real_open = builtins.open
+    real_io_open = io.open
+    real_loads = json.loads
+
+    def spy_open(*args, **kwargs):
+        nonlocal opens
+        opens += 1
+        return real_open(*args, **kwargs)
+
+    def spy_io_open(*args, **kwargs):
+        nonlocal opens
+        opens += 1
+        return real_io_open(*args, **kwargs)
+
+    def spy_loads(*args, **kwargs):
+        nonlocal loads
+        loads += 1
+        return real_loads(*args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", spy_open)
+    monkeypatch.setattr(io, "open", spy_io_open)
+    monkeypatch.setattr(json, "loads", spy_loads)
+
+    assert reader.poll(102) is None
+    assert reader.poll(115) is not None  # RESEND_SEC elapsed, still no disk reads
+    assert opens == 0
+    assert loads == 0
+
+
+def test_cache_invalidation_on_update_including_nanosecond_mtime(tmp_path):
+    import os
+
+    agents, sessions, aliases = tmp_path / "agents", tmp_path / "sessions", tmp_path / "projects.json"
+    agents.mkdir()
+    sessions.mkdir()
+    session_file = sessions / "1.json"
+    session_file.write_text(json.dumps({"sessionId": "a", "name": "Ad 1"}))
+    aliases.write_text(json.dumps({"chan_X1": "Proj A"}))
+    wake = '<project id="chan_X1"><message trigger="true">ilk</message></project>'
+    handle("claude", "UserPromptSubmit", {"session_id": "a", "prompt": "p1"}, agents, 100)
+    handle("claude", "UserPromptSubmit", {"session_id": "b", "prompt": wake}, agents, 100)
+
+    reader = AgentStatusReader(agents, sessions, aliases)
+    by_id = {i["id"]: i["title"] for i in reader.read_items(101)}
+    assert by_id == {"claude-a": "Ad 1", "claude-b": "Proj A"}
+
+    # Same-size, same-second update differing only in nanoseconds (st_mtime_ns).
+    st = os.stat(session_file)
+    session_file.write_text(json.dumps({"sessionId": "a", "name": "Ad 2"}))
+    os.utime(session_file, ns=(st.st_atime_ns, st.st_mtime_ns + 1))
+
+    st_alias = os.stat(aliases)
+    aliases.write_text(json.dumps({"chan_X1": "Proj B"}))
+    os.utime(aliases, ns=(st_alias.st_atime_ns, st_alias.st_mtime_ns + 1))
+
+    by_id = {i["id"]: i["title"] for i in reader.read_items(102)}
+    assert by_id == {"claude-a": "Ad 2", "claude-b": "Proj B"}
+
+    # Updating agent status file invalidates agent cache.
+    handle("claude", "Stop", {"session_id": "a"}, agents, 103)
+    states_by_id = {i["id"]: i["state"] for i in reader.read_items(104)}
+    assert states_by_id["claude-a"] == "done"
+
+
+def test_cached_records_preserve_done_countdown_and_antigravity_maybe_waiting(tmp_path, monkeypatch):
+    import builtins
+
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    handle("claude", "Stop", {"session_id": "s1"}, agents, 100)
+    ag_data = {"conversationId": "c1", "lastUserInput": "X konusu"}
+    handle("antigravity", "PreInvocation", ag_data, agents, 100)
+    handle("antigravity", "PreToolUse", {**ag_data, "toolCall": {"name": "run_command"}}, agents, 100)
+
+    reader = AgentStatusReader(agents, tmp_path / "missing-sessions", tmp_path / "missing.json")
+    initial = {i["id"]: i for i in reader.read_items(110)}
+    assert initial["claude-s1"]["left"] == 290
+    assert initial["antigravity-c1"]["state"] == "working"
+
+    real_open = builtins.open
+    opens = 0
+
+    def spy_open(*args, **kwargs):
+        nonlocal opens
+        opens += 1
+        return real_open(*args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", spy_open)
+
+    later = {i["id"]: i for i in reader.read_items(200)}
+    assert later["claude-s1"]["left"] == 200
+    assert later["antigravity-c1"]["state"] == "maybe_waiting"
+    # After 5 minutes, done item expires without re-reading disk.
+    after_done = {i["id"]: i for i in reader.read_items(401)}
+    assert "claude-s1" not in after_done
+    assert after_done["antigravity-c1"]["state"] == "maybe_waiting"
+    assert opens == 0
+
+
+def test_cache_eviction_and_bridges_cleanup_on_deletion_and_24h_unlink(tmp_path):
+    agents, sessions, aliases = tmp_path / "agents", tmp_path / "sessions", tmp_path / "projects.json"
+    agents.mkdir()
+    sessions.mkdir()
+    (sessions / "1.json").write_text(json.dumps({"sessionId": "a", "bridgeSessionId": "session_01Ab"}))
+    (sessions / "2.json").write_text(json.dumps({"sessionId": "b", "bridgeSessionId": "session_02Cd"}))
+    aliases.write_text(json.dumps({"repo": "Repo"}))
+    handle("claude", "UserPromptSubmit", {"session_id": "a", "prompt": "iş a", "cwd": "/x/repo"}, agents, 100)
+    handle("claude", "UserPromptSubmit", {"session_id": "b", "prompt": "iş b", "cwd": "/x/repo"}, agents, 100)
+
+    reader = AgentStatusReader(agents, sessions, aliases)
+    items = {i["id"]: i for i in reader.read_items(101)}
+    assert items["claude-a"]["url"] == "https://claude.ai/code/session_01Ab"
+    assert items["claude-b"]["url"] == "https://claude.ai/code/session_02Cd"
+    assert set(reader._session_cache) == {"1.json", "2.json"}
+    assert set(reader._agent_cache) == {"claude-a.json", "claude-b.json"}
+    assert reader._projects_cache is not None
+
+    # Deleting session file keeps bridge while agent file exists, but evicts session cache entry.
+    (sessions / "1.json").unlink()
+    (sessions / "2.json").unlink()
+    items = {i["id"]: i for i in reader.read_items(102)}
+    assert items["claude-a"]["url"] == "https://claude.ai/code/session_01Ab"
+    assert reader._session_cache == {}
+    assert set(reader._bridges) == {"a", "b"}
+
+    # Deleting agent file a and projects.json cleans up their caches and removes bridge a.
+    (agents / "claude-a.json").unlink()
+    aliases.unlink()
+    reader.read_items(103)
+    assert "claude-a.json" not in reader._agent_cache
+    assert reader._projects_cache is None
+    assert set(reader._bridges) == {"b"}
+
+    # After 24 hours, agent file b is unlinked and removed from both agent cache and bridges.
+    assert reader.read_items(100 + 24 * 3600 + 1) == []
+    assert not (agents / "claude-b.json").exists()
+    assert reader._agent_cache == {}
+    assert reader._bridges == {}
+
+
+def test_missing_dirs_and_concurrent_file_vanish_are_safe(tmp_path, monkeypatch):
+    import builtins
+
+    reader = AgentStatusReader(tmp_path / "no-agents", tmp_path / "no-sessions", tmp_path / "no-projects.json")
+    assert reader.read_items(100) == []
+
+    agents, sessions = tmp_path / "agents", tmp_path / "sessions"
+    agents.mkdir()
+    sessions.mkdir()
+    (sessions / "1.json").write_text(json.dumps({"sessionId": "a", "name": "A"}))
+    handle("claude", "UserPromptSubmit", {"session_id": "a", "prompt": "iş"}, agents, 100)
+
+    real_open = builtins.open
+
+    def vanishing_open(path, *args, **kwargs):
+        if str(path).endswith("claude-a.json"):
+            raise FileNotFoundError(path)
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", vanishing_open)
+    reader2 = AgentStatusReader(agents, sessions, tmp_path / "no-projects.json")
+    assert reader2.read_items(101) == []
+    assert "claude-a.json" not in reader2._agent_cache
+
+
+def test_251_unchanged_files_poll_speedup_and_zero_opens(tmp_path, monkeypatch):
+    import builtins
+    import statistics
+    import time
+
+    agents, sessions, projects = tmp_path / "agents", tmp_path / "sessions", tmp_path / "projects.json"
+    agents.mkdir()
+    sessions.mkdir()
+    projects.write_text(json.dumps({f"proj_{i}": f"Project {i}" for i in range(20)}), encoding="utf-8")
+    now = 10000.0
+    for i in range(125):
+        (sessions / f"{i}.json").write_text(
+            json.dumps({"sessionId": f"s{i}", "name": f"Chat {i}", "bridgeSessionId": f"session_01Ab{i}"}),
+            encoding="utf-8",
+        )
+        (agents / f"claude-s{i}.json").write_text(
+            json.dumps({"app": "claude", "state": "working", "updated": now - (i % 60), "title": f"Task {i}"}),
+            encoding="utf-8",
+        )
+
+    reader = AgentStatusReader(agents, sessions, projects)
+    t_cold0 = time.perf_counter()
+    first = reader.poll(now)
+    cold_ms = (time.perf_counter() - t_cold0) * 1000.0
+    assert first is not None and len(first["items"]) == 12
+
+    opens = 0
+    loads = 0
+    real_open = builtins.open
+    real_loads = json.loads
+
+    def spy_open(*args, **kwargs):
+        nonlocal opens
+        opens += 1
+        return real_open(*args, **kwargs)
+
+    def spy_loads(*args, **kwargs):
+        nonlocal loads
+        loads += 1
+        return real_loads(*args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", spy_open)
+    monkeypatch.setattr(json, "loads", spy_loads)
+
+    warm_times = []
+    for step in range(30):
+        t0 = time.perf_counter()
+        reader.poll(now + 1 + step * 0.1)
+        warm_times.append((time.perf_counter() - t0) * 1000.0)
+
+    warm_median_ms = statistics.median(warm_times)
+    assert opens == 0
+    assert loads == 0
+    assert warm_median_ms < cold_ms
