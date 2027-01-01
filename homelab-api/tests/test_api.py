@@ -684,8 +684,9 @@ def test_check_service_docker_running_and_stopped(monkeypatch):
     calls = []
 
     def fake_run(cmd, **kwargs):
+        if cmd[0] != "docker":  # Docker ile systemd paralel sorgulanır
+            return subprocess.CompletedProcess(args=cmd, returncode=1, stdout="", stderr="")
         calls.append((cmd, kwargs.get("timeout")))
-        assert cmd[0] == "docker"
         target = cmd[-1]
         if target == "adguard":
             return subprocess.CompletedProcess(
