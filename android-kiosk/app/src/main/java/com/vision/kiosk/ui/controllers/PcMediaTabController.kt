@@ -116,8 +116,11 @@ class PcMediaTabController(
     private val btnNewPin: TextView = root.findViewById(R.id.btnNewMediaPin)
     private val connectedCountText: TextView = root.findViewById(R.id.mediaConnectedCount)
 
-    private var nightActive: Boolean = false
-    private var isTabVisible: Boolean = false
+    private val renderState = PcMediaRenderState()
+    private val nightActive: Boolean
+        get() = renderState.nightActive
+    private val isTabVisible: Boolean
+        get() = renderState.isTabVisible
     private var snapshot: MediaDisplaySnapshot = MediaDisplaySnapshot()
     private var connectedPcs: List<ConnectedPcInfo> = emptyList()
     private var selectedDeviceId: String? = prefs.selectedPcDeviceId.ifBlank { null }
@@ -214,19 +217,23 @@ class PcMediaTabController(
             baseDurationMs = 0L
             basePositionSyncedAtMs = 0L
         }
+        if (!renderState.onStateUpdated()) return
         renderAll()
     }
 
     fun refreshPairingInfo() {
+        if (!renderState.onPairingRefreshRequested()) return
         renderPairingCard()
     }
 
     fun updateNightClock(timeText: String) {
-        nightClock.text = timeText
+        if (renderState.onNightClockUpdated(timeText)) {
+            nightClock.text = timeText
+        }
     }
 
     fun applyNightMode(enabled: Boolean) {
-        nightActive = enabled
+        if (!renderState.onNightModeChanged(enabled)) return
         applyTheme()
         renderAll()
     }
@@ -346,23 +353,31 @@ class PcMediaTabController(
         }
 
         applyStage()
+        renderState.onThemeApplied()
     }
 
     fun onTabShown() {
-        isTabVisible = true
-        renderAll()
-        restartProgressTickIfNeeded()
+        val action = renderState.onTabShown()
+        if (action.applyTheme) {
+            applyTheme()
+        }
+        action.nightClockTextToApply?.let { nightClock.text = it }
+        if (action.renderAll) {
+            renderAll()
+        } else {
+            restartProgressTickIfNeeded()
+        }
     }
 
     fun onTabHidden() {
-        isTabVisible = false
+        renderState.onTabHidden()
         root.removeCallbacks(progressTickRunnable)
         artDecodeJob?.cancel()
         artDecodeJob = null
     }
 
     fun release() {
-        isTabVisible = false
+        renderState.onTabHidden()
         root.removeCallbacks(progressTickRunnable)
         artDecodeJob?.cancel()
         artDecodeJob = null
