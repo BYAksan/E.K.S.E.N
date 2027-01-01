@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import hmac
+import http.server
 import importlib
 import inspect
 import io
@@ -21,7 +23,7 @@ import threading
 import time
 import types
 import xml.etree.ElementTree as ET
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -60,6 +62,12 @@ def android_res_path(*parts: str) -> Path:
 
 def android_manifest_path() -> Path:
     return ANDROID_ROOT / "app" / "src" / "main" / "AndroidManifest.xml"
+
+
+def read_kotlin(rel_path: str) -> str:
+    path = ANDROID_ROOT / "app" / "src" / "main" / "java" / "com" / "vision" / "kiosk" / rel_path
+    assert path.is_file(), f"Missing Kotlin source file: {path}"
+    return path.read_text(encoding="utf-8")
 
 
 def parse_xml(path: Path) -> ET.Element:
@@ -1118,6 +1126,70 @@ def recv_ndjson_line(sock: socket.socket, timeout: float = 3.0) -> str:
             break
         buf += chunk
     return buf.decode("utf-8", errors="replace").strip()
+
+
+def pair_on_jvm(
+    jvm_server: Any,
+    device_id: str,
+    device_name: str,
+    pin: str | None = None,
+    timeout: float = 5.0,
+) -> dict[str, Any]:
+    """Send a pair request to a live JvmBridgeServer and return the parsed JSON response."""
+    use_pin = pin if pin is not None else jvm_server.initial_pin
+    payload = (
+        json.dumps(
+            {
+                "type": "pair",
+                "pin": use_pin,
+                "device_id": device_id,
+                "device_name": device_name,
+            }
+        )
+        + "\n"
+    ).encode("utf-8")
+    with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=timeout) as sock:
+        sock.settimeout(timeout)
+        sock.sendall(payload)
+        line = recv_ndjson_line(sock, timeout=timeout)
+        assert line, "Empty response from JVM server during pair"
+        return json.loads(line.splitlines()[0])
+
+
+def pair_on_jvm_token(
+    jvm_server: Any,
+    device_id: str,
+    device_name: str,
+    pin: str | None = None,
+    timeout: float = 5.0,
+) -> str:
+    """Pair against a live JvmBridgeServer, assert success, and return the issued token."""
+    msg = pair_on_jvm(jvm_server, device_id, device_name, pin=pin, timeout=timeout)
+    assert msg.get("type") == "paired", f"Expected paired response, got {msg}"
+    return msg["token"]
+
+
+@contextlib.contextmanager
+def hanging_http_server(hang_seconds: float = 5.5) -> Iterator[str]:
+    """Start a local HTTP server that stalls GET requests until released or timed out."""
+    stop_ev = threading.Event()
+
+    class _HangingHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            stop_ev.wait(timeout=hang_seconds)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _HangingHandler)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{srv.server_address[1]}"
+    finally:
+        stop_ev.set()
+        srv.shutdown()
+        srv.server_close()
 
 
 def run_agent_cli(args: list[str], env_extra: dict[str, str] | None = None, timeout: float = 15.0) -> subprocess.CompletedProcess[str]:

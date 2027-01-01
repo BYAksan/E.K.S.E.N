@@ -46,17 +46,12 @@ from helpers import (
     parse_manifest,
     parse_strings,
     parse_xml,
+    read_kotlin,
     resolve_string_ref,
     run_agent_cli,
 )
 
 pytestmark = pytest.mark.tier1
-
-
-def _read_kotlin(rel_path: str) -> str:
-    p = ANDROID_ROOT / "app" / "src" / "main" / "java" / "com" / "vision" / "kiosk" / rel_path
-    assert p.is_file(), f"Missing Kotlin source file: {p}"
-    return p.read_text(encoding="utf-8")
 
 
 def _tcp_exchange(host: str, port: int, lines: list[dict[str, Any]], read_count: int = 1, timeout: float = 5.0) -> list[dict[str, Any]]:
@@ -123,14 +118,14 @@ def test_f01_debug_apk_merged_manifest_includes_wifi_and_multicast_perms():
 
 # Feature: F02
 def test_f02_screen_mode_media_exists_with_wire_key():
-    src = _read_kotlin("model/VisionModels.kt")
+    src = read_kotlin("model/VisionModels.kt")
     assert re.search(r'\bPC_MEDIA\s*\(\s*"pc_media"\s*\)', src), "ScreenMode.PC_MEDIA(\"pc_media\") missing"
     assert '"media" -> PC_MEDIA' in src, "legacy \"media\" key must still open the media tab"
 
 
 # Feature: F02
 def test_f02_media_playback_status_enum_values():
-    src = _read_kotlin("model/VisionModels.kt")
+    src = read_kotlin("model/VisionModels.kt")
     assert "enum class MediaPlaybackStatus" in src
     for val in ("PLAYING", "PAUSED", "STOPPED"):
         assert val in src
@@ -138,14 +133,14 @@ def test_f02_media_playback_status_enum_values():
 
 # Feature: F02
 def test_f02_media_kind_enum_values():
-    src = _read_kotlin("model/VisionModels.kt")
+    src = read_kotlin("model/VisionModels.kt")
     assert "enum class MediaKind" in src
     assert "MUSIC" in src and "VIDEO" in src
 
 
 # Feature: F02
 def test_f02_media_command_enum_actions():
-    src = _read_kotlin("model/VisionModels.kt")
+    src = read_kotlin("model/VisionModels.kt")
     assert "enum class MediaCommand" in src
     for action in ("play_pause", "next", "previous"):
         assert f'"{action}"' in src
@@ -153,7 +148,7 @@ def test_f02_media_command_enum_actions():
 
 # Feature: F02
 def test_f02_media_state_and_paired_device_contract_fields():
-    src = _read_kotlin("model/VisionModels.kt")
+    src = read_kotlin("model/VisionModels.kt")
     assert "data class MediaState" in src
     for field in ("status", "mediaKind", "aspect", "app", "title", "artist", "artHash", "artBase64", "deviceId", "deviceName"):
         assert field in src, f"Missing MediaState field {field}"
@@ -168,14 +163,14 @@ def test_f02_media_state_and_paired_device_contract_fields():
 
 # Feature: F03
 def test_f03_vision_prefs_declares_paired_media_devices_json_default():
-    src = _read_kotlin("data/VisionPrefs.kt")
+    src = read_kotlin("data/VisionPrefs.kt")
     assert "pairedMediaDevicesJson" in src
     assert '"[]"' in src
 
 
 # Feature: F03
 def test_f03_vision_prefs_declares_media_port_default_8765():
-    src = _read_kotlin("data/VisionPrefs.kt")
+    src = read_kotlin("data/VisionPrefs.kt")
     assert re.search(r"DEFAULT_MEDIA_PORT\s*=\s*8765", src), "DEFAULT_MEDIA_PORT = 8765 missing in VisionPrefs.kt"
     assert re.search(r"var\s+mediaPort\s*:\s*Int", src), "var mediaPort: Int missing in VisionPrefs.kt"
 
@@ -207,10 +202,10 @@ def test_f03_jvm_server_binds_configured_media_port(jvm_bridge_dir):
 
 # Feature: F03
 def test_f03_vision_prefs_supports_screen_mode_media_persistence():
-    src = _read_kotlin("data/VisionPrefs.kt")
+    src = read_kotlin("data/VisionPrefs.kt")
     assert "ScreenMode" in src
     # Verify VisionModels + VisionPrefs work with ScreenMode.MEDIA key "media"
-    models = _read_kotlin("model/VisionModels.kt")
+    models = read_kotlin("model/VisionModels.kt")
     assert '"media"' in models
 
 
@@ -220,7 +215,7 @@ def test_f03_vision_prefs_supports_screen_mode_media_persistence():
 
 # Feature: F04
 def test_f04_media_protocol_file_exists_and_handles_message_types():
-    src = _read_kotlin("media/MediaProtocol.kt")
+    src = read_kotlin("media/MediaProtocol.kt")
     for msg_type in ("pair", "paired", "auth", "state", "cmd", "ping", "pong", "error"):
         assert msg_type in src
 
@@ -311,7 +306,7 @@ def test_f04_gradle_media_protocol_unit_tests_pass(gradle_results):
 
 # Feature: F04
 def test_f04_media_protocol_caps_declared():
-    src = _read_kotlin("media/MediaProtocol.kt")
+    src = read_kotlin("media/MediaProtocol.kt")
     assert "393_216" in src
     assert "262_144" in src
 
@@ -322,7 +317,7 @@ def test_f04_media_protocol_caps_declared():
 
 # Feature: F05
 def test_f05_pairing_manager_generates_6_digit_pin_with_securerandom(jvm_server):
-    src = _read_kotlin("media/MediaPairingManager.kt")
+    src = read_kotlin("media/MediaPairingManager.kt")
     assert "SecureRandom" in src
     assert re.fullmatch(r"[0-9]{6}", jvm_server.initial_pin)
     p2 = jvm_server.new_pin()
@@ -343,7 +338,7 @@ def test_f05_pairing_returns_64_hex_token_via_jvm_server(jvm_server):
 
 # Feature: F05
 def test_f05_pairing_manager_uses_sha256_and_constant_time_compare():
-    src = _read_kotlin("media/MediaPairingManager.kt")
+    src = read_kotlin("media/MediaPairingManager.kt")
     assert "SHA-256" in src
     assert "MessageDigest.isEqual" in src
 
@@ -586,20 +581,20 @@ def test_f07_server_keepalive_ping_pong(jvm_server):
 
 # Feature: F08
 def test_f08_nsd_advertiser_declares_vision_media_service_type():
-    src = _read_kotlin("media/MediaNsdAdvertiser.kt")
+    src = read_kotlin("media/MediaNsdAdvertiser.kt")
     assert "_vision-media._tcp." in src
 
 
 # Feature: F08
 def test_f08_nsd_advertiser_exposes_start_and_stop():
-    src = _read_kotlin("media/MediaNsdAdvertiser.kt")
+    src = read_kotlin("media/MediaNsdAdvertiser.kt")
     assert re.search(r"fun\s+start\s*\(\s*port\s*:\s*Int", src)
     assert re.search(r"fun\s+stop\s*\(", src)
 
 
 # Feature: F08
 def test_f08_nsd_advertiser_guards_registration_failures_silently():
-    src = _read_kotlin("media/MediaNsdAdvertiser.kt")
+    src = read_kotlin("media/MediaNsdAdvertiser.kt")
     assert "NsdManager" in src
     assert "RegistrationListener" in src
     assert "try" in src and "catch" in src
@@ -607,7 +602,7 @@ def test_f08_nsd_advertiser_guards_registration_failures_silently():
 
 # Feature: F08
 def test_f08_nsd_advertiser_provides_local_ipv4_reader():
-    src = _read_kotlin("media/MediaNsdAdvertiser.kt")
+    src = read_kotlin("media/MediaNsdAdvertiser.kt")
     assert "getLocalIpv4Address" in src
     assert "NetworkInterface" in src
     assert "Inet4Address" in src
@@ -798,17 +793,17 @@ def test_f11_layout_media_uses_vision_theme_tokens():
 
 # Feature: F12
 def test_f12_main_activity_starts_and_stops_server_and_nsd_in_lifecycle():
-    src = _read_kotlin("MainActivity.kt")
+    src = read_kotlin("MainActivity.kt")
     assert "MediaHostRuntime.attach(" in src
     assert "MediaHostRuntime.detach(" in src
-    host = _read_kotlin("media/MediaHostRuntime.kt")
+    host = read_kotlin("media/MediaHostRuntime.kt")
     assert "MediaReceiverServer(" in host and "MediaNsdAdvertiser(" in host
     assert "srv?.stop()" in host and "nsd?.stop()" in host
 
 
 # Feature: F12
 def test_f12_main_activity_switches_to_screen_mode_media():
-    src = _read_kotlin("MainActivity.kt")
+    src = read_kotlin("MainActivity.kt")
     assert "ScreenMode.PC_MEDIA" in src
     assert "btnModePcMedia" in src
     assert "pcMediaPanel" in src
@@ -816,16 +811,16 @@ def test_f12_main_activity_switches_to_screen_mode_media():
 
 # Feature: F12
 def test_f12_main_activity_applies_monospace_recursively_on_media_panel():
-    src = _read_kotlin("MainActivity.kt")
+    src = read_kotlin("MainActivity.kt")
     assert "applyMonospaceRecursive" in src
     assert "Typeface.MONOSPACE" in src or "visionIsMonospace" in src
 
 
 # Feature: F12
 def test_f12_main_activity_night_mode_hides_art_and_dims_controls_with_clock():
-    main_src = _read_kotlin("MainActivity.kt")
+    main_src = read_kotlin("MainActivity.kt")
     assert "pcMediaController.applyNightMode(" in main_src
-    src = _read_kotlin("ui/controllers/PcMediaTabController.kt")
+    src = read_kotlin("ui/controllers/PcMediaTabController.kt")
     assert "artworkColumn.visibility = View.GONE" in src
     assert "btn.alpha = 1.0f" in src
     assert "nightClock.visibility" in src
@@ -833,7 +828,7 @@ def test_f12_main_activity_night_mode_hides_art_and_dims_controls_with_clock():
 
 # Feature: F12
 def test_f12_main_activity_decodes_bitmap_on_default_dispatcher_with_art_hash_dedup():
-    src = _read_kotlin("ui/controllers/PcMediaTabController.kt")
+    src = read_kotlin("ui/controllers/PcMediaTabController.kt")
     assert "Dispatchers.Default" in src
     assert "BitmapFactory.decodeByteArray" in src
     assert "artHash" in src
@@ -846,7 +841,7 @@ def test_f12_main_activity_decodes_bitmap_on_default_dispatcher_with_art_hash_de
 # Feature: F13
 def test_f13_settings_layout_has_reset_paired_pcs_button_in_system_card():
     # Settings rows are built in code, not in activity_settings.xml.
-    src = _read_kotlin("SettingsActivity.kt")
+    src = read_kotlin("SettingsActivity.kt")
     assert "addAction(getString(R.string.set_pc_reset)" in src
     assert "MediaHostRuntime.clearPairedDevices()" in src
     assert "Sıfırla" in parse_strings()["reset_paired_media_confirm"]
@@ -854,27 +849,27 @@ def test_f13_settings_layout_has_reset_paired_pcs_button_in_system_card():
 
 # Feature: F13
 def test_f13_settings_activity_uses_themed_alert_dialog_for_reset():
-    src = _read_kotlin("SettingsActivity.kt")
+    src = read_kotlin("SettingsActivity.kt")
     assert "AlertDialog" in src
     assert "visionDialogTheme" in src
 
 
 # Feature: F13
 def test_f13_settings_activity_confirm_clears_paired_devices():
-    src = _read_kotlin("SettingsActivity.kt")
+    src = read_kotlin("SettingsActivity.kt")
     assert "MediaPairingManager" in src or "pairedMediaDevicesJson" in src
     assert "clearPairedDevices" in src or '"[]"' in src
 
 
 # Feature: F13
 def test_f13_settings_activity_has_negative_cancel_button_on_reset_dialog():
-    src = _read_kotlin("SettingsActivity.kt")
+    src = read_kotlin("SettingsActivity.kt")
     assert "setPositiveButton" in src and "setNegativeButton" in src
 
 
 # Feature: F13
 def test_f13_settings_activity_preserves_night_brightness_and_monospace():
-    src = _read_kotlin("SettingsActivity.kt")
+    src = read_kotlin("SettingsActivity.kt")
     assert "NightModeHelper.NIGHT_BRIGHTNESS" in src
     assert "applyMonospaceRecursive" in src
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import http.server
 import inspect
 import json
 import os
@@ -12,7 +11,6 @@ import re
 import socket
 import subprocess
 import sys
-import threading
 import time
 import tomllib
 import xml.etree.ElementTree as ET
@@ -41,41 +39,25 @@ from helpers import (
     cli_host_args,
     find_jvm_bridge_classpath,
     get_android_attr,
+    hanging_http_server,
     import_agent_module,
     inspect_jpeg_b64,
     isolated_env,
     make_test_image_bytes,
+    pair_on_jvm,
+    pair_on_jvm_token,
     parse_dp,
     parse_manifest,
     parse_sp,
     parse_strings,
     parse_xml,
+    read_kotlin,
     recv_ndjson_line,
     resolve_string_ref,
     run_agent_cli,
 )
 
 pytestmark = pytest.mark.tier2
-
-
-def _read_kotlin(rel_path: str) -> str:
-    p = ANDROID_ROOT / "app" / "src" / "main" / "java" / "com" / "vision" / "kiosk" / rel_path
-    assert p.is_file(), f"Missing Kotlin source file: {p}"
-    return p.read_text(encoding="utf-8")
-
-
-def _pair_on_jvm(jvm_server, device_id: str, device_name: str, pin: str | None = None) -> dict[str, Any]:
-    use_pin = pin if pin is not None else jvm_server.initial_pin
-    with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.settimeout(5.0)
-        sock.sendall((json.dumps({"type": "pair", "pin": use_pin, "device_id": device_id, "device_name": device_name}) + "\n").encode("utf-8"))
-        data = b""
-        while b"\n" not in data:
-            chunk = sock.recv(4096)
-            if not chunk:
-                break
-            data += chunk
-        return json.loads(data.decode("utf-8").strip().splitlines()[0])
 
 
 # ===========================================================================
@@ -130,7 +112,7 @@ def test_f01_boundary_manifest_xml_well_formed_with_android_namespace():
 
 # Feature: F02
 def test_f02_boundary_media_state_defaults_and_empty_strings():
-    src = _read_kotlin("model/VisionModels.kt")
+    src = read_kotlin("model/VisionModels.kt")
     assert "artBase64: String? = null" in src or "artBase64: String?=" in src.replace(" ", "")
     assert 'deviceId: String = ""' in src or 'deviceId:String=""' in src.replace(" ", "")
     assert 'deviceName: String = ""' in src or 'deviceName:String=""' in src.replace(" ", "")
@@ -138,7 +120,7 @@ def test_f02_boundary_media_state_defaults_and_empty_strings():
 
 # Feature: F02
 def test_f02_boundary_media_state_stopped_without_art_hash(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "f02-stop", "PC")["token"]
+    tok = pair_on_jvm_token(jvm_server, "f02-stop", "PC")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.sendall((json.dumps({"type": "auth", "device_id": "f02-stop", "device_name": "PC", "token": tok}) + "\n").encode())
         sock.sendall((json.dumps({
@@ -151,20 +133,20 @@ def test_f02_boundary_media_state_stopped_without_art_hash(jvm_server):
 
 # Feature: F02
 def test_f02_boundary_paired_media_device_default_paired_at_ms():
-    src = _read_kotlin("model/VisionModels.kt")
+    src = read_kotlin("model/VisionModels.kt")
     assert "pairedAtMs: Long = 0L" in src or "pairedAtMs:Long=0L" in src.replace(" ", "")
 
 
 # Feature: F02
 def test_f02_boundary_screen_mode_unknown_key_falls_back_to_magic_mirror():
-    src = _read_kotlin("model/VisionModels.kt")
+    src = read_kotlin("model/VisionModels.kt")
     assert "ScreenMode" in src
     assert "MAGIC_MIRROR" in src
 
 
 # Feature: F02
 def test_f02_boundary_turkish_utf8_and_long_title_preserved(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "f02-tr", "İş-PC")["token"]
+    tok = pair_on_jvm_token(jvm_server, "f02-tr", "İş-PC")
     long_title = "Çok Uzun Parça Adı — ŞĞİÖÜÇ — " + ("A" * 165)
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.sendall((json.dumps({"type": "auth", "device_id": "f02-tr", "device_name": "İş-PC", "token": tok}, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -182,7 +164,7 @@ def test_f02_boundary_turkish_utf8_and_long_title_preserved(jvm_server):
 
 # Feature: F03
 def test_f03_boundary_corrupt_paired_devices_json_guarded():
-    src = _read_kotlin("media/MediaPairingManager.kt") + "\n" + _read_kotlin("data/VisionPrefs.kt")
+    src = read_kotlin("media/MediaPairingManager.kt") + "\n" + read_kotlin("data/VisionPrefs.kt")
     assert "JSONArray" in src
     assert "try" in src and "catch" in src
 
@@ -194,7 +176,7 @@ def test_f03_boundary_empty_paired_devices_json_handled_as_empty_list(jvm_server
 
 # Feature: F03
 def test_f03_boundary_port_bounds_1024_and_65535_in_prefs(jvm_bridge_dir):
-    src = _read_kotlin("data/VisionPrefs.kt")
+    src = read_kotlin("data/VisionPrefs.kt")
     assert "1024" in src and "65535" in src, "VisionPrefs.kt must enforce 1024..65535 mediaPort bounds"
     java_bin = JAVA_HOME / "bin" / "java"
     cp_entries = [str(jvm_bridge_dir)] + [str(p) for p in find_jvm_bridge_classpath(require_android_classes=True)]
@@ -222,15 +204,15 @@ def test_f03_boundary_port_bounds_1024_and_65535_in_prefs(jvm_bridge_dir):
 
 # Feature: F03
 def test_f03_boundary_invalid_port_guarded_in_prefs_or_server():
-    prefs_src = _read_kotlin("data/VisionPrefs.kt")
-    srv_src = _read_kotlin("media/MediaReceiverServer.kt")
+    prefs_src = read_kotlin("data/VisionPrefs.kt")
+    srv_src = read_kotlin("media/MediaReceiverServer.kt")
     combined = prefs_src + "\n" + srv_src
     assert "coerce" in combined or "8765" in combined
 
 
 # Feature: F03
 def test_f03_boundary_unicode_device_name_preserved_in_pairing(jvm_server):
-    res = _pair_on_jvm(jvm_server, "f03-uni", "İş-PC 🎵")
+    res = pair_on_jvm(jvm_server, "f03-uni", "İş-PC 🎵")
     assert res["type"] == "paired"
     assert jvm_server.paired_count() == 1
 
@@ -241,7 +223,7 @@ def test_f03_boundary_unicode_device_name_preserved_in_pairing(jvm_server):
 
 # Feature: F04
 def test_f04_boundary_exact_131072_byte_line_accepted(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "f04-max", "MaxPC")["token"]
+    tok = pair_on_jvm_token(jvm_server, "f04-max", "MaxPC")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.sendall((json.dumps({"type": "auth", "device_id": "f04-max", "device_name": "MaxPC", "token": tok}) + "\n").encode())
         base_obj = {
@@ -259,7 +241,7 @@ def test_f04_boundary_exact_131072_byte_line_accepted(jvm_server):
 
 # Feature: F04
 def test_f04_boundary_393217_byte_line_rejected(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "f04-over", "OverPC")["token"]
+    tok = pair_on_jvm_token(jvm_server, "f04-over", "OverPC")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.settimeout(2.0)
         sock.sendall((json.dumps({"type": "auth", "device_id": "f04-over", "device_name": "OverPC", "token": tok}) + "\n").encode())
@@ -281,7 +263,7 @@ def test_f04_boundary_393217_byte_line_rejected(jvm_server):
 
 # Feature: F04
 def test_f04_boundary_exact_98304_byte_art_b64_accepted(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "f04-artok", "ArtOK")["token"]
+    tok = pair_on_jvm_token(jvm_server, "f04-artok", "ArtOK")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.sendall((json.dumps({"type": "auth", "device_id": "f04-artok", "device_name": "ArtOK", "token": tok}) + "\n").encode())
         art_b64 = "A" * MAX_ART_B64_BYTES
@@ -296,7 +278,7 @@ def test_f04_boundary_exact_98304_byte_art_b64_accepted(jvm_server):
 
 # Feature: F04
 def test_f04_boundary_262145_byte_art_b64_rejected(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "f04-artbad", "ArtBad")["token"]
+    tok = pair_on_jvm_token(jvm_server, "f04-artbad", "ArtBad")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.sendall((json.dumps({"type": "auth", "device_id": "f04-artbad", "device_name": "ArtBad", "token": tok}) + "\n").encode())
         jvm_server.wait_snapshot(lambda s: s.get("connected_count") == 1)
@@ -312,7 +294,7 @@ def test_f04_boundary_262145_byte_art_b64_rejected(jvm_server):
 
 # Feature: F04
 def test_f04_boundary_utf8_multibyte_exceeding_393216_bytes_rejected(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "f04-utf8", "UtfPC")["token"]
+    tok = pair_on_jvm_token(jvm_server, "f04-utf8", "UtfPC")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.sendall((json.dumps({"type": "auth", "device_id": "f04-utf8", "device_name": "UtfPC", "token": tok}) + "\n").encode())
         jvm_server.wait_snapshot(lambda s: s.get("connected_count") == 1)
@@ -332,7 +314,7 @@ def test_f04_boundary_utf8_multibyte_exceeding_393216_bytes_rejected(jvm_server)
 
 # Feature: F04
 def test_f04_boundary_malformed_json_and_invalid_payloads_do_not_crash_server(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "f04-bad", "BadPC")["token"]
+    tok = pair_on_jvm_token(jvm_server, "f04-bad", "BadPC")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.sendall((json.dumps({"type": "auth", "device_id": "f04-bad", "device_name": "BadPC", "token": tok}) + "\n").encode())
         for bad in (b"{broken\n", b"[]\n", b"123\n", b'{"type":"pair"}\n', b'{"type":"state","status":"invalid"}\n'):
@@ -356,28 +338,28 @@ def test_f04_boundary_malformed_json_and_invalid_payloads_do_not_crash_server(jv
 
 # Feature: F05
 def test_f05_boundary_pin_format_preserves_6_digits_including_zeros():
-    src = _read_kotlin("media/MediaPairingManager.kt")
+    src = read_kotlin("media/MediaPairingManager.kt")
     assert "%06d" in src or "padStart(6" in src or "1_000_000" in src or "1000000" in src
 
 
 # Feature: F05
 def test_f05_boundary_5_min_ttl_enforced_in_pairing_manager():
-    src = _read_kotlin("media/MediaPairingManager.kt")
+    src = read_kotlin("media/MediaPairingManager.kt")
     assert "300_000" in src or "300000" in src or "5 * 60" in src
 
 
 # Feature: F05
 def test_f05_boundary_single_use_pin_replay_rejected_on_jvm_server(jvm_server):
     pin = jvm_server.initial_pin
-    r1 = _pair_on_jvm(jvm_server, "f05-u1", "First", pin=pin)
+    r1 = pair_on_jvm(jvm_server, "f05-u1", "First", pin=pin)
     assert r1["type"] == "paired"
-    r2 = _pair_on_jvm(jvm_server, "f05-u2", "Rogue", pin=pin)
+    r2 = pair_on_jvm(jvm_server, "f05-u2", "Rogue", pin=pin)
     assert r2["type"] == "error" and r2["reason"] in ("invalid_pin", "expired_pin")
 
 
 # Feature: F05
 def test_f05_boundary_wrong_64_hex_token_rejected_with_unauthorized(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "f05-wt", "Real")["token"]
+    tok = pair_on_jvm_token(jvm_server, "f05-wt", "Real")
     wrong_tok = ("0" if tok[0] != "0" else "1") + tok[1:]
     assert len(wrong_tok) == 64
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
@@ -393,15 +375,15 @@ def test_f05_boundary_wrong_64_hex_token_rejected_with_unauthorized(jvm_server):
 # Feature: F05
 def test_f05_boundary_malformed_pins_rejected_on_jvm_server(jvm_server):
     for bad_pin in ("", "12345", "1234567", "12ab56"):
-        r = _pair_on_jvm(jvm_server, "f05-badpin", "BadPin", pin=bad_pin)
+        r = pair_on_jvm(jvm_server, "f05-badpin", "BadPin", pin=bad_pin)
         assert r["type"] == "error"
 
 
 # Feature: F05
 def test_f05_boundary_re_pairing_same_device_id_replaces_old_token(jvm_server):
-    tok1 = _pair_on_jvm(jvm_server, "f05-same", "SamePC", pin=jvm_server.initial_pin)["token"]
+    tok1 = pair_on_jvm_token(jvm_server, "f05-same", "SamePC", pin=jvm_server.initial_pin)
     pin2 = jvm_server.new_pin()
-    tok2 = _pair_on_jvm(jvm_server, "f05-same", "SamePC", pin=pin2)["token"]
+    tok2 = pair_on_jvm_token(jvm_server, "f05-same", "SamePC", pin=pin2)
     assert tok1 != tok2
     assert jvm_server.paired_count() == 1
     # Old token rejected explicitly with unauthorized + EOF
@@ -425,8 +407,8 @@ def test_f05_boundary_re_pairing_same_device_id_replaces_old_token(jvm_server):
 
 # Feature: F06
 def test_f06_boundary_equal_tier_updates_deterministically(jvm_server):
-    t1 = _pair_on_jvm(jvm_server, "tie-1", "T1", pin=jvm_server.initial_pin)["token"]
-    t2 = _pair_on_jvm(jvm_server, "tie-2", "T2", pin=jvm_server.new_pin())["token"]
+    t1 = pair_on_jvm_token(jvm_server, "tie-1", "T1", pin=jvm_server.initial_pin)
+    t2 = pair_on_jvm_token(jvm_server, "tie-2", "T2", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s2:
         s1.sendall((json.dumps({"type": "auth", "device_id": "tie-1", "device_name": "T1", "token": t1}) + "\n").encode())
@@ -439,7 +421,7 @@ def test_f06_boundary_equal_tier_updates_deterministically(jvm_server):
 
 # Feature: F06
 def test_f06_boundary_delta_state_omitting_art_b64_preserves_cached_art(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "delta-1", "DeltaPC", pin=jvm_server.initial_pin)["token"]
+    tok = pair_on_jvm_token(jvm_server, "delta-1", "DeltaPC", pin=jvm_server.initial_pin)
     art_b64 = base64.b64encode(make_test_image_bytes(100, 100, fmt="JPEG")).decode("ascii")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.sendall((json.dumps({"type": "auth", "device_id": "delta-1", "device_name": "DeltaPC", "token": tok}) + "\n").encode())
@@ -458,8 +440,8 @@ def test_f06_boundary_delta_state_omitting_art_b64_preserves_cached_art(jvm_serv
 
 # Feature: F06
 def test_f06_boundary_active_playing_stopped_promotes_paused_peer(jvm_server):
-    t1 = _pair_on_jvm(jvm_server, "pr-1", "P1", pin=jvm_server.initial_pin)["token"]
-    t2 = _pair_on_jvm(jvm_server, "pr-2", "P2", pin=jvm_server.new_pin())["token"]
+    t1 = pair_on_jvm_token(jvm_server, "pr-1", "P1", pin=jvm_server.initial_pin)
+    t2 = pair_on_jvm_token(jvm_server, "pr-2", "P2", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s2:
         s1.sendall((json.dumps({"type": "auth", "device_id": "pr-1", "device_name": "P1", "token": t1}) + "\n").encode())
@@ -474,8 +456,8 @@ def test_f06_boundary_active_playing_stopped_promotes_paused_peer(jvm_server):
 
 # Feature: F06
 def test_f06_boundary_non_active_disconnect_preserves_active_pc(jvm_server):
-    t1 = _pair_on_jvm(jvm_server, "nd-1", "N1", pin=jvm_server.initial_pin)["token"]
-    t2 = _pair_on_jvm(jvm_server, "nd-2", "N2", pin=jvm_server.new_pin())["token"]
+    t1 = pair_on_jvm_token(jvm_server, "nd-1", "N1", pin=jvm_server.initial_pin)
+    t2 = pair_on_jvm_token(jvm_server, "nd-2", "N2", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1:
         s1.sendall((json.dumps({"type": "auth", "device_id": "nd-1", "device_name": "N1", "token": t1}) + "\n").encode())
         s1.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "KeepMe", "artist": "1", "art_hash": ""}) + "\n").encode())
@@ -494,7 +476,7 @@ def test_f06_boundary_non_active_disconnect_preserves_active_pc(jvm_server):
 
 # Feature: F06
 def test_f06_boundary_active_disconnect_falls_back_cleanly(jvm_server):
-    t1 = _pair_on_jvm(jvm_server, "ad-1", "A1", pin=jvm_server.initial_pin)["token"]
+    t1 = pair_on_jvm_token(jvm_server, "ad-1", "A1", pin=jvm_server.initial_pin)
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1:
         s1.sendall((json.dumps({"type": "auth", "device_id": "ad-1", "device_name": "A1", "token": t1}) + "\n").encode())
         s1.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "GoneSoon", "artist": "1", "art_hash": ""}) + "\n").encode())
@@ -521,8 +503,8 @@ def test_f07_boundary_unauthenticated_state_rejected(jvm_server):
 
 # Feature: F07
 def test_f07_boundary_oversized_line_drops_offender_without_affecting_healthy_peer(jvm_server):
-    t_ok = _pair_on_jvm(jvm_server, "ok-peer", "OK", pin=jvm_server.initial_pin)["token"]
-    t_bad = _pair_on_jvm(jvm_server, "bad-peer", "BAD", pin=jvm_server.new_pin())["token"]
+    t_ok = pair_on_jvm_token(jvm_server, "ok-peer", "OK", pin=jvm_server.initial_pin)
+    t_bad = pair_on_jvm_token(jvm_server, "bad-peer", "BAD", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s_ok, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s_bad:
         s_ok.sendall((json.dumps({"type": "auth", "device_id": "ok-peer", "device_name": "OK", "token": t_ok}) + "\n").encode())
@@ -537,7 +519,7 @@ def test_f07_boundary_oversized_line_drops_offender_without_affecting_healthy_pe
 
 # Feature: F07
 def test_f07_boundary_oversized_art_b64_rejected_cleanly(jvm_server):
-    tok = _pair_on_jvm(jvm_server, "f07-art", "ArtPC", pin=jvm_server.initial_pin)["token"]
+    tok = pair_on_jvm_token(jvm_server, "f07-art", "ArtPC", pin=jvm_server.initial_pin)
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.sendall((json.dumps({"type": "auth", "device_id": "f07-art", "device_name": "ArtPC", "token": tok}) + "\n").encode())
         sock.sendall((json.dumps({
@@ -550,14 +532,14 @@ def test_f07_boundary_oversized_art_b64_rejected_cleanly(jvm_server):
 
 # Feature: F07
 def test_f07_boundary_30s_inactivity_timeout_configured_and_enforced(jvm_bridge_dir):
-    proto_src = _read_kotlin("media/MediaProtocol.kt")
-    srv_src = _read_kotlin("media/MediaReceiverServer.kt")
+    proto_src = read_kotlin("media/MediaProtocol.kt")
+    srv_src = read_kotlin("media/MediaReceiverServer.kt")
     assert re.search(r"INACTIVITY_TIMEOUT_MS\s*=\s*30_?000L?", proto_src + "\n" + srv_src), (
         "INACTIVITY_TIMEOUT_MS = 30_000L missing in MediaProtocol.kt / MediaReceiverServer.kt"
     )
     # Verify real JVM MediaReceiverServer closes silent paired socket after inactivityMs
     with JvmBridgeServer(jvm_bridge_dir, inactivity_ms=400, ping_interval_ms=150) as srv:
-        tok = _pair_on_jvm(srv, "f07-tmo", "SilentPC")["token"]
+        tok = pair_on_jvm_token(srv, "f07-tmo", "SilentPC")
         with socket.create_connection(("127.0.0.1", srv.port), timeout=5.0) as sock:
             sock.settimeout(3.0)
             sock.sendall((json.dumps({"type": "auth", "device_id": "f07-tmo", "device_name": "SilentPC", "token": tok}) + "\n").encode())
@@ -578,7 +560,7 @@ def test_f07_boundary_30s_inactivity_timeout_configured_and_enforced(jvm_bridge_
 # Feature: F07
 def test_f07_boundary_wrong_pin_returns_error_before_close(jvm_server):
     wrong = "000000" if jvm_server.initial_pin != "000000" else "999999"
-    res = _pair_on_jvm(jvm_server, "f07-wp", "WP", pin=wrong)
+    res = pair_on_jvm(jvm_server, "f07-wp", "WP", pin=wrong)
     assert res["type"] == "error"
     assert res["reason"] == "invalid_pin"
 
@@ -594,32 +576,32 @@ def test_f07_boundary_send_command_when_zero_pcs_connected_returns_false(jvm_ser
 
 # Feature: F08
 def test_f08_boundary_nsd_stop_before_start_safe():
-    src = _read_kotlin("media/MediaNsdAdvertiser.kt")
+    src = read_kotlin("media/MediaNsdAdvertiser.kt")
     assert "fun stop" in src and "try" in src
 
 
 # Feature: F08
 def test_f08_boundary_nsd_repeated_start_cleans_prior_registration():
-    src = _read_kotlin("media/MediaNsdAdvertiser.kt")
+    src = read_kotlin("media/MediaNsdAdvertiser.kt")
     assert "stop()" in src or "unregisterService" in src
 
 
 # Feature: F08
 def test_f08_boundary_local_ipv4_excludes_loopback_and_ipv6():
-    src = _read_kotlin("media/MediaNsdAdvertiser.kt")
+    src = read_kotlin("media/MediaNsdAdvertiser.kt")
     assert "isLoopbackAddress" in src
     assert "Inet4Address" in src
 
 
 # Feature: F08
 def test_f08_boundary_local_ipv4_excludes_link_local():
-    src = _read_kotlin("media/MediaNsdAdvertiser.kt")
+    src = read_kotlin("media/MediaNsdAdvertiser.kt")
     assert "isLinkLocalAddress" in src or "169.254" in src or "isSiteLocalAddress" in src
 
 
 # Feature: F08
 def test_f08_boundary_invalid_port_handled_without_crash():
-    src = _read_kotlin("media/MediaNsdAdvertiser.kt")
+    src = read_kotlin("media/MediaNsdAdvertiser.kt")
     assert "port <= 0" in src.replace(" ", "") or "port<=0" in src.replace(" ", "") or "try" in src
 
 
@@ -813,26 +795,26 @@ def test_f11_boundary_zero_hardcoded_surface_or_text_hex_colors():
 
 # Feature: F12
 def test_f12_boundary_invalid_base64_art_handled_safely_in_main_activity():
-    body = _extract_kotlin_fun_body(_read_kotlin("ui/controllers/PcMediaTabController.kt"), "decodeBoundedBitmap")
+    body = _extract_kotlin_fun_body(read_kotlin("ui/controllers/PcMediaTabController.kt"), "decodeBoundedBitmap")
     assert "Base64.decode" in body
     assert "catch (_: IllegalArgumentException)" in body
 
 
 # Feature: F12
 def test_f12_boundary_empty_art_hash_clears_previous_bitmap():
-    src = _read_kotlin("MainActivity.kt")
+    src = read_kotlin("MainActivity.kt")
     assert "setImageBitmap(null)" in src or "recycle()" in src or "isNullOrEmpty" in src or "isEmpty()" in src
 
 
 # Feature: F12
 def test_f12_boundary_identical_art_hash_deduplicated_before_decode():
-    src = _read_kotlin("ui/controllers/PcMediaTabController.kt")
+    src = read_kotlin("ui/controllers/PcMediaTabController.kt")
     assert "hash == pendingArtHash && artDecodeJob?.isActive == true" in src
 
 
 # Feature: F12
 def test_f12_boundary_night_mode_empty_pairing_card_dimmed():
-    src = _read_kotlin("MainActivity.kt")
+    src = read_kotlin("MainActivity.kt")
     assert "0.35f" in src or "0.3f" in src or "0.25f" in src or "night_amber" in src.lower() or "D97706" in src or "B45309" in src
 
 
@@ -848,7 +830,7 @@ def _extract_kotlin_fun_body(src: str, fun_name: str) -> str:
 
 # Feature: F12
 def test_f12_boundary_apply_night_false_restores_controls_alpha_1f():
-    src = _read_kotlin("ui/controllers/PcMediaTabController.kt")
+    src = read_kotlin("ui/controllers/PcMediaTabController.kt")
     assert "applyTheme()" in _extract_kotlin_fun_body(src, "applyNightMode")
     theme = _extract_kotlin_fun_body(src, "applyTheme")
     night_part, day_part = theme.split("if (nightActive) {", 1)[1].split("} else {", 1)
@@ -861,7 +843,7 @@ def test_f12_boundary_apply_night_false_restores_controls_alpha_1f():
 
 # Feature: F12
 def test_f12_boundary_media_tab_independent_of_homelab_base_url():
-    src = _read_kotlin("MainActivity.kt")
+    src = read_kotlin("MainActivity.kt")
     # onStart starts media server unconditionally (not gated on baseUrl.isNotBlank())
     on_start_idx = src.find("override fun onStart")
     assert on_start_idx != -1
@@ -875,14 +857,14 @@ def test_f12_boundary_media_tab_independent_of_homelab_base_url():
 
 # Feature: F13
 def test_f13_boundary_reset_paired_pcs_asks_for_confirmation_first():
-    src = _read_kotlin("SettingsActivity.kt")
+    src = read_kotlin("SettingsActivity.kt")
     after = src.split("addAction(getString(R.string.set_pc_reset)", 1)[1]
     assert after.index("confirm(") < after.index("clearPairedDevices()")
 
 
 # Feature: F13
 def test_f13_boundary_settings_reset_button_min_height_48dp():
-    src = _read_kotlin("SettingsActivity.kt")
+    src = read_kotlin("SettingsActivity.kt")
     m = re.search(r"minHeight = dp\((\d+)\)", _extract_kotlin_fun_body(src, "addAction"))
     assert m and int(m.group(1)) >= 48
 
@@ -896,13 +878,13 @@ def test_f13_boundary_clear_paired_when_zero_devices_is_idempotent(jvm_server):
 
 # Feature: F13
 def test_f13_boundary_settings_dialog_uses_vision_dialog_theme_not_stock_light():
-    src = _read_kotlin("SettingsActivity.kt")
+    src = read_kotlin("SettingsActivity.kt")
     assert "visionDialogTheme" in src
 
 
 # Feature: F13
 def test_f13_boundary_settings_reset_clears_immediately_on_confirm():
-    src = _read_kotlin("SettingsActivity.kt")
+    src = read_kotlin("SettingsActivity.kt")
     assert "clearPairedDevices" in src or "pairedMediaDevicesJson" in src
 
 
@@ -1095,28 +1077,12 @@ def test_f17_boundary_noisy_oversized_images_stay_under_262144_art_b64_bytes():
 
 # Feature: F17
 def test_f17_boundary_http_artwork_3s_timeout_non_blocking_fallback():
-    stop_ev = threading.Event()
-
-    class SlowHandler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            stop_ev.wait(timeout=5.5)
-
-        def log_message(self, *args):
-            pass
-
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SlowHandler)
-    t = threading.Thread(target=srv.serve_forever, daemon=True)
-    t.start()
-    try:
+    with hanging_http_server(hang_seconds=5.5) as base_url:
         t0 = time.monotonic()
-        res = adapter_fetch_artwork(f"http://127.0.0.1:{srv.server_address[1]}/slow.png", aspect="1:1")
+        res = adapter_fetch_artwork(f"{base_url}/slow.png", aspect="1:1")
         elapsed = time.monotonic() - t0
         assert res is None
         assert elapsed <= 4.5, f"Expected ~3s HTTP artwork timeout, took {elapsed:.2f}s"
-    finally:
-        stop_ev.set()
-        srv.shutdown()
-        srv.server_close()
 
 
 # Feature: F17
