@@ -46,20 +46,27 @@ class MediaWebSetup(
         port: Int,
         headers: Map<String, String> = emptyMap()
     ): Response {
+        val normalizedHeaders = HashMap<String, String>(headers.size)
+        for ((k, v) in headers) {
+            normalizedHeaders[k.trim().lowercase(Locale.US)] = v.trim()
+        }
+        val expectedTarget = HostPort(normalizeHost(tabletHost), port)
+
         if (method == "GET" && path == "/") {
+            if (!isAllowedHostHeader(normalizedHeaders, expectedTarget)) {
+                return Response(
+                    "403 Forbidden",
+                    form(error = "Güvenlik doğrulaması başarısız. Sayfayı yenileyip tekrar deneyin.", csrfToken = null)
+                )
+            }
             return Response("200 OK", form(error = null, csrfToken = issueCsrfToken()))
         }
         if (method != "POST" || path != "/bagla") {
             return Response("404 Not Found", form(error = null, csrfToken = null))
         }
 
-        val normalizedHeaders = HashMap<String, String>(headers.size)
-        for ((k, v) in headers) {
-            normalizedHeaders[k.trim().lowercase(Locale.US)] = v.trim()
-        }
-
         val params = parseFormBody(body)
-        if (!isSameOriginRequest(normalizedHeaders, tabletHost, port) || !consumeCsrfToken(params["csrf"].orEmpty())) {
+        if (!isSameOriginRequest(normalizedHeaders, expectedTarget) || !consumeCsrfToken(params["csrf"].orEmpty())) {
             return Response(
                 "403 Forbidden",
                 form(error = "Güvenlik doğrulaması başarısız. Sayfayı yenileyip tekrar deneyin.", csrfToken = null)
@@ -76,9 +83,9 @@ class MediaWebSetup(
             is PairResult.Success -> Response(
                 "200 OK",
                 if ("Windows NT" in normalizedHeaders["user-agent"].orEmpty()) {
-                    doneWindows(windowsScript(zip, deviceId, result.token, tabletHost, port))
+                    doneWindows(windowsScript(zip, deviceId, result.token, expectedTarget.host, port))
                 } else {
-                    done(installScript(zip, deviceId, result.token, tabletHost, port))
+                    done(installScript(zip, deviceId, result.token, expectedTarget.host, port))
                 }
             )
             is PairResult.Error -> Response(
@@ -130,17 +137,21 @@ class MediaWebSetup(
         }
     }
 
-    private fun isSameOriginRequest(headers: Map<String, String>, tabletHost: String, port: Int): Boolean {
+    private fun isAllowedHostHeader(headers: Map<String, String>, expected: HostPort): Boolean {
+        val hostHeader = headers["host"] ?: return true
+        val parsed = parseHostHeader(hostHeader) ?: return false
+        val parsedPort = parsed.port ?: 80
+        return parsed.host == expected.host && parsedPort == expected.port
+    }
+
+    private fun isSameOriginRequest(headers: Map<String, String>, expectedTarget: HostPort): Boolean {
         val secFetchSite = headers["sec-fetch-site"]?.lowercase(Locale.US)
         if (!secFetchSite.isNullOrEmpty() && secFetchSite != "same-origin" && secFetchSite != "none") {
             return false
         }
 
-        val hostHeader = headers["host"]
-        val expectedTarget = if (!hostHeader.isNullOrEmpty()) {
-            parseHostHeader(hostHeader) ?: return false
-        } else {
-            HostPort(normalizeHost(tabletHost), port)
+        if (!isAllowedHostHeader(headers, expectedTarget)) {
+            return false
         }
 
         val origin = headers["origin"]
@@ -181,6 +192,7 @@ class MediaWebSetup(
             val closeBracket = trimmed.indexOf(']')
             if (closeBracket <= 1) return null
             val host = normalizeHost(trimmed.substring(1, closeBracket))
+            if (host.isEmpty()) return null
             val rest = trimmed.substring(closeBracket + 1)
             return when {
                 rest.isEmpty() -> HostPort(host, null)
@@ -204,8 +216,11 @@ class MediaWebSetup(
         return HostPort(host, p)
     }
 
-    private fun normalizeHost(raw: String): String =
-        raw.trim().removePrefix("[").removeSuffix("]").lowercase(Locale.US)
+    private fun normalizeHost(raw: String): String {
+        val unwrapped = raw.trim().removePrefix("[").removeSuffix("]").trim()
+        val withoutScope = if (':' in unwrapped) unwrapped.substringBefore('%') else unwrapped
+        return withoutScope.lowercase(Locale.US)
+    }
 
     private fun parseFormBody(body: String): Map<String, String> {
         if (body.isEmpty()) return emptyMap()
