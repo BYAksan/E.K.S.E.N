@@ -3,7 +3,7 @@
     android:id="@+id/marketDetailRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/visionCardDrawable"
+    android:background="?attr/visionDialogDrawable"
     android:orientation="vertical"
     android:padding="18dp">
 
@@ -88,6 +88,7 @@
 
     <!-- 5 günlük Sparkline -->
     <FrameLayout
+        android:id="@+id/marketDetailSparklineContainer"
         android:layout_width="match_parent"
         android:layout_height="120dp"
         android:layout_marginTop="12dp"
@@ -163,6 +164,7 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/marketConverterArrow"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="10dp"
@@ -179,6 +181,7 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/marketConverterTryLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/market_converter_try"
@@ -212,7 +215,7 @@
             style="@style/VisionInteractiveRounded"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
-            android:background="?attr/visionButtonDrawable"
+            android:background="?attr/visionCardAltDrawable"
             android:gravity="center"
             android:minWidth="96dp"
             android:paddingHorizontal="20dp"

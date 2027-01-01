@@ -29,7 +29,8 @@ object NightPalette {
         R.attr.visionBackground,
         R.attr.visionSurface,
         R.attr.visionSurfaceAlt,
-        R.attr.visionTopBarBg -> R.color.night_root_black
+        R.attr.visionTopBarBg,
+        R.attr.visionDialogSurface -> R.color.night_root_black
 
         R.attr.visionTextPrimary,
         R.attr.visionAccent,
@@ -55,6 +56,8 @@ object NightPalette {
         R.attr.visionCardDrawable,
         R.attr.visionCardAltDrawable,
         R.attr.visionButtonDrawable -> R.drawable.bg_night_line
+
+        R.attr.visionDialogDrawable -> R.drawable.bg_night_dialog
 
         R.attr.visionHeroDrawable -> R.drawable.bg_night_ring
 
