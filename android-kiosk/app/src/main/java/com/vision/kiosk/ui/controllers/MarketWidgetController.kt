@@ -96,6 +96,7 @@ class MarketWidgetController(
     private var lastIsStale: Boolean = false
     private var lastEmptyMessage: String? = null
     private var isNightMode = false
+    private var appliedNightMode: Boolean? = null
 
     private val trLocale = Locale("tr", "TR")
     private val timeFormat = SimpleDateFormat("HH:mm", trLocale)
@@ -248,6 +249,8 @@ class MarketWidgetController(
     }
 
     fun applyNightMode(enabled: Boolean) {
+        if (appliedNightMode == enabled) return
+        appliedNightMode = enabled
         isNightMode = enabled
         containerView.alpha = 1.0f
         applyTheme()

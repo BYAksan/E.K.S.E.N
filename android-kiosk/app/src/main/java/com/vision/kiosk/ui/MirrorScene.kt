@@ -26,6 +26,7 @@ import androidx.core.content.res.ResourcesCompat
 import com.vision.kiosk.R
 import com.vision.kiosk.databinding.LayoutMagicMirrorBinding
 import com.vision.kiosk.model.VisionTheme
+import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -60,7 +61,29 @@ object MirrorScene {
         else -> null
     }
 
+    internal data class AppliedKey(
+        val theme: VisionTheme,
+        val night: Boolean,
+        val widthPixels: Int,
+        val heightPixels: Int,
+        val today: String,
+        val clockTextSize: Float
+    )
+
+    internal class ApplyGuard {
+        private var lastTarget: WeakReference<Any>? = null
+        private var lastKey: AppliedKey? = null
+
+        fun shouldApply(target: Any, key: AppliedKey): Boolean {
+            if (lastTarget?.get() === target && lastKey == key) return false
+            lastTarget = WeakReference(target)
+            lastKey = key
+            return true
+        }
+    }
+
     private var cache: Pair<String, Bitmap>? = null
+    private val applyGuard = ApplyGuard()
 
     fun drawable(context: Context, theme: VisionTheme, width: Int = 402, height: Int = 240): Drawable =
         BitmapDrawable(context.resources, render(context, theme, width, height).also {
@@ -79,11 +102,22 @@ object MirrorScene {
     /** Ayna ekranına sahneyi, saat ışığını ve şerit renklerini uygular. */
     fun apply(mm: LayoutMagicMirrorBinding, theme: VisionTheme, night: Boolean) {
         val context = mm.root.context
+        val m = context.resources.displayMetrics
+        val day = today()
+        val appliedKey = AppliedKey(
+            theme = theme,
+            night = night,
+            widthPixels = m.widthPixels,
+            heightPixels = m.heightPixels,
+            today = day,
+            clockTextSize = mm.mmClockHour.textSize
+        )
+        if (!applyGuard.shouldApply(mm.root, appliedKey)) return
+
         val show = has(theme) && !night
         mm.mmScene.visibility = if (show) View.VISIBLE else View.GONE
         if (show) {
-            val m = context.resources.displayMetrics
-            val key = "${theme.key}-${m.widthPixels}x${m.heightPixels}-${today()}"
+            val key = "${theme.key}-${m.widthPixels}x${m.heightPixels}-$day"
             val bitmap = cache?.takeIf { it.first == key }?.second
                 ?: render(context, theme, m.widthPixels, m.heightPixels).also { cache = key to it }
             // Sol menü açılınca alan daralır; yuvarlaklar ezilmesin diye sahne esnetilmez.

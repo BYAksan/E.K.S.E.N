@@ -224,6 +224,51 @@ class MainActivity : AppCompatActivity() {
     private var lastWorkTime = true
     private val dismissedWorkNotifIds = mutableSetOf<String>()
 
+    internal data class VisualStateSnapshot(
+        val nightActive: Boolean,
+        val ecoActive: Boolean,
+        val themeKey: String
+    )
+
+    internal class VisualStateGuard {
+        var lastAppliedBrightness: Float? = null
+            private set
+
+        var lastVisualState: VisualStateSnapshot? = null
+            private set
+
+        fun shouldApplyBrightness(targetBrightness: Float, force: Boolean = false): Boolean {
+            if (!force && lastAppliedBrightness == targetBrightness) return false
+            lastAppliedBrightness = targetBrightness
+            return true
+        }
+
+        fun shouldApplyVisualState(snapshot: VisualStateSnapshot, force: Boolean = false): Boolean {
+            if (!force && lastVisualState == snapshot) return false
+            lastVisualState = snapshot
+            return true
+        }
+
+        fun shouldTriggerOnNightModeEvaluated(prevNightActive: Boolean, nextNightActive: Boolean): Boolean =
+            prevNightActive != nextNightActive || lastVisualState == null
+
+        companion object {
+            fun computeScreenBrightness(
+                nightActive: Boolean,
+                ecoActive: Boolean,
+                currentMode: ScreenMode,
+                appsNightDimBypassed: Boolean
+            ): Float {
+                val bypassForWebVideo = nightActive && currentMode == ScreenMode.APPS && appsNightDimBypassed
+                return when {
+                    nightActive && !bypassForWebVideo -> NightModeHelper.NIGHT_BRIGHTNESS
+                    !nightActive && ecoActive -> NightModeHelper.ECO_BRIGHTNESS
+                    else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                }
+            }
+        }
+    }
+
     private lateinit var aiController: AiTabController
     private val recordAudioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -234,6 +279,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var appsController: AppsTabController
     private lateinit var marketController: MarketWidgetController
     private val renderTracker = SectionRenderTracker()
+    private val visualStateGuard = VisualStateGuard()
 
     private val dateFormat = SimpleDateFormat("dd MMMM yyyy, EEEE", Locale("tr", "TR"))
     private val infoDateFormat = SimpleDateFormat("dd MMMM, EEEE", Locale("tr", "TR"))
@@ -399,7 +445,7 @@ class MainActivity : AppCompatActivity() {
             root = binding.appsPanel.root,
             prefs = prefs
         ).apply {
-            onNightDimBypassChanged = { applyVisualState() }
+            onNightDimBypassChanged = { applyScreenBrightness() }
         }
         marketController = MarketWidgetController(
             context = this,
@@ -486,7 +532,9 @@ class MainActivity : AppCompatActivity() {
         if (currentMode == ScreenMode.PC_MEDIA) showMediaToolsAndScheduleHide()
 
         idleEcoController.setTimeoutMinutes(prefs.idleEcoTimeoutMin)
-        idleEcoController.recordInteraction(SystemClock.elapsedRealtime())
+        if (idleEcoController.recordInteraction(SystemClock.elapsedRealtime())) {
+            applyVisualState()
+        }
 
         poller?.setTarget(prefs.homelabBaseUrl, prefs.homelabApiKey)
         poller?.setPollInterval(prefs.pollIntervalSec)
@@ -1302,9 +1350,13 @@ class MainActivity : AppCompatActivity() {
 
             val dayKey = "${now.get(Calendar.YEAR)}-${now.get(Calendar.DAY_OF_YEAR)}"
             if (dayKey != lastFormattedDayKey) {
+                val dayRolledOver = lastFormattedDayKey.isNotEmpty()
                 lastFormattedDayKey = dayKey
                 cachedMmDateText = dateFormat.format(now.time)
                 cachedInfoDateText = infoDateFormat.format(now.time)
+                if (dayRolledOver) {
+                    MirrorScene.apply(binding.magicMirror, shownTheme(), night = isNightOrEcoVisual())
+                }
             }
 
             val mm = binding.magicMirror
@@ -1460,8 +1512,11 @@ class MainActivity : AppCompatActivity() {
             now,
             manualOverride
         )
+        val prevNightActive = nightActive
         nightActive = state.isActive
-        applyVisualState()
+        if (visualStateGuard.shouldTriggerOnNightModeEvaluated(prevNightActive, nightActive)) {
+            applyVisualState()
+        }
     }
 
     private fun toggleNightQuick() {
@@ -1478,16 +1533,30 @@ class MainActivity : AppCompatActivity() {
 
     private fun isNightOrEcoVisual(): Boolean = nightActive || idleEcoController.isEcoActive
 
-    private fun applyVisualState() {
-        val active = isNightOrEcoVisual()
-        val bypassForWebVideo = nightActive && currentMode == ScreenMode.APPS && appsController.isNightDimBypassed()
+    private fun applyScreenBrightness(force: Boolean = false) {
+        val targetBrightness = VisualStateGuard.computeScreenBrightness(
+            nightActive = nightActive,
+            ecoActive = idleEcoController.isEcoActive,
+            currentMode = currentMode,
+            appsNightDimBypassed = appsController.isNightDimBypassed()
+        )
+        if (!visualStateGuard.shouldApplyBrightness(targetBrightness, force)) return
         val lp = window.attributes
-        lp.screenBrightness = when {
-            nightActive && !bypassForWebVideo -> NightModeHelper.NIGHT_BRIGHTNESS
-            !nightActive && idleEcoController.isEcoActive -> NightModeHelper.ECO_BRIGHTNESS
-            else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        }
+        lp.screenBrightness = targetBrightness
         window.attributes = lp
+    }
+
+    private fun applyVisualState(force: Boolean = false) {
+        applyScreenBrightness(force)
+
+        val snapshot = VisualStateSnapshot(
+            nightActive = nightActive,
+            ecoActive = idleEcoController.isEcoActive,
+            themeKey = shownTheme().key
+        )
+        if (!visualStateGuard.shouldApplyVisualState(snapshot, force)) return
+
+        val active = isNightOrEcoVisual()
 
         val rootBlack = ContextCompat.getColor(this, R.color.night_root_black)
         binding.root.setBackgroundColor(
