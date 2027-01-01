@@ -1,5 +1,6 @@
 package com.vision.kiosk.ui.controllers
 
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -52,6 +53,7 @@ class MonitorController(
         row.monitorName.setTextColor(color(R.attr.visionTextPrimary))
         row.monitorStatus.setTextColor(color(R.attr.visionTextMuted))
         row.monitorDivider.setBackgroundColor(color(R.attr.visionDividerColor))
+        row.monitorRemove.imageTintList = ColorStateList.valueOf(color(R.attr.visionTextMuted))
         listOf(row.monitorCpu, row.monitorRam, row.monitorDisk, row.monitorExtra).forEach {
             it.metricLabel.setTextColor(color(R.attr.visionTextMuted))
             style(it)
@@ -111,6 +113,8 @@ class MonitorController(
         ThemeRes.applyInteractiveForeground(row.monitorRow)
         row.monitorRow.setOnLongClickListener(null)
         row.monitorRow.isLongClickable = false
+        row.monitorRemove.visibility = View.GONE
+        row.monitorRemove.setOnClickListener(null)
     }
 
     private fun bindPc(row: ItemMonitorPcBinding, pc: MonitoredPc) {
@@ -146,6 +150,9 @@ class MonitorController(
             onRemoveRequest(pc)
             true
         }
+        row.monitorRemove.visibility = View.VISIBLE
+        row.monitorRemove.contentDescription = context.getString(R.string.monitor_remove_pc_cd_fmt, pc.name)
+        row.monitorRemove.setOnClickListener { onRemoveRequest(pc) }
     }
 
     private fun bindUse(row: ItemMonitorPcBinding, deviceId: String, use: Use) {

@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -66,6 +67,7 @@ import com.vision.kiosk.model.WorkNotificationItem
 import com.vision.kiosk.util.TabletWorkNotifications
 import com.vision.kiosk.util.WorkHours
 import com.vision.kiosk.ui.MetricGaugeMath
+import com.vision.kiosk.ui.NotificationExpandState
 import com.vision.kiosk.ui.ResponsiveMetrics
 import com.vision.kiosk.ui.SideRailAccessibilityPolicy
 import com.vision.kiosk.ui.SideRailGestureDetector
@@ -223,6 +225,9 @@ class MainActivity : AppCompatActivity() {
     private var workNotifications: List<WorkNotificationItem> = emptyList()
     private var lastWorkTime = true
     private val dismissedWorkNotifIds = mutableSetOf<String>()
+    private val notificationExpandState = NotificationExpandState()
+    private var isRetryingConnection = false
+    private val inFlightActionIds = mutableSetOf<String>()
 
     internal data class VisualStateSnapshot(
         val nightActive: Boolean,
@@ -2122,12 +2127,42 @@ class MainActivity : AppCompatActivity() {
                 row.notifBody.setTextColor(body)
                 row.notifDismiss.setTextColor(muted)
                 row.notifTitle.text = item.title
-                if (item.body.isBlank() || hideBody) {
-                    row.notifBody.visibility = View.GONE
-                } else {
+                val showBody = NotificationExpandState.shouldShowWorkBody(item.body, hideBody)
+                if (showBody) {
                     row.notifBody.text = item.body
                 }
-                row.root.setOnClickListener { onWorkNotificationClicked(item) }
+                row.notifWorkAction.background = ThemeRes.insetDrawable(
+                    this,
+                    R.attr.visionButtonDrawable,
+                    verticalInsetDp = 6,
+                    night = night
+                )
+                row.notifWorkAction.setTextColor(accent)
+                ThemeRes.applyClipToOutline(row.notifWorkAction)
+                row.notifWorkAction.setText(
+                    if (item.deviceId == TabletWorkNotifications.DEVICE_ID) {
+                        R.string.notif_work_open_action
+                    } else {
+                        R.string.notif_work_focus_action
+                    }
+                )
+                row.notifWorkAction.setOnClickListener { onWorkNotificationClicked(item) }
+                val expandKey = NotificationExpandState.workKey(item)
+                applyNotificationRowExpanded(
+                    row = row,
+                    expanded = notificationExpandState.isExpanded(expandKey),
+                    showBody = showBody,
+                    isWork = true
+                )
+                row.root.setOnClickListener {
+                    val expanded = notificationExpandState.toggle(expandKey)
+                    applyNotificationRowExpanded(
+                        row = row,
+                        expanded = expanded,
+                        showBody = showBody,
+                        isWork = true
+                    )
+                }
                 row.notifDismiss.visibility = View.VISIBLE
                 row.notifDismiss.setOnClickListener { dismissWorkNotification(item) }
                 n.notificationsList.addView(row.root)
@@ -2161,9 +2196,48 @@ class MainActivity : AppCompatActivity() {
                 item.source.takeIf { it.isNotBlank() && !it.equals(homelab, ignoreCase = true) },
                 item.body.takeIf { it.isNotBlank() }
             ).joinToString(" · ")
-            if (detail.isEmpty()) row.notifBody.visibility = View.GONE else row.notifBody.text = detail
+            val showBody = detail.isNotEmpty()
+            if (showBody) {
+                row.notifBody.text = detail
+            }
+            val expandKey = NotificationExpandState.homelabKey(item)
+            applyNotificationRowExpanded(
+                row = row,
+                expanded = notificationExpandState.isExpanded(expandKey),
+                showBody = showBody,
+                isWork = false
+            )
+            row.root.setOnClickListener {
+                val expanded = notificationExpandState.toggle(expandKey)
+                applyNotificationRowExpanded(
+                    row = row,
+                    expanded = expanded,
+                    showBody = showBody,
+                    isWork = false
+                )
+            }
             n.notificationsList.addView(row.root)
         }
+    }
+
+    private fun applyNotificationRowExpanded(
+        row: ItemNotificationBinding,
+        expanded: Boolean,
+        showBody: Boolean,
+        isWork: Boolean
+    ) {
+        val maxLines = NotificationExpandState.maxLinesFor(expanded)
+        val ellipsize = if (expanded) null else TextUtils.TruncateAt.END
+        row.notifTitle.maxLines = maxLines
+        row.notifTitle.ellipsize = ellipsize
+        if (showBody) {
+            row.notifBody.visibility = View.VISIBLE
+            row.notifBody.maxLines = maxLines
+            row.notifBody.ellipsize = ellipsize
+        } else {
+            row.notifBody.visibility = View.GONE
+        }
+        row.notifWorkAction.visibility = if (isWork && expanded) View.VISIBLE else View.GONE
     }
 
     private fun addRowGroup(list: LinearLayout, label: String, color: Int, icon: Int? = null) {
@@ -2282,7 +2356,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupDashboard() {
         binding.dashboard.btnRetry.setOnClickListener {
-            runtimeScope?.launch { poller?.refreshNow() }
+            if (isRetryingConnection) return@setOnClickListener
+            val scope = runtimeScope ?: return@setOnClickListener
+            val activePoller = poller ?: return@setOnClickListener
+            isRetryingConnection = true
+            applyRetryButtonState()
+            scope.launch {
+                try {
+                    activePoller.refreshNow()
+                } finally {
+                    isRetryingConnection = false
+                    if (!isDestroyed && !isFinishing) {
+                        applyRetryButtonState()
+                    }
+                }
+            }
         }
         binding.dashboard.btnOpenSettings.setOnClickListener { openSettings() }
         binding.dashboard.monitorAdd.setOnClickListener {
@@ -2467,6 +2555,21 @@ class MainActivity : AppCompatActivity() {
             styleSecondaryButton(d.btnOpenSettings)
         }
         setButtonIcon(d.btnOpenSettings, R.drawable.ic_settings)
+        applyRetryButtonState(urlBlank)
+    }
+
+    private fun applyRetryButtonState(urlBlank: Boolean = prefs.homelabBaseUrl.trim().isBlank()) {
+        val d = binding.dashboard
+        val retrying = isRetryingConnection && !urlBlank
+        d.btnRetry.isEnabled = !retrying
+        d.btnRetry.isClickable = !retrying
+        d.btnRetry.alpha = if (retrying) 0.6f else 1f
+        d.btnRetry.setText(if (retrying) R.string.dash_retrying else R.string.dash_retry)
+        d.retryProgress.visibility = if (retrying) View.VISIBLE else View.GONE
+        val night = isNightOrEcoVisual()
+        d.retryProgress.indeterminateTintList = ColorStateList.valueOf(
+            ThemeRes.color(this, R.attr.visionAccent, night)
+        )
     }
 
     private fun stylePrimaryButton(tv: TextView) {
@@ -2551,14 +2654,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderActions(actions: List<ActionItem>) {
-        if (!renderTracker.shouldRenderActions(SectionRenderTracker.ActionsSnapshot(actions))) return
+        val snapshot = SectionRenderTracker.ActionsSnapshot(
+            actions = actions,
+            inFlightActionIds = inFlightActionIds.toSet()
+        )
+        if (!renderTracker.shouldRenderActions(snapshot)) return
         val night = isNightOrEcoVisual()
         val list = binding.dashboard.actionsList
         list.removeAllViews()
         for (a in actions) {
             val item = ItemActionBinding.inflate(layoutInflater, list, false)
             ThemeRes.applyMonospaceIfNeeded(this, item.root)
-            item.actionLabel.text = a.label
+            val running = a.id in inFlightActionIds
+            item.actionLabel.text = if (running) "${a.label}…" else a.label
             item.actionLabel.background = ContextCompat.getDrawable(
                 this,
                 if (night) R.drawable.bg_night_line else R.drawable.bg_flat_action
@@ -2570,7 +2678,11 @@ class MainActivity : AppCompatActivity() {
                     night
                 )
             )
+            item.root.isEnabled = !running
+            item.root.isClickable = !running
+            item.root.alpha = if (running) 0.45f else 1f
             item.root.setOnClickListener {
+                if (a.id in inFlightActionIds) return@setOnClickListener
                 if (a.confirmRequired) showActionConfirm(a) else executeAction(a)
             }
             list.addView(item.root)
@@ -2588,27 +2700,36 @@ class MainActivity : AppCompatActivity() {
 
     private fun executeAction(action: ActionItem) {
         val scope = runtimeScope ?: return
+        if (!inFlightActionIds.add(action.id)) return
+        renderActions(poller?.lastState()?.actions.orEmpty())
         val night = isNightOrEcoVisual()
         showActionFeedback(getString(R.string.action_running), ThemeRes.color(this, R.attr.visionWarning, night))
         scope.launch {
-            val nightNow = isNightOrEcoVisual()
-            when (val r = api.executeAction(prefs.homelabBaseUrl, prefs.homelabApiKey, action.id)) {
-                is ApiResult.Success -> {
-                    val color = ThemeRes.color(
-                        this@MainActivity,
-                        if (r.data.ok) R.attr.visionSuccess else R.attr.visionDanger,
-                        nightNow
-                    )
-                    showActionFeedback(r.data.message.ifBlank { action.label }, color)
-                    poller?.refreshNow()
+            try {
+                val nightNow = isNightOrEcoVisual()
+                when (val r = api.executeAction(prefs.homelabBaseUrl, prefs.homelabApiKey, action.id)) {
+                    is ApiResult.Success -> {
+                        val color = ThemeRes.color(
+                            this@MainActivity,
+                            if (r.data.ok) R.attr.visionSuccess else R.attr.visionDanger,
+                            nightNow
+                        )
+                        showActionFeedback(r.data.message.ifBlank { action.label }, color)
+                        poller?.refreshNow()
+                    }
+                    is ApiResult.Offline ->
+                        showActionFeedback(r.reason, ThemeRes.color(this@MainActivity, R.attr.visionDanger, nightNow))
+                    is ApiResult.Error ->
+                        showActionFeedback(
+                            "HTTP ${r.code}: ${r.message}",
+                            ThemeRes.color(this@MainActivity, R.attr.visionDanger, nightNow)
+                        )
                 }
-                is ApiResult.Offline ->
-                    showActionFeedback(r.reason, ThemeRes.color(this@MainActivity, R.attr.visionDanger, nightNow))
-                is ApiResult.Error ->
-                    showActionFeedback(
-                        "HTTP ${r.code}: ${r.message}",
-                        ThemeRes.color(this@MainActivity, R.attr.visionDanger, nightNow)
-                    )
+            } finally {
+                inFlightActionIds.remove(action.id)
+                if (!isDestroyed && !isFinishing) {
+                    renderActions(poller?.lastState()?.actions.orEmpty())
+                }
             }
         }
     }

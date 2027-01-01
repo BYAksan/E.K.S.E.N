@@ -65,6 +65,19 @@
         <include android:id="@+id/monitorRam" layout="@layout/item_monitor_metric" />
         <include android:id="@+id/monitorDisk" layout="@layout/item_monitor_metric" />
         <include android:id="@+id/monitorExtra" layout="@layout/item_monitor_metric" />
+
+        <ImageButton
+            android:id="@+id/monitorRemove"
+            style="@style/VisionInteractiveBorderless"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="@string/monitor_remove_cd"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_close"
+            android:visibility="gone"
+            app:tint="?attr/visionTextMuted" />
     </LinearLayout>
 
     <View

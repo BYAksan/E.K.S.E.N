@@ -185,90 +185,107 @@
             android:paddingEnd="12dp">
 
             <LinearLayout
+                android:id="@+id/notificationsHeader"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/notificationsTitle"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:id="@+id/notificationsTitleRow"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/notifications_title"
-                    android:textColor="?attr/visionTextPrimary"
-                    android:textAppearance="@style/TextAppearance.Vision.Body"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/notificationsCountBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:background="?attr/visionBadgeNeutralDrawable"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="3dp"
-                    android:text="0"
-                    android:textColor="?attr/visionTextSecondary"
-                    android:textAppearance="@style/TextAppearance.Vision.Label" />
+                    <TextView
+                        android:id="@+id/notificationsTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/notifications_title"
+                        android:textColor="?attr/visionTextPrimary"
+                        android:textAppearance="@style/TextAppearance.Vision.Body"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/notificationsCriticalBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:background="?attr/visionBadgeNeutralDrawable"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="3dp"
-                    android:textColor="?attr/visionDanger"
-                    android:textAppearance="@style/TextAppearance.Vision.Label"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/notificationsCountBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:background="?attr/visionBadgeNeutralDrawable"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="3dp"
+                        android:text="0"
+                        android:textColor="?attr/visionTextSecondary"
+                        android:textAppearance="@style/TextAppearance.Vision.Label" />
+
+                    <TextView
+                        android:id="@+id/notificationsCriticalBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="?attr/visionBadgeNeutralDrawable"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="3dp"
+                        android:textColor="?attr/visionDanger"
+                        android:textAppearance="@style/TextAppearance.Vision.Label"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/notifFilterRow"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="end"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal">
-    
+
                     <TextView
                         android:id="@+id/btnNotifFilterAll"
                         style="@style/VisionInteractiveRounded"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="48dp"
+                        android:layout_weight="1"
                         android:background="?attr/visionPillActiveDrawable"
+                        android:ellipsize="end"
                         android:gravity="center"
+                        android:maxLines="1"
                         android:minHeight="48dp"
                         android:minWidth="48dp"
                         android:paddingHorizontal="8dp"
                         android:text="@string/notif_filter_all"
                         android:textColor="?attr/visionPillActiveTextColor"
                         android:textAppearance="@style/TextAppearance.Vision.Label" />
-    
+
                     <TextView
                         android:id="@+id/btnNotifFilterHomelab"
                         style="@style/VisionInteractiveRounded"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="48dp"
-                        android:layout_marginStart="16dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
                         android:background="?attr/visionPillInactiveDrawable"
+                        android:ellipsize="end"
                         android:gravity="center"
+                        android:maxLines="1"
                         android:minHeight="48dp"
                         android:minWidth="48dp"
                         android:paddingHorizontal="8dp"
                         android:text="@string/notif_filter_homelab"
                         android:textColor="?attr/visionTextSecondary"
                         android:textAppearance="@style/TextAppearance.Vision.Label" />
-    
+
                     <TextView
                         android:id="@+id/btnNotifFilterWork"
                         style="@style/VisionInteractiveRounded"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="48dp"
-                        android:layout_marginStart="16dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
                         android:background="?attr/visionPillInactiveDrawable"
+                        android:ellipsize="end"
                         android:gravity="center"
+                        android:maxLines="1"
                         android:minHeight="48dp"
                         android:minWidth="48dp"
                         android:paddingHorizontal="8dp"

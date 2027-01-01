@@ -526,6 +526,7 @@ class AppsTabController(
         val color = if (nightActive) nightPrimary() else ThemeRes.color(context, R.attr.visionTextPrimary)
         val iconSize = dp(if (pinned) 64 else 46)
 
+        val isCustom = isCustomShortcut(shortcut)
         val tile = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -534,7 +535,7 @@ class AppsTabController(
             isFocusable = true
             foreground = ThemeRes.selectableForeground(context)
             setOnClickListener { onShortcutClicked(shortcut, resolvedPkg) }
-            if (shortcut.id !in BUILT_IN_IDS && shortcut.category != AppShortcutsRegistry.CATEGORY_HOMELAB) {
+            if (isCustom) {
                 setOnLongClickListener {
                     showDeleteCustomShortcutDialog(shortcut)
                     true
@@ -581,7 +582,37 @@ class AppsTabController(
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
 
-        return tile
+        if (!isCustom) return tile
+
+        val deleteColor = ThemeRes.color(context, R.attr.visionTextMuted, nightActive)
+        val touchSize = dp(48)
+        val iconPad = dp(14)
+        val deleteBtn = ImageButton(context).apply {
+            minimumWidth = touchSize
+            minimumHeight = touchSize
+            background = null
+            foreground = ThemeRes.selectableBorderlessForeground(context)
+            setImageResource(R.drawable.ic_close)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(iconPad, iconPad, iconPad, iconPad)
+            imageTintList = ColorStateList.valueOf(deleteColor)
+            contentDescription = context.getString(R.string.apps_delete_shortcut_cd_fmt, shortcut.title)
+            setOnClickListener { showDeleteCustomShortcutDialog(shortcut) }
+        }
+
+        return FrameLayout(context).apply {
+            addView(
+                tile,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+            addView(
+                deleteBtn,
+                FrameLayout.LayoutParams(touchSize, touchSize, Gravity.TOP or Gravity.END)
+            )
+        }
     }
 
     private fun showAddShortcutDialog() {
@@ -824,5 +855,8 @@ class AppsTabController(
     companion object {
         private const val SCAN_COOLDOWN_MS = 15_000L
         private val BUILT_IN_IDS: Set<String> = setOf("jellyfin", "youtube")
+
+        internal fun isCustomShortcut(shortcut: AppShortcut): Boolean =
+            shortcut.id !in BUILT_IN_IDS && shortcut.category != AppShortcutsRegistry.CATEGORY_HOMELAB
     }
 }

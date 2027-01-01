@@ -3,8 +3,10 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:clickable="false"
-    android:focusable="false"
+    android:background="?android:attr/selectableItemBackground"
+    android:clickable="true"
+    android:focusable="true"
+    android:minHeight="48dp"
     android:orientation="horizontal"
     android:paddingVertical="6dp">
 
@@ -43,6 +45,21 @@
             android:maxLines="1"
             android:textColor="?attr/visionTextBody"
             android:textAppearance="@style/TextAppearance.Vision.Label" />
+
+        <TextView
+            android:id="@+id/notifWorkAction"
+            style="@style/VisionInteractiveRounded"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:paddingHorizontal="12dp"
+            android:text="@string/notif_work_focus_action"
+            android:textAppearance="@style/TextAppearance.Vision.Label"
+            android:textColor="?attr/visionAccent"
+            android:visibility="gone" />
     </LinearLayout>
 
     <TextView

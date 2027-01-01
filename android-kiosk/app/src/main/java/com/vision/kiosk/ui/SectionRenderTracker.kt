@@ -38,7 +38,8 @@ class SectionRenderTracker {
     )
 
     data class ActionsSnapshot(
-        val actions: List<ActionItem>
+        val actions: List<ActionItem>,
+        val inFlightActionIds: Set<String> = emptySet()
     )
 
     data class HealthSnapshot(
