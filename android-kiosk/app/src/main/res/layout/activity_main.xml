@@ -62,6 +62,7 @@
         android:background="#66000000"
         android:clickable="true"
         android:contentDescription="@string/rail_close_cd"
+        android:focusable="true"
         android:visibility="gone" />
 
     <!-- Yan ray kapalıyken sol kenarda düşük görsel ağırlıklı açma tutamacı -->

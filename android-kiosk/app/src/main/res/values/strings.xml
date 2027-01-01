@@ -24,6 +24,7 @@
     <string name="settings_cd">Ayarlar ekranını aç</string>
     <string name="rail_open_cd">Yan menüyü aç</string>
     <string name="rail_close_cd">Yan menüyü kapat</string>
+    <string name="rail_pane_title">Yan menü</string>
 
     <!-- MagicMirror -->
     <string name="cancel">İptal</string>
