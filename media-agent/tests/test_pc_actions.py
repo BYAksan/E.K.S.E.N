@@ -148,3 +148,114 @@ def test_windows_focus_window_declares_64bit_hwnd_argtypes(monkeypatch: pytest.M
     assert fake_user32.ShowWindow.argtypes == [wintypes.HWND, ctypes.c_int]
     assert fake_user32.SetForegroundWindow.argtypes == [wintypes.HWND]
     assert fake_user32.EnumWindows.restype is wintypes.BOOL
+
+
+@pytest.mark.parametrize("tool", ["kdotool", "xdotool"])
+def test_focus_window_search_tool_returns_none_when_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    tool: str,
+) -> None:
+    calls: list[list[str]] = []
+
+    monkeypatch.setattr(pc.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(
+        pc.subprocess,
+        "run",
+        lambda argv, **_kwargs: calls.append(argv) or subprocess.CompletedProcess(argv, 0, stdout="123\n"),
+    )
+    monkeypatch.setenv("XDG_SESSION_TYPE", "wayland" if tool == "kdotool" else "x11")
+
+    assert pc._focus_window_with_search_tool(tool, ("Microsoft Teams",)) is None
+    if tool == "kdotool":
+        assert pc._linux_focus_window_wayland(("Microsoft Teams",)) is None
+    else:
+        assert pc._linux_focus_window(("Microsoft Teams",)) is None
+    assert calls == []
+
+
+@pytest.mark.parametrize("tool", ["kdotool", "xdotool"])
+def test_linux_focus_window_search_tool_skips_blank_patterns_and_activates_first_wid(
+    monkeypatch: pytest.MonkeyPatch,
+    tool: str,
+) -> None:
+    calls: list[tuple[list[str], bool, float | None]] = []
+
+    monkeypatch.setattr(pc.shutil, "which", lambda name: f"/usr/bin/{name}" if name == tool else None)
+    monkeypatch.setenv("XDG_SESSION_TYPE", "wayland" if tool == "kdotool" else "x11")
+
+    def fake_run(argv: list[str], shell: bool = False, timeout: float | None = None, **_kwargs):
+        calls.append((argv, shell, timeout))
+        if argv[1:3] == ["search", "--name"]:
+            return subprocess.CompletedProcess(argv, 0, stdout="\n  101  \n202\n")
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(pc.subprocess, "run", fake_run)
+
+    focus = pc._linux_focus_window_wayland if tool == "kdotool" else pc._linux_focus_window
+    matched = focus(("", "   ", "Microsoft Teams", "Teams"))
+
+    assert matched == "Microsoft Teams"
+    assert calls == [
+        ([f"/usr/bin/{tool}", "search", "--name", "Microsoft Teams"], False, pc._SUBPROCESS_TIMEOUT_SEC),
+        ([f"/usr/bin/{tool}", "windowactivate", "101"], False, pc._SUBPROCESS_TIMEOUT_SEC),
+    ]
+
+
+@pytest.mark.parametrize("tool", ["kdotool", "xdotool"])
+def test_linux_focus_window_search_tool_continues_after_errors_and_empty_stdout(
+    monkeypatch: pytest.MonkeyPatch,
+    tool: str,
+) -> None:
+    calls: list[list[str]] = []
+
+    monkeypatch.setattr(pc.shutil, "which", lambda name: f"/usr/bin/{name}" if name == tool else None)
+    monkeypatch.setenv("XDG_SESSION_TYPE", "wayland" if tool == "kdotool" else "x11")
+
+    def fake_run(argv: list[str], shell: bool = False, **_kwargs):
+        assert shell is False
+        calls.append(argv)
+        if argv[1:3] == ["search", "--name"]:
+            pattern = argv[3]
+            if pattern == "timeout_pat":
+                raise subprocess.TimeoutExpired(argv, pc._SUBPROCESS_TIMEOUT_SEC)
+            if pattern == "oserror_pat":
+                raise OSError("exec failed")
+            if pattern == "nonzero_pat":
+                return subprocess.CompletedProcess(argv, 1, stdout="999\n")
+            if pattern == "empty_stdout_pat":
+                return subprocess.CompletedProcess(argv, 0, stdout="  \n\t\n")
+            if pattern == "activate_fail_pat":
+                return subprocess.CompletedProcess(argv, 0, stdout="303\n")
+            if pattern == "ok_pat":
+                return subprocess.CompletedProcess(argv, 0, stdout="404\n505\n")
+        if argv[1] == "windowactivate":
+            rc = 1 if argv[2] == "303" else 0
+            return subprocess.CompletedProcess(argv, rc)
+        raise AssertionError(f"Unexpected command: {argv}")
+
+    monkeypatch.setattr(pc.subprocess, "run", fake_run)
+
+    focus = pc._linux_focus_window_wayland if tool == "kdotool" else pc._linux_focus_window
+    matched = focus(
+        (
+            "timeout_pat",
+            "oserror_pat",
+            "nonzero_pat",
+            "empty_stdout_pat",
+            "activate_fail_pat",
+            "ok_pat",
+        )
+    )
+
+    assert matched == "ok_pat"
+    assert calls == [
+        [f"/usr/bin/{tool}", "search", "--name", "timeout_pat"],
+        [f"/usr/bin/{tool}", "search", "--name", "oserror_pat"],
+        [f"/usr/bin/{tool}", "search", "--name", "nonzero_pat"],
+        [f"/usr/bin/{tool}", "search", "--name", "empty_stdout_pat"],
+        [f"/usr/bin/{tool}", "search", "--name", "activate_fail_pat"],
+        [f"/usr/bin/{tool}", "windowactivate", "303"],
+        [f"/usr/bin/{tool}", "search", "--name", "ok_pat"],
+        [f"/usr/bin/{tool}", "windowactivate", "404"],
+    ]
+
