@@ -8,13 +8,13 @@ import hashlib
 import http.server
 import io
 import socket
-import threading
 import time
 import urllib.parse
 from pathlib import Path
 
 from PIL import Image
 
+from tests.helpers import local_http_server, make_png_handler
 from vision_media_agent import artwork as artwork_mod
 from vision_media_agent.artwork import (
     MAX_ART_B64_BYTES,
@@ -275,35 +275,23 @@ def test_resolve_artwork_http_caching_404_and_timeout() -> None:
     png_bytes = _make_png_bytes(640, 360, "RGB", (15, 140, 220))
     request_counts = {"/ok.png": 0, "/missing.png": 0, "/slow.png": 0}
 
-    class _Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            request_counts[self.path] = request_counts.get(self.path, 0) + 1
-            if self.path == "/ok.png":
-                self.send_response(200)
-                self.send_header("Content-Type", "image/png")
-                self.send_header("Content-Length", str(len(png_bytes)))
-                self.end_headers()
-                self.wfile.write(png_bytes)
-            elif self.path == "/slow.png":
-                time.sleep(0.5)
-                try:
-                    self.send_response(200)
-                    self.end_headers()
-                except BrokenPipeError:
-                    pass
-            else:
-                self.send_response(404)
-                self.end_headers()
+    def _handle_get(req: http.server.BaseHTTPRequestHandler) -> bool:
+        request_counts[req.path] = request_counts.get(req.path, 0) + 1
+        if req.path == "/ok.png":
+            return False
+        if req.path == "/slow.png":
+            time.sleep(0.5)
+            try:
+                req.send_response(200)
+                req.end_headers()
+            except BrokenPipeError:
+                pass
+            return True
+        req.send_response(404)
+        req.end_headers()
+        return True
 
-        def log_message(self, format: str, *args: object) -> None:
-            return None
-
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    port = server.server_address[1]
-
-    try:
+    with local_http_server(make_png_handler(png_bytes, on_get=_handle_get)) as port:
         processor = ArtworkProcessor(http_timeout=0.15, negative_ttl=5.0, allow_private_hosts=True)
 
         ok_snap = MediaSnapshot(
@@ -344,9 +332,6 @@ def test_resolve_artwork_http_caching_404_and_timeout() -> None:
             art_url=f"http://127.0.0.1:{port}/slow.png",
         )
         assert asyncio.run(processor.resolve_artwork(slow_snap)) == ("", None)
-    finally:
-        server.shutdown()
-        server.server_close()
 
 
 def test_is_public_ip_rejects_non_public_and_ipv4_mapped_ranges() -> None:
@@ -388,32 +373,19 @@ def test_default_processor_rejects_loopback_ssrf_unc_and_outside_file_urls(tmp_p
     png_bytes = _make_png_bytes(320, 320, "RGB", (50, 150, 90))
     received_paths: list[str] = []
 
-    class _Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            received_paths.append(self.path)
-            if self.path == "/redirect-to-internal":
-                self.send_response(302)
-                self.send_header("Location", f"http://127.0.0.1:{self.server.server_address[1]}/ssrf-marker")
-                self.end_headers()
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", "image/png")
-            self.send_header("Content-Length", str(len(png_bytes)))
-            self.end_headers()
-            self.wfile.write(png_bytes)
-
-        def log_message(self, format: str, *args: object) -> None:
-            return None
-
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    port = server.server_address[1]
+    def _handle_get(req: http.server.BaseHTTPRequestHandler) -> bool:
+        received_paths.append(req.path)
+        if req.path == "/redirect-to-internal":
+            req.send_response(302)
+            req.send_header("Location", f"http://127.0.0.1:{req.server.server_address[1]}/ssrf-marker")
+            req.end_headers()
+            return True
+        return False
 
     canary_file = tmp_path / "canary.png"
     canary_file.write_bytes(png_bytes)
 
-    try:
+    with local_http_server(make_png_handler(png_bytes, on_get=_handle_get)) as port:
         processor = ArtworkProcessor(http_timeout=2.0, negative_ttl=1.0)
 
         ssrf_snap = MediaSnapshot(
@@ -460,115 +432,66 @@ def test_default_processor_rejects_loopback_ssrf_unc_and_outside_file_urls(tmp_p
             art_url=canary_file.as_uri(),
         )
         assert asyncio.run(processor.resolve_artwork(outside_file_snap)) == ("", None)
-    finally:
-        server.shutdown()
-        server.server_close()
 
 
 def test_http_redirects_validate_target_ip_scheme_and_hop_limit(monkeypatch) -> None:
     png_bytes = _make_png_bytes(320, 320, "RGB", (90, 60, 210))
     internal_hits: list[str] = []
 
-    class _InternalHandler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            internal_hits.append(self.path)
-            self.send_response(200)
-            self.send_header("Content-Type", "image/png")
-            self.send_header("Content-Length", str(len(png_bytes)))
-            self.end_headers()
-            self.wfile.write(png_bytes)
+    internal_handler = make_png_handler(png_bytes, on_get=lambda req: internal_hits.append(req.path))
+    with local_http_server(internal_handler) as internal_port:
+        redirects = {
+            "/to-loopback": f"http://127.0.0.1:{internal_port}/secret",
+            "/to-file": "file:///etc/passwd",
+            "/hop1": "/hop2",
+            "/hop2": "/hop3",
+            "/hop3": "/hop4",
+            "/hop4": "/ok.png",
+            "/short-hop": "/ok.png",
+        }
 
-        def log_message(self, format: str, *args: object) -> None:
-            return None
+        def _handle_public(req: http.server.BaseHTTPRequestHandler) -> bool:
+            if req.path in redirects:
+                req.send_response(302)
+                req.send_header("Location", redirects[req.path])
+                req.end_headers()
+                return True
+            if req.path == "/ok.png":
+                return False
+            req.send_response(404)
+            req.end_headers()
+            return True
 
-    internal_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _InternalHandler)
-    internal_port = internal_server.server_address[1]
-
-    class _PublicHandler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            if self.path == "/to-loopback":
-                self.send_response(302)
-                self.send_header("Location", f"http://127.0.0.1:{internal_port}/secret")
-                self.end_headers()
-            elif self.path == "/to-file":
-                self.send_response(302)
-                self.send_header("Location", "file:///etc/passwd")
-                self.end_headers()
-            elif self.path == "/hop1":
-                self.send_response(302)
-                self.send_header("Location", "/hop2")
-                self.end_headers()
-            elif self.path == "/hop2":
-                self.send_response(302)
-                self.send_header("Location", "/hop3")
-                self.end_headers()
-            elif self.path == "/hop3":
-                self.send_response(302)
-                self.send_header("Location", "/hop4")
-                self.end_headers()
-            elif self.path == "/hop4":
-                self.send_response(302)
-                self.send_header("Location", "/ok.png")
-                self.end_headers()
-            elif self.path == "/short-hop":
-                self.send_response(302)
-                self.send_header("Location", "/ok.png")
-                self.end_headers()
-            elif self.path == "/ok.png":
-                self.send_response(200)
-                self.send_header("Content-Type", "image/png")
-                self.send_header("Content-Length", str(len(png_bytes)))
-                self.end_headers()
-                self.wfile.write(png_bytes)
-            else:
-                self.send_response(404)
-                self.end_headers()
-
-        def log_message(self, format: str, *args: object) -> None:
-            return None
-
-    public_server = http.server.ThreadingHTTPServer(("127.0.0.2", 0), _PublicHandler)
-    public_port = public_server.server_address[1]
-
-    t1 = threading.Thread(target=internal_server.serve_forever, daemon=True)
-    t2 = threading.Thread(target=public_server.serve_forever, daemon=True)
-    t1.start()
-    t2.start()
-
-    real_is_public = artwork_mod._is_public_ip
-    monkeypatch.setattr(
-        artwork_mod,
-        "_is_public_ip",
-        lambda raw_ip: True if raw_ip == "127.0.0.2" else real_is_public(raw_ip),
-    )
-
-    try:
-        processor = ArtworkProcessor(http_timeout=2.0, negative_ttl=1.0, max_redirects=3)
-
-        def _snap(path: str) -> MediaSnapshot:
-            return MediaSnapshot(
-                status="playing",
-                media_kind="music",
-                aspect="1:1",
-                app="Spotify",
-                title="Redirect Test",
-                artist="Test",
-                art_url=f"http://127.0.0.2:{public_port}{path}",
+        public_handler = make_png_handler(png_bytes, on_get=_handle_public)
+        with local_http_server(public_handler, host="127.0.0.2") as public_port:
+            real_is_public = artwork_mod._is_public_ip
+            monkeypatch.setattr(
+                artwork_mod,
+                "_is_public_ip",
+                lambda raw_ip: True if raw_ip == "127.0.0.2" else real_is_public(raw_ip),
             )
 
-        assert asyncio.run(processor.resolve_artwork(_snap("/to-loopback"))) == ("", None)
-        assert internal_hits == []
-        assert asyncio.run(processor.resolve_artwork(_snap("/to-file"))) == ("", None)
-        assert asyncio.run(processor.resolve_artwork(_snap("/hop1"))) == ("", None)
+            processor = ArtworkProcessor(http_timeout=2.0, negative_ttl=1.0, max_redirects=3)
 
-        ok_hash, ok_b64 = asyncio.run(processor.resolve_artwork(_snap("/short-hop")))
-        assert len(ok_hash) == 64
-        assert ok_b64 is not None
-    finally:
-        public_server.shutdown()
-        public_server.server_close()
-        internal_server.shutdown()
-        internal_server.server_close()
+            def _snap(path: str) -> MediaSnapshot:
+                return MediaSnapshot(
+                    status="playing",
+                    media_kind="music",
+                    aspect="1:1",
+                    app="Spotify",
+                    title="Redirect Test",
+                    artist="Test",
+                    art_url=f"http://127.0.0.2:{public_port}{path}",
+                )
+
+            assert asyncio.run(processor.resolve_artwork(_snap("/to-loopback"))) == ("", None)
+            assert internal_hits == []
+            assert asyncio.run(processor.resolve_artwork(_snap("/to-file"))) == ("", None)
+            assert asyncio.run(processor.resolve_artwork(_snap("/hop1"))) == ("", None)
+
+            ok_hash, ok_b64 = asyncio.run(processor.resolve_artwork(_snap("/short-hop")))
+            assert len(ok_hash) == 64
+            assert ok_b64 is not None
 
 
 def test_file_url_blocks_symlink_escape_and_enforces_size_limit(tmp_path: Path) -> None:
@@ -619,29 +542,14 @@ def test_allowed_http_hosts_and_host_header_preservation(monkeypatch) -> None:
     png_bytes = _make_png_bytes(240, 240, "RGB", (200, 120, 40))
     seen_hosts: list[str | None] = []
 
-    class _Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            seen_hosts.append(self.headers.get("Host"))
-            self.send_response(200)
-            self.send_header("Content-Type", "image/png")
-            self.send_header("Content-Length", str(len(png_bytes)))
-            self.end_headers()
-            self.wfile.write(png_bytes)
-
-        def log_message(self, format: str, *args: object) -> None:
-            return None
-
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    port = server.server_address[1]
+    handler = make_png_handler(png_bytes, on_get=lambda req: seen_hosts.append(req.headers.get("Host")))
 
     def _fake_getaddrinfo(host: str, p: int, *args, **kwargs):
         return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("127.0.0.1", int(p)))]
 
     monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo)
 
-    try:
+    with local_http_server(handler) as port:
         processor = ArtworkProcessor(
             http_timeout=2.0,
             negative_ttl=1.0,
@@ -674,9 +582,6 @@ def test_allowed_http_hosts_and_host_header_preservation(monkeypatch) -> None:
         )
         assert asyncio.run(processor.resolve_artwork(blocked_snap)) == ("", None)
         assert len(seen_hosts) == 1
-    finally:
-        server.shutdown()
-        server.server_close()
 
 
 def test_chrome_mpris_cover_in_temp_dir_is_readable(tmp_path, monkeypatch) -> None:
