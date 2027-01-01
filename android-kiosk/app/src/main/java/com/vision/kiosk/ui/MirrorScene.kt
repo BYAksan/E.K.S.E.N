@@ -16,6 +16,7 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -28,8 +29,10 @@ import com.vision.kiosk.databinding.LayoutMagicMirrorBinding
 import com.vision.kiosk.model.VisionTheme
 import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.random.Random
 
 /**
@@ -82,11 +85,49 @@ object MirrorScene {
         }
     }
 
+    internal const val PREVIEW_CACHE_MAX_BYTES = 6 * 1024 * 1024
+
     private var cache: Pair<String, Bitmap>? = null
     private val applyGuard = ApplyGuard()
 
-    fun drawable(context: Context, theme: VisionTheme, width: Int = 402, height: Int = 240): Drawable =
-        BitmapDrawable(context.resources, render(context, theme, width, height).also {
+    private val previewCache: LruCache<String, Bitmap> by lazy {
+        object : LruCache<String, Bitmap>(PREVIEW_CACHE_MAX_BYTES) {
+            override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount.coerceAtLeast(1)
+        }
+    }
+
+    private val previewPosterDateCache = PosterDateCache()
+
+    internal fun usesFullscreenBitmap(theme: VisionTheme): Boolean =
+        has(theme) && theme != VisionTheme.POSTER
+
+    internal fun previewCacheKey(
+        theme: VisionTheme,
+        width: Int,
+        height: Int,
+        dayKeyProvider: () -> String = ::today
+    ): String {
+        val w = width.coerceAtLeast(1)
+        val h = height.coerceAtLeast(1)
+        return if (theme == VisionTheme.POSTER) {
+            "${theme.key}-${w}x${h}-${dayKeyProvider()}"
+        } else {
+            "${theme.key}-${w}x${h}"
+        }
+    }
+
+    fun drawable(context: Context, theme: VisionTheme, width: Int = 402, height: Int = 240): Drawable {
+        val w = width.coerceAtLeast(1)
+        val h = height.coerceAtLeast(1)
+        val key = previewCacheKey(theme, w, h)
+        val bitmap = previewCache.get(key) ?: renderPreview(context, theme, w, h).also {
+            previewCache.put(key, it)
+        }
+        return BitmapDrawable(context.resources, bitmap)
+    }
+
+    private fun renderPreview(context: Context, theme: VisionTheme, width: Int, height: Int): Bitmap =
+        render(context, theme, width, height).also {
             if (SceneMotion.moves(theme)) {
                 val canvas = Canvas(it)
                 canvas.scale(it.width / W, it.height / H)
@@ -97,7 +138,7 @@ object MirrorScene {
                 canvas.scale(it.width / W, it.height / H)
                 FaceArt(context, theme).draw(canvas, FaceArt.SAMPLE)
             }
-        })
+        }
 
     /** Ayna ekranına sahneyi, saat ışığını ve şerit renklerini uygular. */
     fun apply(mm: LayoutMagicMirrorBinding, theme: VisionTheme, night: Boolean) {
@@ -117,14 +158,17 @@ object MirrorScene {
         val show = has(theme) && !night
         mm.mmScene.visibility = if (show) View.VISIBLE else View.GONE
         if (show) {
-            val key = "${theme.key}-${m.widthPixels}x${m.heightPixels}-$day"
-            val bitmap = cache?.takeIf { it.first == key }?.second
-                ?: render(context, theme, m.widthPixels, m.heightPixels).also { cache = key to it }
-            // Sol menü açılınca alan daralır; yuvarlaklar ezilmesin diye sahne esnetilmez.
-            mm.mmScene.background = when (theme) {
-                VisionTheme.POSTER -> PosterDrawable(context)
-                VisionTheme.MOON, VisionTheme.DUNE -> RightAnchored(bitmap)
-                else -> BitmapDrawable(context.resources, bitmap)
+            if (!usesFullscreenBitmap(theme)) {
+                mm.mmScene.background = PosterDrawable(context)
+            } else {
+                val key = "${theme.key}-${m.widthPixels}x${m.heightPixels}-$day"
+                val bitmap = cache?.takeIf { it.first == key }?.second
+                    ?: render(context, theme, m.widthPixels, m.heightPixels).also { cache = key to it }
+                // Sol menü açılınca alan daralır; yuvarlaklar ezilmesin diye sahne esnetilmez.
+                mm.mmScene.background = when (theme) {
+                    VisionTheme.MOON, VisionTheme.DUNE -> RightAnchored(bitmap)
+                    else -> BitmapDrawable(context.resources, bitmap)
+                }
             }
         } else {
             mm.mmScene.background = null
@@ -398,13 +442,87 @@ object MirrorScene {
         override fun getOpacity() = PixelFormat.OPAQUE
     }
 
+    /** Afiş tarih metinlerini takvim gününe göre önbellekler; aynı gün içinde yeni nesne ayırmaz. */
+    internal class PosterDateCache(
+        private val nowMillis: () -> Long = System::currentTimeMillis,
+        private val timeZoneProvider: () -> TimeZone = TimeZone::getDefault
+    ) {
+        private val locale = Locale("tr", "TR")
+        private val dayNameFormat = SimpleDateFormat("EEEE", locale)
+        private val dayNumberFormat = SimpleDateFormat("d", locale)
+        private val calendar = Calendar.getInstance()
+        private val reusableDate = Date()
+
+        private var cachedYear = -1
+        private var cachedDayOfYear = -1
+
+        var dayName: String = ""
+            private set
+        var dayNumber: String = ""
+            private set
+        var formatCount: Int = 0
+            private set
+
+        fun refreshIfNeeded(nowMs: Long = nowMillis()) {
+            val tz = timeZoneProvider()
+            if (calendar.timeZone != tz) {
+                calendar.timeZone = tz
+                dayNameFormat.timeZone = tz
+                dayNumberFormat.timeZone = tz
+            }
+            calendar.timeInMillis = nowMs
+            val year = calendar.get(Calendar.YEAR)
+            val dayOfYear = calendar.get(Calendar.DAY_OF_YEAR)
+            if (year != cachedYear || dayOfYear != cachedDayOfYear) {
+                cachedYear = year
+                cachedDayOfYear = dayOfYear
+                reusableDate.time = nowMs
+                dayName = dayNameFormat.format(reusableDate)
+                dayNumber = dayNumberFormat.format(reusableDate)
+                formatCount++
+            }
+        }
+    }
+
     /** Afiş her genişlikte yeniden yerleşir: daire ve çizgiler sağ kenarla birlikte kayar. */
-    private class PosterDrawable(private val context: Context) : Drawable() {
+    private class PosterDrawable(context: Context) : Drawable() {
+        private val bgColor = c("#F2F1EC")
+        private val sunPaint = paint(c("#C8331F"))
+        private val gridLinePaint = paint(c("#15161A")).apply { alpha = 20 }
+        private val ruleLinePaint = paint(c("#15161A"))
+        private val jost = ResourcesCompat.getFont(context, R.font.jost)
+        private val dayNamePaint = paint(c("#FFF4EA")).apply {
+            typeface = jost
+            textAlign = Paint.Align.CENTER
+            textSize = 32f
+            fontVariationSettings = "'wght' 300"
+        }
+        private val dayNumberPaint = paint(c("#FFF4EA")).apply {
+            typeface = jost
+            textAlign = Paint.Align.CENTER
+            textSize = 96f
+            fontVariationSettings = "'wght' 600"
+        }
+        private val dateCache = PosterDateCache()
+
         override fun draw(canvas: Canvas) {
             val scale = bounds.height() / H
+            if (scale <= 0f) return
+            dateCache.refreshIfNeeded()
             canvas.save()
             canvas.scale(scale, scale)
-            poster(context, canvas, bounds.width() / scale)
+            drawPoster(
+                canvas = canvas,
+                w = bounds.width() / scale,
+                bgColor = bgColor,
+                sunPaint = sunPaint,
+                gridLinePaint = gridLinePaint,
+                ruleLinePaint = ruleLinePaint,
+                dayNamePaint = dayNamePaint,
+                dayNumberPaint = dayNumberPaint,
+                dayName = dateCache.dayName,
+                dayNumber = dateCache.dayNumber
+            )
             canvas.restore()
         }
         override fun setAlpha(alpha: Int) = Unit
@@ -413,30 +531,57 @@ object MirrorScene {
         override fun getOpacity() = PixelFormat.OPAQUE
     }
 
-    private fun poster(context: Context, canvas: Canvas, w: Float = W) {
+    private fun drawPoster(
+        canvas: Canvas,
+        w: Float,
+        bgColor: Int,
+        sunPaint: Paint,
+        gridLinePaint: Paint,
+        ruleLinePaint: Paint,
+        dayNamePaint: Paint,
+        dayNumberPaint: Paint,
+        dayName: String,
+        dayNumber: String
+    ) {
         val sun = w - 226f
-        canvas.drawColor(c("#F2F1EC"))
-        canvas.drawCircle(sun, 270f, 162f, paint(c("#C8331F")))
-        val line = paint(c("#15161A")).apply { alpha = 20 }
+        canvas.drawColor(bgColor)
+        canvas.drawCircle(sun, 270f, 162f, sunPaint)
         var x = 48f
         while (x < w) {
-            canvas.drawRect(x, 0f, x + 1f, H, line)
+            canvas.drawRect(x, 0f, x + 1f, H, gridLinePaint)
             x += 103f
         }
-        line.alpha = 255
-        canvas.drawRect(48f, 80f, w - 48f, 83f, line)
+        canvas.drawRect(48f, 80f, w - 48f, 83f, ruleLinePaint)
         // Alttaki çizgi, günlük cetvelin üstündeki sıradaki iş yazısından yukarıda kalmalı.
-        canvas.drawRect(48f, 448f, w - 48f, 449f, line)
-        val text = paint(c("#FFF4EA")).apply {
-            typeface = ResourcesCompat.getFont(context, R.font.jost)
-            textAlign = Paint.Align.CENTER
-        }
-        val tr = Locale("tr", "TR")
-        text.textSize = 32f
-        text.fontVariationSettings = "'wght' 300"
-        canvas.drawText(SimpleDateFormat("EEEE", tr).format(Date()), sun, 246f, text)
-        text.textSize = 96f
-        text.fontVariationSettings = "'wght' 600"
-        canvas.drawText(SimpleDateFormat("d", tr).format(Date()), sun, 336f, text)
+        canvas.drawRect(48f, 448f, w - 48f, 449f, ruleLinePaint)
+        canvas.drawText(dayName, sun, 246f, dayNamePaint)
+        canvas.drawText(dayNumber, sun, 336f, dayNumberPaint)
+    }
+
+    private fun poster(context: Context, canvas: Canvas, w: Float = W) {
+        val jost = ResourcesCompat.getFont(context, R.font.jost)
+        previewPosterDateCache.refreshIfNeeded()
+        drawPoster(
+            canvas = canvas,
+            w = w,
+            bgColor = c("#F2F1EC"),
+            sunPaint = paint(c("#C8331F")),
+            gridLinePaint = paint(c("#15161A")).apply { alpha = 20 },
+            ruleLinePaint = paint(c("#15161A")),
+            dayNamePaint = paint(c("#FFF4EA")).apply {
+                typeface = jost
+                textAlign = Paint.Align.CENTER
+                textSize = 32f
+                fontVariationSettings = "'wght' 300"
+            },
+            dayNumberPaint = paint(c("#FFF4EA")).apply {
+                typeface = jost
+                textAlign = Paint.Align.CENTER
+                textSize = 96f
+                fontVariationSettings = "'wght' 600"
+            },
+            dayName = previewPosterDateCache.dayName,
+            dayNumber = previewPosterDateCache.dayNumber
+        )
     }
 }

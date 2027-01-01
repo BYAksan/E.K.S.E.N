@@ -155,6 +155,7 @@ class SettingsActivity : AppCompatActivity() {
     )
 
     private lateinit var createdTheme: VisionTheme
+    private val startRenderGuard = SettingsStartRenderGuard()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = VisionPrefs.get(this)
@@ -175,6 +176,7 @@ class SettingsActivity : AppCompatActivity() {
 
         setupRail()
         render()
+        startRenderGuard.onCreateRendered()
         ThemeRes.applyMonospaceIfNeeded(this, binding.root)
         applyNightBrightness()
     }
@@ -189,7 +191,7 @@ class SettingsActivity : AppCompatActivity() {
         super.onStart()
         MediaHostRuntime.attach(this, prefs, mediaListener)
         batteryMonitor.start()
-        render()
+        if (startRenderGuard.shouldRenderOnStart()) render()
     }
 
     override fun onResume() {
@@ -211,6 +213,7 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        startRenderGuard.onStop()
         batteryMonitor.stop()
         MediaHostRuntime.detach(mediaListener)
     }
