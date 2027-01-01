@@ -133,10 +133,10 @@ def test_process_artwork_calls_b64encode_only_once_during_quality_stepdown(monke
     jpeg_calls = 0
     b64_calls = 0
 
-    def _counting_jpeg(img: Image.Image, quality: int) -> bytes:
+    def _counting_jpeg(img: Image.Image, quality: int, *, optimize: bool = False) -> bytes:
         nonlocal jpeg_calls
         jpeg_calls += 1
-        return orig_encode_jpeg(img, quality)
+        return orig_encode_jpeg(img, quality, optimize=optimize)
 
     def _counting_b64(data: bytes) -> bytes:
         nonlocal b64_calls
@@ -156,6 +156,87 @@ def test_process_artwork_calls_b64encode_only_once_during_quality_stepdown(monke
     b64_calls = 0
     assert process_artwork_bytes(raw, aspect="16:9", max_art_b64_bytes=100) is None
     assert b64_calls == 0
+
+
+def test_process_artwork_skips_exif_transpose_when_not_rotated(monkeypatch) -> None:
+    transpose_calls = 0
+    orig_transpose = artwork_mod.ImageOps.exif_transpose
+
+    def _spy_transpose(img: Image.Image) -> Image.Image:
+        nonlocal transpose_calls
+        transpose_calls += 1
+        return orig_transpose(img)
+
+    monkeypatch.setattr(artwork_mod.ImageOps, "exif_transpose", _spy_transpose)
+
+    # PNG without EXIF should skip exif_transpose and still decode/resize cleanly.
+    png_raw = _make_png_bytes(800, 450, "RGB", (30, 90, 150))
+    res_png = process_artwork_bytes(png_raw, aspect="16:9")
+    assert res_png is not None
+    assert transpose_calls == 0
+
+    # JPEG with EXIF Orientation=1 should also skip exif_transpose.
+    img = Image.new("RGB", (400, 200), (100, 150, 200))
+    exif_normal = Image.Exif()
+    exif_normal[0x0112] = 1
+    buf_normal = io.BytesIO()
+    img.save(buf_normal, format="JPEG", exif=exif_normal)
+    res_normal = process_artwork_bytes(buf_normal.getvalue(), aspect="1:1")
+    assert res_normal is not None
+    assert transpose_calls == 0
+
+    # JPEG with EXIF Orientation=6 must invoke exif_transpose and rotate to 200x400.
+    exif_rot = Image.Exif()
+    exif_rot[0x0112] = 6
+    buf_rot = io.BytesIO()
+    img.save(buf_rot, format="JPEG", exif=exif_rot)
+    res_rot = process_artwork_bytes(buf_rot.getvalue(), aspect="1:1")
+    assert res_rot is not None
+    assert transpose_calls == 1
+    with Image.open(io.BytesIO(base64.b64decode(res_rot[1]))) as decoded:
+        assert decoded.size == (200, 400)
+
+
+def test_process_artwork_uses_single_pass_jpeg_and_optimize_fallback(monkeypatch) -> None:
+    calls: list[tuple[tuple[int, int], int, bool]] = []
+    orig_encode = artwork_mod._encode_jpeg_bytes
+
+    def _recording_encode(img: Image.Image, quality: int, *, optimize: bool = False) -> bytes:
+        calls.append((img.size, quality, optimize))
+        return orig_encode(img, quality, optimize=optimize)
+
+    monkeypatch.setattr(artwork_mod, "_encode_jpeg_bytes", _recording_encode)
+
+    # Normal image fits on the first single-pass attempt (optimize=False).
+    normal_raw = _make_png_bytes(640, 360, "RGB", (50, 120, 200))
+    res_normal = process_artwork_bytes(normal_raw, aspect="16:9")
+    assert res_normal is not None
+    assert calls == [((640, 360), artwork_mod.JPEG_QUALITY, False)]
+
+    # When single-pass candidates all exceed the cap, the final fallback triggers optimize=True at quality=50.
+    noisy = Image.effect_noise((480, 270), 100.0).convert("RGB")
+    buf = io.BytesIO()
+    noisy.save(buf, format="PNG")
+    noisy_raw = buf.getvalue()
+
+    calls.clear()
+    assert process_artwork_bytes(noisy_raw, aspect="16:9", max_art_b64_bytes=100) is None
+    assert len(calls) == 9
+    assert all(opt is False for _, _, opt in calls[:-1])
+    assert calls[-1] == ((240, 135), 50, True)
+
+    # Verify the optimize=True fallback rescues an image whose single-pass q=50 output is just above the cap.
+    shrunk_half = noisy.resize((240, 135), Image.Resampling.LANCZOS)
+    single_pass_b64_len = 4 * ((len(orig_encode(shrunk_half, 50, optimize=False)) + 2) // 3)
+    optimized_b64_len = 4 * ((len(orig_encode(shrunk_half, 50, optimize=True)) + 2) // 3)
+    assert optimized_b64_len < single_pass_b64_len
+
+    calls.clear()
+    rescued = process_artwork_bytes(noisy_raw, aspect="16:9", max_art_b64_bytes=optimized_b64_len)
+    assert rescued is not None
+    assert len(rescued[1].encode("ascii")) <= optimized_b64_len
+    assert all(opt is False for _, _, opt in calls[:-1])
+    assert calls[-1] == ((240, 135), 50, True)
 
 
 def test_resolve_artwork_file_url_and_missing_file(tmp_path: Path) -> None:
