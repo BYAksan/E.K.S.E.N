@@ -20,6 +20,8 @@ from collections import Counter
 import pytest
 
 from helpers import (
+    unsigned,
+    send_auth,
     ALL_FEATURE_IDS,
     ANDROID_HOME,
     ANDROID_ROOT,
@@ -145,7 +147,7 @@ def test_selfcheck_reference_tablet_server_ndjson_roundtrip(ref_server):
     # Auth + State + Cmd + Ping/Pong
     with socket.create_connection(("127.0.0.1", ref_server.port), timeout=5.0) as s2:
         s2.settimeout(5.0)
-        s2.sendall((json.dumps({"type": "auth", "device_id": "sc-1", "device_name": "SelfCheck", "token": paired["token"]}) + "\n").encode())
+        send_auth(s2, "sc-1", "SelfCheck", paired["token"])
         s2.sendall(b'{"type":"ping"}\n')
         pong = json.loads(s2.recv(4096).decode("utf-8").strip())
         assert pong == {"type": "pong"}
@@ -159,7 +161,7 @@ def test_selfcheck_reference_tablet_server_ndjson_roundtrip(ref_server):
 
         assert ref_server.send_cmd_to_active("play_pause") is True
         cmd = json.loads(s2.recv(4096).decode("utf-8").strip())
-        assert cmd == {"type": "cmd", "action": "play_pause"}
+        assert unsigned(cmd) == {"type": "cmd", "action": "play_pause"}
 
 
 def test_selfcheck_reference_tablet_server_enforces_line_and_art_caps(ref_server):
@@ -168,7 +170,7 @@ def test_selfcheck_reference_tablet_server_enforces_line_and_art_caps(ref_server
         tok = json.loads(s.recv(4096).decode("utf-8").strip())["token"]
 
     with socket.create_connection(("127.0.0.1", ref_server.port), timeout=5.0) as s:
-        s.sendall((json.dumps({"type": "auth", "device_id": "sc-cap", "device_name": "Cap", "token": tok}) + "\n").encode())
+        send_auth(s, "sc-cap", "Cap", tok)
         over_art = json.dumps({
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": "X", "artist": "Y", "art_hash": "h",
@@ -180,7 +182,7 @@ def test_selfcheck_reference_tablet_server_enforces_line_and_art_caps(ref_server
         assert "art_b64_too_large" in ref_server.rejected_events
 
     with socket.create_connection(("127.0.0.1", ref_server.port), timeout=5.0) as s:
-        s.sendall((json.dumps({"type": "auth", "device_id": "sc-cap", "device_name": "Cap", "token": tok}) + "\n").encode())
+        send_auth(s, "sc-cap", "Cap", tok)
         over_line = b'{"type":"state","title":"' + (b"Z" * MAX_LINE_BYTES) + b'"}\n'
         assert len(over_line.rstrip(b"\n")) > MAX_LINE_BYTES
         s.sendall(over_line)

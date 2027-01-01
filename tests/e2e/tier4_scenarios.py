@@ -12,6 +12,7 @@ import time
 import pytest
 
 from helpers import (
+    send_auth,
     ANDROID_ROOT,
     MEDIA_AGENT_ROOT,
     adapter_load_config,
@@ -43,8 +44,8 @@ def test_t4_01_multi_pc_desk_switching_work_youtube_and_personal_spotify(jvm_ser
 
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s_work, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s_home:
-        s_work.sendall((json.dumps({"type": "auth", "device_id": "work-pc", "device_name": "Is-PC", "token": t_work}) + "\n").encode())
-        s_home.sendall((json.dumps({"type": "auth", "device_id": "home-pc", "device_name": "Ev-PC", "token": t_home}) + "\n").encode())
+        send_auth(s_work, "work-pc", "Is-PC", t_work)
+        send_auth(s_home, "home-pc", "Ev-PC", t_home)
 
         # Work PC plays YouTube 16:9
         s_work.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "video", "aspect": "16:9", "app": "YouTube", "title": "System Design", "artist": "TechCh", "art_hash": h_yt, "art_b64": b_yt}) + "\n").encode())
@@ -179,7 +180,7 @@ def test_t4_07_settings_paired_pc_reset_and_repair_lifecycle(jvm_server):
     for dev_id, tok in (("rst-1", t1), ("rst-2", t2)):
         with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s:
             s.settimeout(3.0)
-            s.sendall((json.dumps({"type": "auth", "device_id": dev_id, "device_name": "Old", "token": tok}) + "\n").encode())
+            send_auth(s, dev_id, "Old", tok)
             resp = recv_ndjson_line(s, timeout=3.0)
             assert resp != "", f"Expected unauthorized error frame for {dev_id}"
             assert json.loads(resp.splitlines()[0]) == {"type": "error", "reason": "unauthorized"}
@@ -196,7 +197,7 @@ def test_t4_08_homelab_and_open_meteo_offline_isolation(jvm_server):
     assert "MediaHostRuntime.attach(" in main_src
     tok = pair_on_jvm_token(jvm_server, "iso-1", "OfflineDesk", pin=jvm_server.initial_pin)
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "iso-1", "device_name": "OfflineDesk", "token": tok}) + "\n").encode())
+        send_auth(sock, "iso-1", "OfflineDesk", tok)
         sock.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "Local Play", "artist": "Artist", "art_hash": ""}) + "\n").encode())
         snap = jvm_server.wait_snapshot(lambda s: (s.get("active_state") or {}).get("title") == "Local Play")
         assert snap["active_state"]["title"] == "Local Play"
@@ -297,7 +298,7 @@ def test_t4_12_tablet_process_restart_and_reconnect_resilience(jvm_bridge_dir):
         new_tok = pair_on_jvm_token(srv2, "t4-rst", "PersistPC", pin=srv2.initial_pin)
         assert len(new_tok) == 64
         with socket.create_connection(("127.0.0.1", fixed_port), timeout=5.0) as sock:
-            sock.sendall((json.dumps({"type": "auth", "device_id": "t4-rst", "device_name": "PersistPC", "token": new_tok}) + "\n").encode())
+            send_auth(sock, "t4-rst", "PersistPC", new_tok)
             sock.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "Reconnected", "artist": "Art", "art_hash": ""}) + "\n").encode())
             snap = srv2.wait_snapshot(lambda s: (s.get("active_state") or {}).get("title") == "Reconnected")
             assert snap["active_state"]["title"] == "Reconnected"

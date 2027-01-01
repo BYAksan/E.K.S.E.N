@@ -14,6 +14,8 @@ from typing import Any
 import pytest
 
 from helpers import (
+    unsigned,
+    send_auth,
     MAX_LINE_BYTES,
     MEDIA_AGENT_ROOT,
     ReferenceTabletServer,
@@ -61,7 +63,7 @@ def test_t3_01_real_jvm_server_and_python_cli_pair_auth_cmd_roundtrip(jvm_server
     # Authenticate & stream state using stored token, then verify JVM sends cmd
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.settimeout(5.0)
-        sock.sendall((json.dumps({"type": "auth", "device_id": cfg.device_id, "device_name": cfg.device_name, "token": cfg.token}) + "\n").encode())
+        send_auth(sock, cfg.device_id, cfg.device_name, cfg.token)
         sock.sendall((json.dumps({
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": "Bridge Song", "artist": "Bridge Artist", "art_hash": "",
@@ -70,7 +72,7 @@ def test_t3_01_real_jvm_server_and_python_cli_pair_auth_cmd_roundtrip(jvm_server
         assert snap["connected_count"] == 1
         assert jvm_server.send_cmd("next") is True
         cmd = json.loads(sock.recv(4096).decode("utf-8").strip().splitlines()[0])
-        assert cmd == {"type": "cmd", "action": "next"}
+        assert unsigned(cmd) == {"type": "cmd", "action": "next"}
 
 
 # T3-02: Multi-PC "Last Playing Wins" over real TCP sockets
@@ -79,8 +81,8 @@ def test_t3_02_multi_pc_last_playing_wins_over_tcp(jvm_server):
     t2 = pair_on_jvm_token(jvm_server, "t3-pc2", "PC-2", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s2:
-        s1.sendall((json.dumps({"type": "auth", "device_id": "t3-pc1", "device_name": "PC-1", "token": t1}) + "\n").encode())
-        s2.sendall((json.dumps({"type": "auth", "device_id": "t3-pc2", "device_name": "PC-2", "token": t2}) + "\n").encode())
+        send_auth(s1, "t3-pc1", "PC-1", t1)
+        send_auth(s2, "t3-pc2", "PC-2", t2)
 
         s1.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "Track1", "artist": "A1", "art_hash": ""}) + "\n").encode())
         jvm_server.wait_snapshot(lambda s: (s.get("active_state") or {}).get("title") == "Track1")
@@ -101,8 +103,8 @@ def test_t3_03_multi_pc_stopped_fallback_to_other_playing_pc(jvm_server):
     t2 = pair_on_jvm_token(jvm_server, "t3-s2", "PC2", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s2:
-        s1.sendall((json.dumps({"type": "auth", "device_id": "t3-s1", "device_name": "PC1", "token": t1}) + "\n").encode())
-        s2.sendall((json.dumps({"type": "auth", "device_id": "t3-s2", "device_name": "PC2", "token": t2}) + "\n").encode())
+        send_auth(s1, "t3-s1", "PC1", t1)
+        send_auth(s2, "t3-s2", "PC2", t2)
         s1.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "S1", "artist": "1", "art_hash": ""}) + "\n").encode())
         jvm_server.wait_snapshot(lambda s: (s.get("active_state") or {}).get("title") == "S1")
         s2.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "S2", "artist": "2", "art_hash": ""}) + "\n").encode())
@@ -463,7 +465,7 @@ def test_t3_10_settings_reset_revokes_paired_pc_token_on_live_jvm_server(jvm_ser
 
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.settimeout(3.0)
-        sock.sendall((json.dumps({"type": "auth", "device_id": "t3-rev", "device_name": "RevPC", "token": tok}) + "\n").encode())
+        send_auth(sock, "t3-rev", "RevPC", tok)
         resp = recv_ndjson_line(sock, timeout=3.0)
         assert resp != "", "Expected unauthorized error frame after paired reset"
         assert json.loads(resp.splitlines()[0]) == {"type": "error", "reason": "unauthorized"}
@@ -504,7 +506,7 @@ def test_t3_13_cyber_terminal_monospace_propagates_to_media_panel():
     for other in ("Theme.Vision.Obsidian", "Theme.Vision.WarmStudio", "Theme.Vision.ClassicMirror"):
         assert themes[other]["visionIsMonospace"] == "false"
     main_src = read_kotlin("MainActivity.kt")
-    assert "applyMonospaceRecursive" in main_src
+    assert "applyMonospaceIfNeeded" in main_src
 
 
 # T3-14: Night Mode + active media (View.GONE art + 0.45f controls + clock)
@@ -572,8 +574,8 @@ def test_t3_21_concurrent_multi_client_malformed_peer_isolation(jvm_server):
     t_bad = pair_on_jvm_token(jvm_server, "t3-bad", "BadPC", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s_ok, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s_bad:
-        s_ok.sendall((json.dumps({"type": "auth", "device_id": "t3-ok", "device_name": "HealthyPC", "token": t_ok}) + "\n").encode())
-        s_bad.sendall((json.dumps({"type": "auth", "device_id": "t3-bad", "device_name": "BadPC", "token": t_bad}) + "\n").encode())
+        send_auth(s_ok, "t3-ok", "HealthyPC", t_ok)
+        send_auth(s_bad, "t3-bad", "BadPC", t_bad)
         jvm_server.wait_snapshot(lambda s: s.get("connected_count") == 2)
 
         s_bad.sendall(b'{"type":"state","title":"' + b"X" * (MAX_LINE_BYTES + 10) + b'"}\n')
@@ -616,7 +618,7 @@ def test_t3_23_artwork_ratio_switch_music_1_to_1_and_video_16_to_9(jvm_server):
     _, b64_sq = adapter_process_artwork(make_test_image_bytes(600, 600), aspect="1:1")
     _, b64_wd = adapter_process_artwork(make_test_image_bytes(1280, 720), aspect="16:9")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "t3-ratio", "device_name": "RatioPC", "token": tok}) + "\n").encode())
+        send_auth(sock, "t3-ratio", "RatioPC", tok)
         sock.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "Sq", "artist": "A", "art_hash": "hsq", "art_b64": b64_sq}) + "\n").encode())
         s1 = jvm_server.wait_snapshot(lambda s: (s.get("active_state") or {}).get("aspect") == "1:1")
         assert s1["active_state"]["mediaKind"] == "MUSIC"

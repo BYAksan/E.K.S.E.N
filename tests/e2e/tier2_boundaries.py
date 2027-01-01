@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from helpers import (
+    send_auth,
     collect_android_id_map,
     ANDROID_ROOT,
     JAVA_HOME,
@@ -122,7 +123,7 @@ def test_f02_boundary_media_state_defaults_and_empty_strings():
 def test_f02_boundary_media_state_stopped_without_art_hash(jvm_server):
     tok = pair_on_jvm_token(jvm_server, "f02-stop", "PC")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f02-stop", "device_name": "PC", "token": tok}) + "\n").encode())
+        send_auth(sock, "f02-stop", "PC", tok)
         sock.sendall((json.dumps({
             "type": "state", "status": "stopped", "media_kind": "music", "aspect": "1:1",
             "app": "", "title": "", "artist": "", "art_hash": "",
@@ -149,7 +150,7 @@ def test_f02_boundary_turkish_utf8_and_long_title_preserved(jvm_server):
     tok = pair_on_jvm_token(jvm_server, "f02-tr", "İş-PC")
     long_title = "Çok Uzun Parça Adı — ŞĞİÖÜÇ — " + ("A" * 165)
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f02-tr", "device_name": "İş-PC", "token": tok}, ensure_ascii=False) + "\n").encode("utf-8"))
+        send_auth(sock, "f02-tr", "İş-PC", tok)
         sock.sendall((json.dumps({
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": long_title, "artist": "Şebnem Ferah", "art_hash": "",
@@ -225,7 +226,7 @@ def test_f03_boundary_unicode_device_name_preserved_in_pairing(jvm_server):
 def test_f04_boundary_exact_131072_byte_line_accepted(jvm_server):
     tok = pair_on_jvm_token(jvm_server, "f04-max", "MaxPC")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f04-max", "device_name": "MaxPC", "token": tok}) + "\n").encode())
+        send_auth(sock, "f04-max", "MaxPC", tok)
         base_obj = {
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": "", "artist": "Art", "art_hash": "",
@@ -244,7 +245,7 @@ def test_f04_boundary_393217_byte_line_rejected(jvm_server):
     tok = pair_on_jvm_token(jvm_server, "f04-over", "OverPC")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.settimeout(2.0)
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f04-over", "device_name": "OverPC", "token": tok}) + "\n").encode())
+        send_auth(sock, "f04-over", "OverPC", tok)
         jvm_server.wait_snapshot(lambda s: s.get("connected_count") == 1)
 
         base_obj = {
@@ -265,7 +266,7 @@ def test_f04_boundary_393217_byte_line_rejected(jvm_server):
 def test_f04_boundary_exact_98304_byte_art_b64_accepted(jvm_server):
     tok = pair_on_jvm_token(jvm_server, "f04-artok", "ArtOK")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f04-artok", "device_name": "ArtOK", "token": tok}) + "\n").encode())
+        send_auth(sock, "f04-artok", "ArtOK", tok)
         art_b64 = "A" * MAX_ART_B64_BYTES
         msg = {
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
@@ -280,7 +281,7 @@ def test_f04_boundary_exact_98304_byte_art_b64_accepted(jvm_server):
 def test_f04_boundary_262145_byte_art_b64_rejected(jvm_server):
     tok = pair_on_jvm_token(jvm_server, "f04-artbad", "ArtBad")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f04-artbad", "device_name": "ArtBad", "token": tok}) + "\n").encode())
+        send_auth(sock, "f04-artbad", "ArtBad", tok)
         jvm_server.wait_snapshot(lambda s: s.get("connected_count") == 1)
         art_b64 = "B" * (MAX_ART_B64_BYTES + 1)
         msg = {
@@ -296,7 +297,7 @@ def test_f04_boundary_262145_byte_art_b64_rejected(jvm_server):
 def test_f04_boundary_utf8_multibyte_exceeding_393216_bytes_rejected(jvm_server):
     tok = pair_on_jvm_token(jvm_server, "f04-utf8", "UtfPC")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f04-utf8", "device_name": "UtfPC", "token": tok}) + "\n").encode())
+        send_auth(sock, "f04-utf8", "UtfPC", tok)
         jvm_server.wait_snapshot(lambda s: s.get("connected_count") == 1)
         # 2-byte char 'ş' keeps char count under the cap while UTF-8 byte length exceeds it
         title = "ş" * (MAX_LINE_BYTES // 2 + 1000)
@@ -316,7 +317,7 @@ def test_f04_boundary_utf8_multibyte_exceeding_393216_bytes_rejected(jvm_server)
 def test_f04_boundary_malformed_json_and_invalid_payloads_do_not_crash_server(jvm_server):
     tok = pair_on_jvm_token(jvm_server, "f04-bad", "BadPC")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f04-bad", "device_name": "BadPC", "token": tok}) + "\n").encode())
+        send_auth(sock, "f04-bad", "BadPC", tok)
         for bad in (b"{broken\n", b"[]\n", b"123\n", b'{"type":"pair"}\n', b'{"type":"state","status":"invalid"}\n'):
             sock.sendall(bad)
         # Server must still respond to a valid ping afterwards (read past queued bad_request errors)
@@ -364,7 +365,7 @@ def test_f05_boundary_wrong_64_hex_token_rejected_with_unauthorized(jvm_server):
     assert len(wrong_tok) == 64
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.settimeout(3.0)
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f05-wt", "device_name": "Real", "token": wrong_tok}) + "\n").encode())
+        send_auth(sock, "f05-wt", "Real", wrong_tok)
         resp = recv_ndjson_line(sock, timeout=3.0)
         assert resp != "", "Expected unauthorized error frame before socket close"
         assert json.loads(resp.splitlines()[0]) == {"type": "error", "reason": "unauthorized"}
@@ -389,14 +390,14 @@ def test_f05_boundary_re_pairing_same_device_id_replaces_old_token(jvm_server):
     # Old token rejected explicitly with unauthorized + EOF
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s_old:
         s_old.settimeout(3.0)
-        s_old.sendall((json.dumps({"type": "auth", "device_id": "f05-same", "device_name": "SamePC", "token": tok1}) + "\n").encode())
+        send_auth(s_old, "f05-same", "SamePC", tok1)
         resp = recv_ndjson_line(s_old, timeout=3.0)
         assert resp != "", "Expected unauthorized error frame for replaced token"
         assert json.loads(resp.splitlines()[0]) == {"type": "error", "reason": "unauthorized"}
         assert s_old.recv(1024) == b""
     # New token accepted
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s_new:
-        s_new.sendall((json.dumps({"type": "auth", "device_id": "f05-same", "device_name": "SamePC", "token": tok2}) + "\n").encode())
+        send_auth(s_new, "f05-same", "SamePC", tok2)
         snap = jvm_server.wait_snapshot(lambda s: s.get("connected_count") == 1)
         assert snap["connected_count"] == 1
 
@@ -411,8 +412,8 @@ def test_f06_boundary_equal_tier_updates_deterministically(jvm_server):
     t2 = pair_on_jvm_token(jvm_server, "tie-2", "T2", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s2:
-        s1.sendall((json.dumps({"type": "auth", "device_id": "tie-1", "device_name": "T1", "token": t1}) + "\n").encode())
-        s2.sendall((json.dumps({"type": "auth", "device_id": "tie-2", "device_name": "T2", "token": t2}) + "\n").encode())
+        send_auth(s1, "tie-1", "T1", t1)
+        send_auth(s2, "tie-2", "T2", t2)
         s1.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "A", "title": "Song1", "artist": "1", "art_hash": ""}) + "\n").encode())
         s2.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "B", "title": "Song2", "artist": "2", "art_hash": ""}) + "\n").encode())
         snap = jvm_server.wait_snapshot(lambda s: s.get("connected_count") == 2 and s.get("active_state") is not None)
@@ -424,7 +425,7 @@ def test_f06_boundary_delta_state_omitting_art_b64_preserves_cached_art(jvm_serv
     tok = pair_on_jvm_token(jvm_server, "delta-1", "DeltaPC", pin=jvm_server.initial_pin)
     art_b64 = base64.b64encode(make_test_image_bytes(100, 100, fmt="JPEG")).decode("ascii")
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "delta-1", "device_name": "DeltaPC", "token": tok}) + "\n").encode())
+        send_auth(sock, "delta-1", "DeltaPC", tok)
         sock.sendall((json.dumps({
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": "Track", "artist": "Art", "art_hash": "hash123", "art_b64": art_b64,
@@ -444,8 +445,8 @@ def test_f06_boundary_active_playing_stopped_promotes_paused_peer(jvm_server):
     t2 = pair_on_jvm_token(jvm_server, "pr-2", "P2", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s2:
-        s1.sendall((json.dumps({"type": "auth", "device_id": "pr-1", "device_name": "P1", "token": t1}) + "\n").encode())
-        s2.sendall((json.dumps({"type": "auth", "device_id": "pr-2", "device_name": "P2", "token": t2}) + "\n").encode())
+        send_auth(s1, "pr-1", "P1", t1)
+        send_auth(s2, "pr-2", "P2", t2)
         s2.sendall((json.dumps({"type": "state", "status": "paused", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "PausedPeer", "artist": "2", "art_hash": ""}) + "\n").encode())
         s1.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "ActivePeer", "artist": "1", "art_hash": ""}) + "\n").encode())
         jvm_server.wait_snapshot(lambda s: (s.get("active_state") or {}).get("title") == "ActivePeer")
@@ -459,11 +460,11 @@ def test_f06_boundary_non_active_disconnect_preserves_active_pc(jvm_server):
     t1 = pair_on_jvm_token(jvm_server, "nd-1", "N1", pin=jvm_server.initial_pin)
     t2 = pair_on_jvm_token(jvm_server, "nd-2", "N2", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1:
-        s1.sendall((json.dumps({"type": "auth", "device_id": "nd-1", "device_name": "N1", "token": t1}) + "\n").encode())
+        send_auth(s1, "nd-1", "N1", t1)
         s1.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "KeepMe", "artist": "1", "art_hash": ""}) + "\n").encode())
         jvm_server.wait_snapshot(lambda s: (s.get("active_state") or {}).get("title") == "KeepMe")
         with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s2:
-            s2.sendall((json.dumps({"type": "auth", "device_id": "nd-2", "device_name": "N2", "token": t2}) + "\n").encode())
+            send_auth(s2, "nd-2", "N2", t2)
             s2.sendall((json.dumps({"type": "state", "status": "paused", "media_kind": "music", "aspect": "1:1", "app": "VLC", "title": "DropMe", "artist": "2", "art_hash": ""}) + "\n").encode())
             jvm_server.wait_snapshot(lambda s: s.get("connected_count") == 2)
             n_before = len(jvm_server.snapshots)
@@ -478,7 +479,7 @@ def test_f06_boundary_non_active_disconnect_preserves_active_pc(jvm_server):
 def test_f06_boundary_active_disconnect_falls_back_cleanly(jvm_server):
     t1 = pair_on_jvm_token(jvm_server, "ad-1", "A1", pin=jvm_server.initial_pin)
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1:
-        s1.sendall((json.dumps({"type": "auth", "device_id": "ad-1", "device_name": "A1", "token": t1}) + "\n").encode())
+        send_auth(s1, "ad-1", "A1", t1)
         s1.sendall((json.dumps({"type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1", "app": "Spotify", "title": "GoneSoon", "artist": "1", "art_hash": ""}) + "\n").encode())
         jvm_server.wait_snapshot(lambda s: (s.get("active_state") or {}).get("title") == "GoneSoon")
     snap = jvm_server.wait_snapshot(lambda s: s.get("connected_count") == 0 and s.get("active_state") is None)
@@ -507,8 +508,8 @@ def test_f07_boundary_oversized_line_drops_offender_without_affecting_healthy_pe
     t_bad = pair_on_jvm_token(jvm_server, "bad-peer", "BAD", pin=jvm_server.new_pin())
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s_ok, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s_bad:
-        s_ok.sendall((json.dumps({"type": "auth", "device_id": "ok-peer", "device_name": "OK", "token": t_ok}) + "\n").encode())
-        s_bad.sendall((json.dumps({"type": "auth", "device_id": "bad-peer", "device_name": "BAD", "token": t_bad}) + "\n").encode())
+        send_auth(s_ok, "ok-peer", "OK", t_ok)
+        send_auth(s_bad, "bad-peer", "BAD", t_bad)
         jvm_server.wait_snapshot(lambda s: s.get("connected_count") == 2)
 
         s_bad.sendall((b"{" + b'"type":"state","title":"' + b"Z" * (MAX_LINE_BYTES + 100) + b'"}\n'))
@@ -521,7 +522,7 @@ def test_f07_boundary_oversized_line_drops_offender_without_affecting_healthy_pe
 def test_f07_boundary_oversized_art_b64_rejected_cleanly(jvm_server):
     tok = pair_on_jvm_token(jvm_server, "f07-art", "ArtPC", pin=jvm_server.initial_pin)
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f07-art", "device_name": "ArtPC", "token": tok}) + "\n").encode())
+        send_auth(sock, "f07-art", "ArtPC", tok)
         sock.sendall((json.dumps({
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": "BadArt", "artist": "A", "art_hash": "x", "art_b64": "C" * (MAX_ART_B64_BYTES + 1),
@@ -542,7 +543,7 @@ def test_f07_boundary_30s_inactivity_timeout_configured_and_enforced(jvm_bridge_
         tok = pair_on_jvm_token(srv, "f07-tmo", "SilentPC")
         with socket.create_connection(("127.0.0.1", srv.port), timeout=5.0) as sock:
             sock.settimeout(3.0)
-            sock.sendall((json.dumps({"type": "auth", "device_id": "f07-tmo", "device_name": "SilentPC", "token": tok}) + "\n").encode())
+            send_auth(sock, "f07-tmo", "SilentPC", tok)
             srv.wait_snapshot(lambda s: s.get("connected_count") == 1)
             deadline = time.monotonic() + 2.5
             eof_seen = False
@@ -879,7 +880,7 @@ def test_f13_boundary_clear_paired_when_zero_devices_is_idempotent(jvm_server):
 # Feature: F13
 def test_f13_boundary_settings_dialog_uses_vision_dialog_theme_not_stock_light():
     src = read_kotlin("SettingsActivity.kt")
-    assert "visionDialogTheme" in src
+    assert "dialogThemeRes" in src
 
 
 # Feature: F13
@@ -1255,7 +1256,14 @@ def test_f19_boundary_client_declares_15s_ping_and_30s_inactivity_timeout(isolat
                     raw = await reader.readline()
                     if not raw:
                         break
-                    received.append(json.loads(raw.decode("utf-8").strip()))
+                    msg = json.loads(raw.decode("utf-8").strip())
+                    received.append(msg)
+                    if msg["type"] == "auth_challenge":
+                        nonces = (msg["device_id"], msg["client_nonce"], "2" * 32)
+                        writer.write((json.dumps({"type": "auth_challenge_resp", "client_nonce": nonces[1], "server_nonce": nonces[2], "proto": 3}) + "\n").encode())
+                    elif msg["type"] == "auth":
+                        proof = client_mod.compute_server_auth_proof(cfg.token, *nonces)
+                        writer.write((json.dumps({"type": "auth_ok", "client_nonce": nonces[1], "server_nonce": nonces[2], "proof": proof, "proto": 3}) + "\n").encode())
             finally:
                 writer.close()
 

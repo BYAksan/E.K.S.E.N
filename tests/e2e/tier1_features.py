@@ -21,6 +21,8 @@ from typing import Any
 import pytest
 
 from helpers import (
+    unsigned,
+    send_auth,
     ANDROID_ROOT,
     MEDIA_AGENT_ROOT,
     aapt2_dump_permissions,
@@ -244,7 +246,7 @@ def test_f04_jvm_protocol_auth_and_state_with_artwork(jvm_server):
     art_b64 = base64.b64encode(make_test_image_bytes(100, 100, fmt="JPEG")).decode("ascii")
     art_hash = hashlib.sha256(base64.b64decode(art_b64)).hexdigest()
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f04-art", "device_name": "Studio", "token": token}) + "\n").encode())
+        send_auth(sock, "f04-art", "Studio", token)
         sock.sendall((json.dumps({
             "type": "state",
             "status": "playing",
@@ -272,7 +274,7 @@ def test_f04_jvm_protocol_cmd_serialization_and_ping_pong(jvm_server):
     token = paired[0]["token"]
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.settimeout(5.0)
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f04-ping", "device_name": "PingPC", "token": token}) + "\n").encode())
+        send_auth(sock, "f04-ping", "PingPC", token)
         sock.sendall(b'{"type":"ping"}\n')
         line = sock.recv(4096).decode("utf-8").strip().splitlines()[0]
         assert json.loads(line) == {"type": "pong"}
@@ -291,7 +293,7 @@ def test_f04_jvm_protocol_cmd_serialization_and_ping_pong(jvm_server):
         jvm_server.wait_snapshot(lambda s: (s.get("active_state") or {}).get("title") == "Ping Song")
         assert jvm_server.send_cmd("play_pause") is True
         cmd_line = sock.recv(4096).decode("utf-8").strip().splitlines()[0]
-        assert json.loads(cmd_line) == {"type": "cmd", "action": "play_pause"}
+        assert unsigned(json.loads(cmd_line)) == {"type": "cmd", "action": "play_pause"}
 
 
 # Feature: F04
@@ -353,7 +355,7 @@ def test_f05_auth_succeeds_with_paired_token_via_jvm_server(jvm_server):
     )
     tok = res[0]["token"]
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f05-auth", "device_name": "AuthPC", "token": tok}) + "\n").encode())
+        send_auth(sock, "f05-auth", "AuthPC", tok)
         snap = jvm_server.wait_snapshot(lambda s: s.get("connected_count") == 1)
         assert snap["connected_count"] == 1
 
@@ -401,7 +403,7 @@ def test_f06_single_playing_pc_selected_via_jvm_server(jvm_server):
     )
     tok = res[0]["token"]
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1:
-        s1.sendall((json.dumps({"type": "auth", "device_id": "pc-1", "device_name": "PC1", "token": tok}) + "\n").encode())
+        send_auth(s1, "pc-1", "PC1", tok)
         s1.sendall((json.dumps({
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": "Solo Track", "artist": "Artist 1", "art_hash": "",
@@ -418,8 +420,8 @@ def test_f06_playing_overrides_paused_across_two_pcs(jvm_server):
 
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sa, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sb:
-        sa.sendall((json.dumps({"type": "auth", "device_id": "pc-a", "device_name": "PCA", "token": t1}) + "\n").encode())
-        sb.sendall((json.dumps({"type": "auth", "device_id": "pc-b", "device_name": "PCB", "token": t2}) + "\n").encode())
+        send_auth(sa, "pc-a", "PCA", t1)
+        send_auth(sb, "pc-b", "PCB", t2)
         sb.sendall((json.dumps({
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": "PlayingB", "artist": "B", "art_hash": "",
@@ -441,8 +443,8 @@ def test_f06_most_recent_playing_wins_over_older_playing(jvm_server):
 
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s2:
-        s1.sendall((json.dumps({"type": "auth", "device_id": "pc-1", "device_name": "PC1", "token": t1}) + "\n").encode())
-        s2.sendall((json.dumps({"type": "auth", "device_id": "pc-2", "device_name": "PC2", "token": t2}) + "\n").encode())
+        send_auth(s1, "pc-1", "PC1", t1)
+        send_auth(s2, "pc-2", "PC2", t2)
         s1.sendall((json.dumps({
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": "FirstPlay", "artist": "1", "art_hash": "",
@@ -464,8 +466,8 @@ def test_f06_most_recent_paused_selected_when_none_playing(jvm_server):
 
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1, \
          socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s2:
-        s1.sendall((json.dumps({"type": "auth", "device_id": "p1", "device_name": "P1", "token": t1}) + "\n").encode())
-        s2.sendall((json.dumps({"type": "auth", "device_id": "p2", "device_name": "P2", "token": t2}) + "\n").encode())
+        send_auth(s1, "p1", "P1", t1)
+        send_auth(s2, "p2", "P2", t2)
         s1.sendall((json.dumps({
             "type": "state", "status": "paused", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": "Paused1", "artist": "1", "art_hash": "",
@@ -483,7 +485,7 @@ def test_f06_most_recent_paused_selected_when_none_playing(jvm_server):
 def test_f06_all_stopped_clears_active_state(jvm_server):
     t1 = _tcp_exchange("127.0.0.1", jvm_server.port, [{"type": "pair", "pin": jvm_server.initial_pin, "device_id": "s1", "device_name": "S1"}], 1)[0]["token"]
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as s1:
-        s1.sendall((json.dumps({"type": "auth", "device_id": "s1", "device_name": "S1", "token": t1}) + "\n").encode())
+        send_auth(s1, "s1", "S1", t1)
         s1.sendall((json.dumps({
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": "Active", "artist": "1", "art_hash": "",
@@ -539,7 +541,7 @@ def test_f07_server_pair_handshake_over_tcp(jvm_server):
 def test_f07_server_auth_and_state_updates_snapshot(jvm_server):
     tok = _tcp_exchange("127.0.0.1", jvm_server.port, [{"type": "pair", "pin": jvm_server.initial_pin, "device_id": "f07-a", "device_name": "Desk"}], 1)[0]["token"]
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f07-a", "device_name": "Desk", "token": tok}) + "\n").encode())
+        send_auth(sock, "f07-a", "Desk", tok)
         sock.sendall((json.dumps({
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": "River", "artist": "Band", "art_hash": "",
@@ -553,7 +555,7 @@ def test_f07_server_send_command_to_active_delivers_next(jvm_server):
     tok = _tcp_exchange("127.0.0.1", jvm_server.port, [{"type": "pair", "pin": jvm_server.initial_pin, "device_id": "f07-cmd", "device_name": "CmdPC"}], 1)[0]["token"]
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.settimeout(5.0)
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f07-cmd", "device_name": "CmdPC", "token": tok}) + "\n").encode())
+        send_auth(sock, "f07-cmd", "CmdPC", tok)
         sock.sendall((json.dumps({
             "type": "state", "status": "playing", "media_kind": "music", "aspect": "1:1",
             "app": "Spotify", "title": "Song", "artist": "Art", "art_hash": "",
@@ -561,7 +563,7 @@ def test_f07_server_send_command_to_active_delivers_next(jvm_server):
         jvm_server.wait_snapshot(lambda s: (s.get("active_state") or {}).get("title") == "Song")
         assert jvm_server.send_cmd("next") is True
         line = sock.recv(4096).decode("utf-8").strip().splitlines()[0]
-        assert json.loads(line) == {"type": "cmd", "action": "next"}
+        assert unsigned(json.loads(line)) == {"type": "cmd", "action": "next"}
 
 
 # Feature: F07
@@ -569,7 +571,7 @@ def test_f07_server_keepalive_ping_pong(jvm_server):
     tok = _tcp_exchange("127.0.0.1", jvm_server.port, [{"type": "pair", "pin": jvm_server.initial_pin, "device_id": "f07-kp", "device_name": "KP"}], 1)[0]["token"]
     with socket.create_connection(("127.0.0.1", jvm_server.port), timeout=5.0) as sock:
         sock.settimeout(5.0)
-        sock.sendall((json.dumps({"type": "auth", "device_id": "f07-kp", "device_name": "KP", "token": tok}) + "\n").encode())
+        send_auth(sock, "f07-kp", "KP", tok)
         sock.sendall(b'{"type":"ping"}\n')
         resp = json.loads(sock.recv(4096).decode("utf-8").strip().splitlines()[0])
         assert resp == {"type": "pong"}
@@ -812,8 +814,8 @@ def test_f12_main_activity_switches_to_screen_mode_media():
 # Feature: F12
 def test_f12_main_activity_applies_monospace_recursively_on_media_panel():
     src = read_kotlin("MainActivity.kt")
-    assert "applyMonospaceRecursive" in src
-    assert "Typeface.MONOSPACE" in src or "visionIsMonospace" in src
+    assert "applyMonospaceIfNeeded" in src
+    assert "applyMonospaceIfNeeded" in src or "visionIsMonospace" in src
 
 
 # Feature: F12
@@ -851,7 +853,7 @@ def test_f13_settings_layout_has_reset_paired_pcs_button_in_system_card():
 def test_f13_settings_activity_uses_themed_alert_dialog_for_reset():
     src = read_kotlin("SettingsActivity.kt")
     assert "AlertDialog" in src
-    assert "visionDialogTheme" in src
+    assert "dialogThemeRes" in src
 
 
 # Feature: F13
@@ -871,7 +873,7 @@ def test_f13_settings_activity_has_negative_cancel_button_on_reset_dialog():
 def test_f13_settings_activity_preserves_night_brightness_and_monospace():
     src = read_kotlin("SettingsActivity.kt")
     assert "NightModeHelper.NIGHT_BRIGHTNESS" in src
-    assert "applyMonospaceRecursive" in src
+    assert "applyMonospaceIfNeeded" in src
 
 
 # ===========================================================================

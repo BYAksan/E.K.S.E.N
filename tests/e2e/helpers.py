@@ -375,6 +375,54 @@ def inspect_jpeg_b64(art_b64: str) -> dict[str, Any]:
 # Protocol-faithful Reference Asyncio NDJSON Tablet Server
 # ---------------------------------------------------------------------------
 
+def _recv_line(sock: socket.socket) -> bytes:
+    """Read exactly one line without buffering past it."""
+    data = bytearray()
+    while not data.endswith(b"\n"):
+        chunk = sock.recv(1)
+        if not chunk:
+            break
+        data += chunk
+    return bytes(data)
+
+
+def unsigned(frame: dict[str, Any]) -> dict[str, Any]:
+    """İmzalı ``cmd`` çerçevesinin ``seq``/``mac`` dışındaki alanları."""
+    assert frame.get("seq") and frame.get("mac"), frame
+    return {k: v for k, v in frame.items() if k not in ("seq", "mac")}
+
+
+def send_auth(sock: socket.socket, device_id: str, device_name: str, token: str) -> None:
+    """Proto v3 istemci el sıkışması; ``auth_ok`` / ``error`` yanıtını çağıran okur."""
+    client = import_agent_module("client")
+    client_nonce = secrets.token_hex(16)
+    challenge = {"type": "auth_challenge", "device_id": device_id, "client_nonce": client_nonce, "proto": client.PROTO_VERSION}
+    sock.sendall((json.dumps(challenge) + "\n").encode("utf-8"))
+    resp = json.loads(_recv_line(sock).decode("utf-8"))
+    assert resp.get("type") == "auth_challenge_resp", resp
+    auth = {
+        "type": "auth",
+        "device_id": device_id,
+        "device_name": device_name,
+        "proof": client.compute_client_auth_proof(token, device_id, client_nonce, resp["server_nonce"]),
+        "client_nonce": client_nonce,
+        "server_nonce": resp["server_nonce"],
+        "proto": client.PROTO_VERSION,
+    }
+    sock.sendall((json.dumps(auth, ensure_ascii=False) + "\n").encode("utf-8"))
+    # auth_ok tüketilir; hata satırı çağıranın okuması için yerinde kalır.
+    while True:
+        head = sock.recv(65536, socket.MSG_PEEK)
+        if not head:
+            return
+        if b"\n" in head:
+            break
+        time.sleep(0.01)
+    line = head[: head.index(b"\n") + 1]
+    if json.loads(line.decode("utf-8")).get("type") == "auth_ok":
+        _recv_line(sock)
+
+
 @dataclass
 class ConnectedPeerState:
     device_id: str
@@ -405,7 +453,8 @@ class ReferenceTabletServer:
 
         self.active_pin: str | None = None
         self.pin_issued_at: float = 0.0
-        self.paired_tokens: dict[str, tuple[str, str]] = {}  # device_id -> (device_name, token_sha256)
+        self.paired_tokens: dict[str, tuple[str, str]] = {}  # device_id -> (device_name, token)
+        self._session_keys: dict[asyncio.StreamWriter, list[Any]] = {}  # writer -> [session_key, seq]
         self.peers: dict[asyncio.StreamWriter, ConnectedPeerState] = {}
         self.received_messages: list[dict[str, Any]] = []
         self.rejected_events: list[str] = []
@@ -510,7 +559,13 @@ class ReferenceTabletServer:
             if target is None or not self._loop:
                 return False
             writer = target.writer
-        payload = json.dumps({"type": "cmd", "action": action}, separators=(",", ":")) + "\n"
+        client = import_agent_module("client")
+        with self._lock:
+            entry = self._session_keys[writer]
+            entry[1] += 1
+            frame: dict[str, Any] = {"type": "cmd", "action": action, "seq": entry[1]}
+            frame["mac"] = client.compute_command_mac(entry[0], "cmd", entry[1], frame)
+        payload = json.dumps(frame, separators=(",", ":")) + "\n"
         fut = asyncio.run_coroutine_threadsafe(self._write_line(writer, payload), self._loop)
         fut.result(timeout=2.0)
         return True
@@ -555,6 +610,7 @@ class ReferenceTabletServer:
 
     async def _handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer: ConnectedPeerState | None = None
+        challenge: tuple[str, str, str] | None = None
         try:
             while True:
                 try:
@@ -629,8 +685,7 @@ class ReferenceTabletServer:
                         else:
                             self.active_pin = None  # single-use
                             token = secrets.token_hex(32)
-                            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-                            self.paired_tokens[dev_id] = (dev_name, token_hash)
+                            self.paired_tokens[dev_id] = (dev_name, token)
                             reply_line = json.dumps({"type": "paired", "token": token}, separators=(",", ":")) + "\n"
                     if reply_line is not None:
                         await self._write_line(writer, reply_line)
@@ -638,17 +693,29 @@ class ReferenceTabletServer:
                         break
                     continue
 
+                if mtype == "auth_challenge":
+                    server_nonce = secrets.token_hex(16)
+                    challenge = (str(msg.get("device_id", "")).strip(), str(msg.get("client_nonce", "")), server_nonce)
+                    await self._write_line(writer, json.dumps({
+                        "type": "auth_challenge_resp",
+                        "client_nonce": challenge[1],
+                        "server_nonce": server_nonce,
+                        "proto": 3,
+                    }) + "\n")
+                    continue
+
                 if mtype == "auth":
+                    client = import_agent_module("client")
                     dev_id = str(msg.get("device_id", "")).strip()
                     dev_name = str(msg.get("device_name", "")).strip()
-                    token = str(msg.get("token", ""))
+                    proof = str(msg.get("proof", ""))
                     reply_line = None
                     should_break = False
                     with self._lock:
                         entry = self.paired_tokens.get(dev_id)
-                        expected_hash = entry[1] if entry else ""
-                        actual_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-                        if not entry or not hmac.compare_digest(actual_hash, expected_hash):
+                        if not entry or not challenge or challenge[0] != dev_id or not hmac.compare_digest(
+                            proof, client.compute_client_auth_proof(entry[1], *challenge)
+                        ):
                             self.rejected_events.append("unauthorized")
                             reply_line = '{"type":"error","reason":"unauthorized"}\n'
                             should_break = True
@@ -660,7 +727,16 @@ class ReferenceTabletServer:
                                 updated_at_ms=int(time.monotonic() * 1000),
                             )
                             self.peers[writer] = peer
+                            self._session_keys[writer] = [client.derive_session_key(entry[1], *challenge), 0]
                             self._recompute_active_locked()
+                            reply_line = json.dumps({
+                                "type": "auth_ok",
+                                "client_nonce": challenge[1],
+                                "server_nonce": challenge[2],
+                                "proof": client.compute_server_auth_proof(entry[1], *challenge),
+                                "proto": 3,
+                            }) + "\n"
+                    challenge = None
                     if reply_line is not None:
                         await self._write_line(writer, reply_line)
                     if should_break:
