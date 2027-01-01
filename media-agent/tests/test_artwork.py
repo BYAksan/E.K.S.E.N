@@ -600,3 +600,109 @@ def test_chrome_mpris_cover_in_temp_dir_is_readable(tmp_path, monkeypatch) -> No
 
     assert _read_file_url(urlparse(cover.as_uri()), 100, allowed_file_roots=roots) == b"cover"
     assert _read_file_url(urlparse(other.as_uri()), 100, allowed_file_roots=roots) is None
+
+
+def test_negative_cache_distinguishes_permanent_404_410_from_transient_503() -> None:
+    png_bytes = _make_png_bytes(320, 180, "RGB", (40, 180, 90))
+    request_counts: dict[str, int] = {}
+    flaky_ready = False
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            request_counts[self.path] = request_counts.get(self.path, 0) + 1
+            if self.path == "/not-found.png":
+                self.send_response(404)
+                self.end_headers()
+            elif self.path == "/gone.png":
+                self.send_response(410)
+                self.end_headers()
+            elif self.path == "/flaky.png":
+                if not flaky_ready:
+                    self.send_response(503)
+                    self.end_headers()
+                else:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/png")
+                    self.send_header("Content-Length", str(len(png_bytes)))
+                    self.end_headers()
+                    self.wfile.write(png_bytes)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            return None
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+
+    try:
+        processor = ArtworkProcessor(
+            http_timeout=0.5,
+            negative_ttl=0.05,
+            permanent_negative_ttl=60.0,
+            allow_private_hosts=True,
+        )
+
+        def _snap(path: str) -> MediaSnapshot:
+            return MediaSnapshot(
+                status="playing",
+                media_kind="video",
+                aspect="16:9",
+                app="YouTube",
+                title="Test",
+                artist="Channel",
+                art_url=f"http://127.0.0.1:{port}{path}",
+            )
+
+        assert asyncio.run(processor.resolve_artwork(_snap("/not-found.png"))) == ("", None)
+        assert asyncio.run(processor.resolve_artwork(_snap("/gone.png"))) == ("", None)
+        assert asyncio.run(processor.resolve_artwork(_snap("/flaky.png"))) == ("", None)
+        # Immediately retrying flaky hits the transient negative cache.
+        assert asyncio.run(processor.resolve_artwork(_snap("/flaky.png"))) == ("", None)
+        assert request_counts["/flaky.png"] == 1
+
+        flaky_ready = True
+        time.sleep(0.08)
+
+        # 404 and 410 remain negatively cached across negative_ttl expiry.
+        assert asyncio.run(processor.resolve_artwork(_snap("/not-found.png"))) == ("", None)
+        assert asyncio.run(processor.resolve_artwork(_snap("/gone.png"))) == ("", None)
+        assert request_counts["/not-found.png"] == 1
+        assert request_counts["/gone.png"] == 1
+
+        # 503 is transient and succeeds once negative_ttl expires.
+        art_hash, art_b64 = asyncio.run(processor.resolve_artwork(_snap("/flaky.png")))
+        assert len(art_hash) == 64
+        assert art_b64 is not None
+        assert request_counts["/flaky.png"] == 2
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_negative_cache_prunes_expired_and_enforces_max_entries() -> None:
+    processor = ArtworkProcessor(
+        negative_ttl=0.03,
+        permanent_negative_ttl=60.0,
+        max_cache_entries=2,
+    )
+    processor._put_negative(("http://example.com/a.jpg", "16:9"), transient=True)
+    processor._put_negative(("http://example.com/b.jpg", "16:9"), transient=True)
+    assert len(processor._negative_cache) == 2
+
+    time.sleep(0.05)
+    processor._put_negative(("http://example.com/c.jpg", "16:9"), ttl=60.0, transient=False)
+    assert list(processor._negative_cache.keys()) == [("http://example.com/c.jpg", "16:9")]
+
+    processor._put_negative(("http://example.com/d.jpg", "16:9"), ttl=60.0, transient=False)
+    processor._put_negative(("http://example.com/e.jpg", "16:9"), ttl=60.0, transient=False)
+    assert len(processor._negative_cache) == 2
+    assert ("http://example.com/c.jpg", "16:9") not in processor._negative_cache
+    assert list(processor._negative_cache.keys()) == [
+        ("http://example.com/d.jpg", "16:9"),
+        ("http://example.com/e.jpg", "16:9"),
+    ]
+

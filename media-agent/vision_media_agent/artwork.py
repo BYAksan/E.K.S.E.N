@@ -39,6 +39,7 @@ HTTP_TIMEOUT_SECONDS = 3.0
 MAX_SOURCE_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_HTTP_REDIRECTS = 3
 NEGATIVE_CACHE_TTL_SECONDS = 15.0
+PERMANENT_NEGATIVE_CACHE_TTL_SECONDS = 3600.0
 MAX_CACHE_ENTRIES = 64
 
 
@@ -591,6 +592,7 @@ class ArtworkProcessor:
         negative_ttl: float = NEGATIVE_CACHE_TTL_SECONDS,
         max_cache_entries: int = MAX_CACHE_ENTRIES,
         *,
+        permanent_negative_ttl: float = PERMANENT_NEGATIVE_CACHE_TTL_SECONDS,
         allowed_file_roots: Iterable[Path | str] | None = None,
         allow_private_hosts: bool = False,
         allowed_http_hosts: Iterable[str] | None = None,
@@ -598,13 +600,15 @@ class ArtworkProcessor:
     ) -> None:
         self.http_timeout = http_timeout
         self.negative_ttl = negative_ttl
+        self.permanent_negative_ttl = permanent_negative_ttl
         self.max_cache_entries = max_cache_entries
         self.allowed_file_roots = _normalize_allowed_file_roots(allowed_file_roots)
         self.allow_private_hosts = allow_private_hosts
         self.allowed_http_hosts = _normalize_allowed_http_hosts(allowed_http_hosts)
         self.max_redirects = max_redirects
         self._cache: OrderedDict[tuple[str, str], tuple[str, str]] = OrderedDict()
-        self._negative_cache: dict[tuple[str, str], float] = {}
+        self._negative_cache: OrderedDict[tuple[str, str], tuple[float, bool]] = OrderedDict()
+        self._resolved_cache: OrderedDict[tuple[str, str, str], tuple[str, str]] = OrderedDict()
 
     def _put_cache(self, key: tuple[str, str], value: tuple[str, str]) -> None:
         self._cache[key] = value
@@ -613,25 +617,54 @@ class ArtworkProcessor:
             self._cache.popitem(last=False)
         self._negative_cache.pop(key, None)
 
-    def _is_negatively_cached(self, key: tuple[str, str]) -> bool:
-        expiry = self._negative_cache.get(key)
-        if expiry is None:
-            return False
+    def _put_resolved_cache(self, key: tuple[str, str, str], value: tuple[str, str]) -> None:
+        self._resolved_cache[key] = value
+        self._resolved_cache.move_to_end(key)
+        while len(self._resolved_cache) > self.max_cache_entries:
+            self._resolved_cache.popitem(last=False)
+
+    def _prune_expired_negative(self, now: float) -> None:
+        expired = [k for k, (expiry, _transient) in self._negative_cache.items() if now >= expiry]
+        for k in expired:
+            self._negative_cache.pop(k, None)
+
+    def _negative_cache_lookup(self, key: tuple[str, str]) -> bool | None:
+        entry = self._negative_cache.get(key)
+        if entry is None:
+            return None
+        expiry, transient = entry
         if time.monotonic() < expiry:
-            return True
+            self._negative_cache.move_to_end(key)
+            return transient
         self._negative_cache.pop(key, None)
-        return False
+        return None
 
-    def _put_negative(self, key: tuple[str, str]) -> None:
-        self._negative_cache[key] = time.monotonic() + self.negative_ttl
+    def _is_negatively_cached(self, key: tuple[str, str]) -> bool:
+        return self._negative_cache_lookup(key) is not None
 
-    async def _resolve_url(self, art_url: str, aspect: str) -> tuple[str, str] | None:
+    def _put_negative(
+        self,
+        key: tuple[str, str],
+        *,
+        ttl: float | None = None,
+        transient: bool = True,
+    ) -> None:
+        now = time.monotonic()
+        self._prune_expired_negative(now)
+        effective_ttl = self.negative_ttl if ttl is None else ttl
+        self._negative_cache[key] = (now + effective_ttl, transient)
+        self._negative_cache.move_to_end(key)
+        while len(self._negative_cache) > self.max_cache_entries:
+            self._negative_cache.popitem(last=False)
+
+    async def _resolve_url(self, art_url: str, aspect: str) -> tuple[tuple[str, str] | None, bool]:
         url_key = (art_url, aspect)
         if url_key in self._cache:
             self._cache.move_to_end(url_key)
-            return self._cache[url_key]
-        if self._is_negatively_cached(url_key):
-            return None
+            return self._cache[url_key], False
+        neg_transient = self._negative_cache_lookup(url_key)
+        if neg_transient is not None:
+            return None, neg_transient
 
         parsed = urllib.parse.urlparse(art_url)
         scheme = parsed.scheme.lower()
@@ -659,7 +692,19 @@ class ArtworkProcessor:
                     timeout=self.http_timeout + 0.5,
                 )
             else:
-                return None
+                return None, False
+        except urllib.error.HTTPError as exc:
+            status_code = exc.code
+            try:
+                exc.close()
+            except Exception:
+                pass
+            logger.debug("Artwork HTTP error %s for %s: %s", status_code, art_url, exc)
+            if status_code in (404, 410):
+                self._put_negative(url_key, ttl=self.permanent_negative_ttl, transient=False)
+                return None, False
+            self._put_negative(url_key, ttl=self.negative_ttl, transient=True)
+            return None, True
         except (
             OSError,
             TimeoutError,
@@ -669,22 +714,22 @@ class ArtworkProcessor:
             ValueError,
         ) as exc:
             logger.debug("Artwork fetch failed for %s: %s", art_url, exc)
-            self._put_negative(url_key)
-            return None
+            self._put_negative(url_key, ttl=self.negative_ttl, transient=True)
+            return None, True
 
         if not raw_bytes:
-            self._put_negative(url_key)
-            return None
+            self._put_negative(url_key, ttl=self.negative_ttl, transient=True)
+            return None, True
 
         processed = await asyncio.to_thread(
             process_artwork_bytes, raw_bytes, aspect, trim_border=parsed.hostname == "i.ytimg.com"
         )
         if processed is None:
-            self._put_negative(url_key)
-            return None
+            self._put_negative(url_key, ttl=self.negative_ttl, transient=True)
+            return None, True
 
         self._put_cache(url_key, processed)
-        return processed
+        return processed, False
 
     async def resolve_artwork(self, snapshot: MediaSnapshot) -> tuple[str, str | None]:
         """Resolve ``(art_hash, art_b64)`` for a snapshot without raising on failure."""
@@ -702,23 +747,41 @@ class ArtworkProcessor:
                     self._put_cache(cache_key, processed)
                 return processed
 
-        # YouTube videosunun küçük resmi, tarayıcının verdiği 150x83 kapaktan çok daha nettir.
         page_url = getattr(snapshot, "page_url", None)
-        for hires_url in youtube_hires_thumbnail_urls(page_url):
-            resolved = await self._resolve_url(hires_url, snapshot.aspect)
-            if resolved is not None:
-                return resolved
-
         art_url = (snapshot.art_url or "").strip()
-        if art_url:
-            resolved = await self._resolve_url(art_url, snapshot.aspect)
+        video_id = extract_youtube_video_id(page_url)
+        page_key = f"yt:{video_id}" if video_id else ((page_url or "").strip() if isinstance(page_url, str) else "")
+        resolved_key = (page_key, art_url, snapshot.aspect) if (page_key or art_url) else None
+
+        if resolved_key is not None and resolved_key in self._resolved_cache:
+            self._resolved_cache.move_to_end(resolved_key)
+            return self._resolved_cache[resolved_key]
+
+        saw_transient_failure = False
+
+        # YouTube videosunun küçük resmi, tarayıcının verdiği 150x83 kapaktan çok daha nettir.
+        for hires_url in youtube_hires_thumbnail_urls(page_url):
+            resolved, is_transient = await self._resolve_url(hires_url, snapshot.aspect)
             if resolved is not None:
+                if resolved_key is not None and not saw_transient_failure:
+                    self._put_resolved_cache(resolved_key, resolved)
                 return resolved
+            saw_transient_failure = saw_transient_failure or is_transient
+
+        if art_url:
+            resolved, is_transient = await self._resolve_url(art_url, snapshot.aspect)
+            if resolved is not None:
+                if resolved_key is not None and not saw_transient_failure:
+                    self._put_resolved_cache(resolved_key, resolved)
+                return resolved
+            saw_transient_failure = saw_transient_failure or is_transient
 
         fallback_url = youtube_thumbnail_url(page_url)
         if fallback_url and fallback_url != art_url:
-            resolved = await self._resolve_url(fallback_url, snapshot.aspect)
+            resolved, is_transient = await self._resolve_url(fallback_url, snapshot.aspect)
             if resolved is not None:
+                if resolved_key is not None and not saw_transient_failure:
+                    self._put_resolved_cache(resolved_key, resolved)
                 return resolved
 
         return ("", None)
