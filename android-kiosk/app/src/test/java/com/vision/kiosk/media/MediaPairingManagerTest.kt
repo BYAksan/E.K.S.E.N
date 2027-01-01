@@ -5,7 +5,9 @@ import com.vision.kiosk.model.PairResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -243,5 +245,58 @@ class MediaPairingManagerTest {
             listOf(false to true, true to false),
             manager.pairedDevices().map { it.work to it.homelab }
         )
+    }
+
+    @Test
+    fun pairedDevices_returnsCachedListUntilWriteOrExternalStorageChange() {
+        val pin = manager.generatePin()
+        manager.completePairing(pin, "pc-1", "Desk-PC")
+
+        val first = manager.pairedDevices()
+        val second = manager.pairedDevices()
+        assertSame("Consecutive reads with unchanged JSON must reuse cached list", first, second)
+
+        // Internal write refreshes cache immediately
+        manager.setFeature("pc-1", PcFeature.WORK, false)
+        val afterWrite = manager.pairedDevices()
+        assertNotSame(first, afterWrite)
+        assertFalse(afterWrite.single().work)
+        assertSame(afterWrite, manager.pairedDevices())
+
+        // Direct external storage modification invalidates cache on next read
+        storage.json = """[{"deviceId":"pc-ext","deviceName":"Ext-PC","tokenHash":"${"a".repeat(64)}","pairedAtMs":42,"work":true,"homelab":true}]"""
+        val afterExternal = manager.pairedDevices()
+        assertNotSame(afterWrite, afterExternal)
+        assertEquals(listOf("pc-ext"), afterExternal.map { it.deviceId })
+        assertSame(afterExternal, manager.pairedDevices())
+
+        // clearPairedDevices updates cache to emptyList
+        manager.clearPairedDevices()
+        val afterClear = manager.pairedDevices()
+        assertTrue(afterClear.isEmpty())
+        assertSame(afterClear, manager.pairedDevices())
+    }
+
+    @Test
+    fun completePairing_readsStorageOncePerCall() {
+        var readCount = 0
+        var stored = "[]"
+        val countingStorage = object : PairedDeviceStorage {
+            override fun readJson(): String {
+                readCount++
+                return stored
+            }
+
+            override fun writeJson(json: String) {
+                stored = json
+            }
+        }
+        val m = MediaPairingManager(storage = countingStorage, nowMs = { fakeNowMs })
+        val pin = m.generatePin()
+        readCount = 0
+
+        val res = m.completePairing(pin, "pc-1", "Workstation")
+        assertTrue(res is PairResult.Success)
+        assertEquals("completePairing must read storage only once", 1, readCount)
     }
 }

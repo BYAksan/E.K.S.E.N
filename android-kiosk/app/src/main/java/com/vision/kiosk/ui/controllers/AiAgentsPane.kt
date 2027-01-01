@@ -41,10 +41,13 @@ class AiAgentsPane(private val context: Context, root: View) {
     /** Bilgisayar susarsa satırların süresi dolsun diye ekran açıkken tazelenir. */
     private val ticker = object : Runnable {
         override fun run() {
-            render()
             // Geri sayım varken saniyede bir, yoksa seyrek tazelenir.
-            val counting = showingAgents && MediaHostRuntime.getAgents().any { it.removeAtMs != null }
-            handler.postDelayed(this, if (counting) 1_000L else REFRESH_MS)
+            val delayMs = tickOnce(
+                showingAgents = showingAgents,
+                fetchAgents = MediaHostRuntime::getAgents,
+                onRender = ::renderAgents
+            )
+            handler.postDelayed(this, delayMs)
         }
     }
 
@@ -92,9 +95,14 @@ class AiAgentsPane(private val context: Context, root: View) {
     }
 
     /** Stream Deck gibi: her ajan bir kare. Etkin ajan yoksa ekran boş kalır. */
-    fun render() {
-        if (!showingAgents) return
-        val agents = MediaHostRuntime.getAgents()
+    fun render(agents: List<PcAgent>? = null): Boolean {
+        if (!showingAgents) return false
+        val listToRender = agents ?: MediaHostRuntime.getAgents()
+        renderAgents(listToRender)
+        return hasCountdown(listToRender)
+    }
+
+    private fun renderAgents(agents: List<PcAgent>) {
         val key = agents.map { it.copy(removeAtMs = null) }
         // Liste aynıysa kareler yeniden kurulmaz; yalnız geri sayım halkası güncellenir.
         if (key == shown && mascots.size == agents.size) {
@@ -182,14 +190,32 @@ class AiAgentsPane(private val context: Context, root: View) {
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
-    private companion object {
-        const val CLAUDE_PACKAGE = "com.anthropic.claude"
-        const val ANTIGRAVITY_PACKAGE = "com.google.android.apps.antigravity"
-        const val REFRESH_MS = 10_000L
-        const val COLUMNS = 5
-        const val TILE_DP = 156
-        const val TILE_HEIGHT_DP = 180
-        const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
-        const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+    companion object {
+        private const val CLAUDE_PACKAGE = "com.anthropic.claude"
+        private const val ANTIGRAVITY_PACKAGE = "com.google.android.apps.antigravity"
+        internal const val COUNTDOWN_REFRESH_MS = 1_000L
+        internal const val REFRESH_MS = 10_000L
+        private const val COLUMNS = 5
+        private const val TILE_DP = 156
+        private const val TILE_HEIGHT_DP = 180
+        private const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
+        private const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+
+        internal fun hasCountdown(agents: List<PcAgent>): Boolean =
+            agents.any { it.removeAtMs != null }
+
+        /**
+         * Tek tikte ajan listesini en fazla bir kez okur; geri sayım varsa 1 sn, yoksa [REFRESH_MS] döner.
+         */
+        internal fun tickOnce(
+            showingAgents: Boolean,
+            fetchAgents: () -> List<PcAgent>,
+            onRender: (List<PcAgent>) -> Unit
+        ): Long {
+            if (!showingAgents) return REFRESH_MS
+            val agents = fetchAgents()
+            onRender(agents)
+            return if (hasCountdown(agents)) COUNTDOWN_REFRESH_MS else REFRESH_MS
+        }
     }
 }
