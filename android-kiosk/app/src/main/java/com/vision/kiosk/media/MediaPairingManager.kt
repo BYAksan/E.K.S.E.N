@@ -176,14 +176,33 @@ class MediaPairingManager(
         if (valid) device else null
     }
 
+    /** Tek kullanımlık 128-bit (32 hex) bağlantı nonce değeri üretir. */
+    fun generateNonce(): String = synchronized(lock) {
+        val bytes = ByteArray(NONCE_BYTES)
+        random.nextBytes(bytes)
+        toHex(bytes)
+    }
+
     /**
-     * Eşleşmiş cihazın tek kullanımlık nonce meydan okuması için sunucu kimlik kanıtı üretir.
-     * Anahtar olarak tablette zaten saklanan `tokenHash` (`SHA-256(token)`) kullanılır.
+     * İstemcinin gönderdiği çift yönlü HMAC kanıtını sabit zamanlı olarak doğrular:
+     * `HMAC-SHA256(tokenHash, "client:" + deviceId + ":" + clientNonce + ":" + serverNonce)`.
      */
-    fun computeAuthProof(deviceId: String, nonce: String): String? = synchronized(lock) {
+    fun verifyClientAuthProof(
+        deviceId: String,
+        clientNonce: String,
+        serverNonce: String,
+        proof: String
+    ): PairedMediaDevice? = synchronized(lock) {
         val cleanId = deviceId.trim()
-        val cleanNonce = nonce.trim()
-        if (cleanId.isEmpty() || cleanNonce.length !in MIN_NONCE_LENGTH..MAX_NONCE_LENGTH) {
+        val cleanClientNonce = clientNonce.trim()
+        val cleanServerNonce = serverNonce.trim()
+        val cleanProof = proof.trim().lowercase(Locale.US)
+        if (
+            cleanId.isEmpty() ||
+            cleanClientNonce.length !in MIN_NONCE_LENGTH..MAX_NONCE_LENGTH ||
+            cleanServerNonce.length !in MIN_NONCE_LENGTH..MAX_NONCE_LENGTH ||
+            !HEX_64_REGEX.matches(cleanProof)
+        ) {
             return@synchronized null
         }
         val device = readDevicesLocked().firstOrNull { it.deviceId == cleanId } ?: return@synchronized null
@@ -191,7 +210,66 @@ class MediaPairingManager(
         if (!HEX_64_REGEX.matches(storedHash)) {
             return@synchronized null
         }
-        hmacSha256Hex(storedHash, "$cleanId:$cleanNonce")
+        val expected = computeClientAuthProofHex(storedHash, cleanId, cleanClientNonce, cleanServerNonce)
+        val valid = MessageDigest.isEqual(
+            cleanProof.toByteArray(Charsets.US_ASCII),
+            expected.toByteArray(Charsets.US_ASCII)
+        )
+        if (valid) device else null
+    }
+
+    /**
+     * Doğrulanmış istemciye dönülecek sunucu kimlik kanıtını üretir:
+     * `HMAC-SHA256(tokenHash, "server:" + deviceId + ":" + clientNonce + ":" + serverNonce)`.
+     */
+    fun computeServerAuthProof(
+        deviceId: String,
+        clientNonce: String,
+        serverNonce: String
+    ): String? = synchronized(lock) {
+        val cleanId = deviceId.trim()
+        val cleanClientNonce = clientNonce.trim()
+        val cleanServerNonce = serverNonce.trim()
+        if (
+            cleanId.isEmpty() ||
+            cleanClientNonce.length !in MIN_NONCE_LENGTH..MAX_NONCE_LENGTH ||
+            cleanServerNonce.length !in MIN_NONCE_LENGTH..MAX_NONCE_LENGTH
+        ) {
+            return@synchronized null
+        }
+        val device = readDevicesLocked().firstOrNull { it.deviceId == cleanId } ?: return@synchronized null
+        val storedHash = device.tokenHash.lowercase(Locale.US)
+        if (!HEX_64_REGEX.matches(storedHash)) {
+            return@synchronized null
+        }
+        computeServerAuthProofHex(storedHash, cleanId, cleanClientNonce, cleanServerNonce)
+    }
+
+    /**
+     * Oturum içi hassas komut çerçevelerini (`cmd`, `deck_exec`) imzalamak için
+     * bağlantıya özgü oturum anahtarı türetir.
+     */
+    fun deriveSessionKey(
+        deviceId: String,
+        clientNonce: String,
+        serverNonce: String
+    ): String? = synchronized(lock) {
+        val cleanId = deviceId.trim()
+        val cleanClientNonce = clientNonce.trim()
+        val cleanServerNonce = serverNonce.trim()
+        if (
+            cleanId.isEmpty() ||
+            cleanClientNonce.length !in MIN_NONCE_LENGTH..MAX_NONCE_LENGTH ||
+            cleanServerNonce.length !in MIN_NONCE_LENGTH..MAX_NONCE_LENGTH
+        ) {
+            return@synchronized null
+        }
+        val device = readDevicesLocked().firstOrNull { it.deviceId == cleanId } ?: return@synchronized null
+        val storedHash = device.tokenHash.lowercase(Locale.US)
+        if (!HEX_64_REGEX.matches(storedHash)) {
+            return@synchronized null
+        }
+        deriveSessionKeyHex(storedHash, cleanId, cleanClientNonce, cleanServerNonce)
     }
 
     fun pairedDevices(): List<PairedMediaDevice> = synchronized(lock) {
@@ -333,6 +411,7 @@ class MediaPairingManager(
         const val PIN_TTL_MS = 5 * 60 * 1000L // 300_000 ms
         const val MAX_FAILED_PIN_ATTEMPTS = 5
         const val TOKEN_BYTES = 32 // 64 hex karakter
+        const val NONCE_BYTES = 16 // 32 hex karakter
         const val MAX_DEVICES = 6
         const val MIN_NONCE_LENGTH = 16
         const val MAX_NONCE_LENGTH = 128
@@ -350,6 +429,39 @@ class MediaPairingManager(
             mac.init(SecretKeySpec(key.toByteArray(Charsets.UTF_8), "HmacSHA256"))
             return toHex(mac.doFinal(message.toByteArray(Charsets.UTF_8)))
         }
+
+        fun computeClientAuthProofHex(
+            tokenHash: String,
+            deviceId: String,
+            clientNonce: String,
+            serverNonce: String
+        ): String = hmacSha256Hex(
+            tokenHash.lowercase(Locale.US),
+            "client:${deviceId.trim()}:${clientNonce.trim()}:${serverNonce.trim()}"
+        )
+
+        fun computeServerAuthProofHex(
+            tokenHash: String,
+            deviceId: String,
+            clientNonce: String,
+            serverNonce: String
+        ): String = hmacSha256Hex(
+            tokenHash.lowercase(Locale.US),
+            "server:${deviceId.trim()}:${clientNonce.trim()}:${serverNonce.trim()}"
+        )
+
+        fun deriveSessionKeyHex(
+            tokenHash: String,
+            deviceId: String,
+            clientNonce: String,
+            serverNonce: String
+        ): String = hmacSha256Hex(
+            tokenHash.lowercase(Locale.US),
+            "session:${deviceId.trim()}:${clientNonce.trim()}:${serverNonce.trim()}"
+        )
+
+        fun computeCommandMacHex(sessionKey: String, canonicalPayload: String): String =
+            hmacSha256Hex(sessionKey.lowercase(Locale.US), canonicalPayload)
 
         private fun toHex(bytes: ByteArray): String {
             val chars = CharArray(bytes.size * 2)

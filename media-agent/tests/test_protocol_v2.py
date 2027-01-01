@@ -20,6 +20,8 @@ from vision_media_agent.client import (
 from vision_media_agent.config import AgentConfig
 from vision_media_agent.work_notifications import WorkNotification, WorkNotificationReader
 
+from tests.auth_helpers import accept_mutual_auth, sign_frame
+
 class _StubBackend(MediaBackend):
     def __init__(self) -> None:
         self.commands: list[str] = []
@@ -91,6 +93,8 @@ def test_session_v2_focus_notifications_and_extended_commands(
         async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             sent_controls = False
             try:
+                _, session_key = await accept_mutual_auth(reader, writer, "e" * 64, received=received)
+                seq = 0
                 while True:
                     raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
                     if not raw:
@@ -101,12 +105,15 @@ def test_session_v2_focus_notifications_and_extended_commands(
                     if not sent_controls and msg.get("type") == "work_notifications":
                         sent_controls = True
                         # 1) Valid deck_exec
-                        writer.write(b'{"type":"deck_exec","button_id":"focus_teams"}\n')
+                        seq += 1
+                        writer.write(sign_frame(session_key, seq, {"type": "deck_exec", "button_id": "focus_teams"}))
                         # 2) Unknown deck_exec
-                        writer.write(b'{"type":"deck_exec","button_id":"rm_everything"}\n')
+                        seq += 1
+                        writer.write(sign_frame(session_key, seq, {"type": "deck_exec", "button_id": "rm_everything"}))
                         # 3) Extended cmd actions
                         for action in ("play_pause", "next", "previous", "volume_up", "volume_down", "volume_mute"):
-                            writer.write((json.dumps({"type": "cmd", "action": action}) + "\n").encode("utf-8"))
+                            seq += 1
+                            writer.write(sign_frame(session_key, seq, {"type": "cmd", "action": action}))
                         await writer.drain()
                         # Trigger delta notification update
                         notifier.items = [
@@ -148,7 +155,8 @@ def test_session_v2_focus_notifications_and_extended_commands(
             server.close()
             await server.wait_closed()
 
-        assert received[0]["type"] == "auth"
+        assert [f["type"] for f in received[:2]] == ["auth_challenge", "auth"]
+        assert "token" not in received[1]
         assert focused == ["focus_teams", "rm_everything"]
 
         wn_frames = [f for f in received if f.get("type") == "work_notifications"]

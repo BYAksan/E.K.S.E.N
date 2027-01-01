@@ -20,6 +20,7 @@ import org.json.JSONObject
 object MediaProtocol {
 
     const val MAX_LINE_BYTES = 393_216 // 384 KB
+    const val PROTO_VERSION = 3
     private const val MAX_SOURCES = 6
     const val MAX_ART_B64_BYTES = 262_144 // 256 KB
     const val DEFAULT_PORT = 8765
@@ -46,28 +47,51 @@ object MediaProtocol {
         data class AuthRequest(
             val deviceId: String,
             val deviceName: String,
-            val token: String,
+            val token: String = "",
             /** Ajan "roles" iletisini anlıyor: kapalı rolün verisini hiç göndermiyor. */
-            val supportsRoles: Boolean = false
+            val supportsRoles: Boolean = false,
+            val proof: String = "",
+            val proto: Int = PROTO_VERSION
         ) : MediaMessage()
 
         data class AuthChallenge(
             val deviceId: String,
-            val nonce: String
+            val clientNonce: String,
+            val proto: Int = PROTO_VERSION
+        ) : MediaMessage()
+
+        data class AuthChallengeResp(
+            val clientNonce: String,
+            val serverNonce: String,
+            val proto: Int = PROTO_VERSION
         ) : MediaMessage()
 
         data class AuthOk(
-            val nonce: String,
-            val proof: String
+            val clientNonce: String,
+            val serverNonce: String,
+            val proof: String,
+            val proto: Int = PROTO_VERSION
         ) : MediaMessage()
 
         data class StateUpdate(val state: MediaState) : MediaMessage()
 
-        data class CommandMessage(val action: MediaCommand) : MediaMessage()
+        data class CommandMessage(
+            val action: MediaCommand,
+            val seq: Long? = null,
+            val mac: String? = null
+        ) : MediaMessage()
 
-        data class SeekCommandMessage(val positionMs: Long) : MediaMessage()
+        data class SeekCommandMessage(
+            val positionMs: Long,
+            val seq: Long? = null,
+            val mac: String? = null
+        ) : MediaMessage()
 
-        data class SelectSourceMessage(val source: String) : MediaMessage()
+        data class SelectSourceMessage(
+            val source: String,
+            val seq: Long? = null,
+            val mac: String? = null
+        ) : MediaMessage()
 
         data class HostStatsMessage(
             val stats: PcHostStats
@@ -79,7 +103,11 @@ object MediaProtocol {
             val presence: PcPresence
         ) : MediaMessage()
 
-        data class DeckExecMessage(val buttonId: String) : MediaMessage()
+        data class DeckExecMessage(
+            val buttonId: String,
+            val seq: Long? = null,
+            val mac: String? = null
+        ) : MediaMessage()
 
         /** PC'deki Teams'in okunmamış sayısı; [read] sayı sıfıra indiğinde doğrudur. */
         data class TeamsUnreadMessage(val count: Int, val read: Boolean) : MediaMessage()
@@ -144,6 +172,7 @@ object MediaProtocol {
                 "paired" -> parsePaired(obj)
                 "auth" -> parseAuth(obj)
                 "auth_challenge" -> parseAuthChallenge(obj)
+                "auth_challenge_resp" -> parseAuthChallengeResp(obj)
                 "auth_ok" -> parseAuthOk(obj)
                 "state" -> parseState(obj)
                 "cmd" -> parseCommand(obj)
@@ -186,30 +215,54 @@ object MediaProtocol {
 
     private fun parseAuth(obj: JSONObject): ParseResult {
         val deviceId = optStrictString(obj, "device_id")?.trim().orEmpty()
+        val proof = optStrictString(obj, "proof")?.trim().orEmpty()
         val token = optStrictString(obj, "token")?.trim().orEmpty()
         val deviceName = optOptionalString(obj, "device_name", "").trim()
-        if (deviceId.isEmpty() || token.isEmpty()) {
-            return ParseResult.Error(ERR_BAD_REQUEST, "auth requires device_id and token")
+        val proto = optStrictLong(obj, "proto")?.toInt() ?: PROTO_VERSION
+        if (deviceId.isEmpty() || (proof.isEmpty() && token.isEmpty())) {
+            return ParseResult.Error(ERR_BAD_REQUEST, "auth requires device_id and proof")
         }
-        return ParseResult.Ok(MediaMessage.AuthRequest(deviceId, deviceName, token, obj.optBoolean("roles", false)))
+        return ParseResult.Ok(
+            MediaMessage.AuthRequest(
+                deviceId = deviceId,
+                deviceName = deviceName,
+                token = token,
+                supportsRoles = obj.optBoolean("roles", false),
+                proof = proof,
+                proto = proto
+            )
+        )
     }
 
     private fun parseAuthChallenge(obj: JSONObject): ParseResult {
         val deviceId = optStrictString(obj, "device_id")?.trim().orEmpty()
-        val nonce = optStrictString(obj, "nonce")?.trim().orEmpty()
-        if (deviceId.isEmpty() || nonce.isEmpty()) {
-            return ParseResult.Error(ERR_BAD_REQUEST, "auth_challenge requires device_id and nonce")
+        val clientNonce = optStrictString(obj, "client_nonce")?.trim().orEmpty()
+        val proto = optStrictLong(obj, "proto")?.toInt() ?: PROTO_VERSION
+        if (deviceId.isEmpty() || clientNonce.isEmpty()) {
+            return ParseResult.Error(ERR_BAD_REQUEST, "auth_challenge requires device_id and client_nonce")
         }
-        return ParseResult.Ok(MediaMessage.AuthChallenge(deviceId, nonce))
+        return ParseResult.Ok(MediaMessage.AuthChallenge(deviceId, clientNonce, proto))
+    }
+
+    private fun parseAuthChallengeResp(obj: JSONObject): ParseResult {
+        val clientNonce = optStrictString(obj, "client_nonce")?.trim().orEmpty()
+        val serverNonce = optStrictString(obj, "server_nonce")?.trim().orEmpty()
+        val proto = optStrictLong(obj, "proto")?.toInt() ?: PROTO_VERSION
+        if (clientNonce.isEmpty() || serverNonce.isEmpty()) {
+            return ParseResult.Error(ERR_BAD_REQUEST, "auth_challenge_resp requires client_nonce and server_nonce")
+        }
+        return ParseResult.Ok(MediaMessage.AuthChallengeResp(clientNonce, serverNonce, proto))
     }
 
     private fun parseAuthOk(obj: JSONObject): ParseResult {
-        val nonce = optStrictString(obj, "nonce")?.trim().orEmpty()
+        val clientNonce = optStrictString(obj, "client_nonce")?.trim().orEmpty()
+        val serverNonce = optStrictString(obj, "server_nonce")?.trim().orEmpty()
         val proof = optStrictString(obj, "proof")?.trim().orEmpty()
-        if (nonce.isEmpty() || proof.isEmpty()) {
-            return ParseResult.Error(ERR_BAD_REQUEST, "auth_ok requires nonce and proof")
+        val proto = optStrictLong(obj, "proto")?.toInt() ?: PROTO_VERSION
+        if (clientNonce.isEmpty() || serverNonce.isEmpty() || proof.isEmpty()) {
+            return ParseResult.Error(ERR_BAD_REQUEST, "auth_ok requires client_nonce, server_nonce and proof")
         }
-        return ParseResult.Ok(MediaMessage.AuthOk(nonce, proof))
+        return ParseResult.Ok(MediaMessage.AuthOk(clientNonce, serverNonce, proof, proto))
     }
 
     private fun parseState(obj: JSONObject): ParseResult {
@@ -268,19 +321,21 @@ object MediaProtocol {
 
     private fun parseCommand(obj: JSONObject): ParseResult {
         val rawAction = optStrictString(obj, "action")
+        val seq = optStrictLong(obj, "seq")
+        val mac = optStrictString(obj, "mac")?.trim()?.ifEmpty { null }
         if (rawAction == "seek") {
             val pos = optStrictLong(obj, "position_ms")
                 ?: return ParseResult.Error(ERR_BAD_REQUEST, "seek requires numeric position_ms")
-            return ParseResult.Ok(MediaMessage.SeekCommandMessage(pos.coerceAtLeast(0L)))
+            return ParseResult.Ok(MediaMessage.SeekCommandMessage(pos.coerceAtLeast(0L), seq, mac))
         }
         if (rawAction == "select_source") {
             val source = optOptionalString(obj, "source", "").trim()
             if (source.isEmpty()) return ParseResult.Error(ERR_BAD_REQUEST, "select_source requires source")
-            return ParseResult.Ok(MediaMessage.SelectSourceMessage(source.take(40)))
+            return ParseResult.Ok(MediaMessage.SelectSourceMessage(source.take(40), seq, mac))
         }
         val action = MediaCommand.fromAction(rawAction)
             ?: return ParseResult.Error(ERR_BAD_REQUEST, "Invalid or missing command action")
-        return ParseResult.Ok(MediaMessage.CommandMessage(action))
+        return ParseResult.Ok(MediaMessage.CommandMessage(action, seq, mac))
     }
 
     private fun parseHostStats(obj: JSONObject): ParseResult {
@@ -346,7 +401,9 @@ object MediaProtocol {
         if (buttonId.isEmpty()) {
             return ParseResult.Error(ERR_BAD_REQUEST, "deck_exec requires button_id")
         }
-        return ParseResult.Ok(MediaMessage.DeckExecMessage(buttonId))
+        val seq = optStrictLong(obj, "seq")
+        val mac = optStrictString(obj, "mac")?.trim()?.ifEmpty { null }
+        return ParseResult.Ok(MediaMessage.DeckExecMessage(buttonId, seq, mac))
     }
 
     private fun parseWorkNotifications(obj: JSONObject): ParseResult {
@@ -438,17 +495,34 @@ object MediaProtocol {
                 obj.put("type", "auth")
                     .put("device_id", message.deviceId)
                     .put("device_name", message.deviceName)
-                    .put("token", message.token)
+                    .put("proto", message.proto)
+                if (message.proof.isNotEmpty()) {
+                    obj.put("proof", message.proof)
+                } else if (message.token.isNotEmpty()) {
+                    obj.put("token", message.token)
+                }
+                if (message.supportsRoles) {
+                    obj.put("roles", true)
+                }
             }
             is MediaMessage.AuthChallenge -> {
                 obj.put("type", "auth_challenge")
                     .put("device_id", message.deviceId)
-                    .put("nonce", message.nonce)
+                    .put("client_nonce", message.clientNonce)
+                    .put("proto", message.proto)
+            }
+            is MediaMessage.AuthChallengeResp -> {
+                obj.put("type", "auth_challenge_resp")
+                    .put("client_nonce", message.clientNonce)
+                    .put("server_nonce", message.serverNonce)
+                    .put("proto", message.proto)
             }
             is MediaMessage.AuthOk -> {
                 obj.put("type", "auth_ok")
-                    .put("nonce", message.nonce)
+                    .put("client_nonce", message.clientNonce)
+                    .put("server_nonce", message.serverNonce)
                     .put("proof", message.proof)
+                    .put("proto", message.proto)
             }
             is MediaMessage.StateUpdate -> {
                 val s = message.state
@@ -472,16 +546,22 @@ object MediaProtocol {
             is MediaMessage.CommandMessage -> {
                 obj.put("type", "cmd")
                     .put("action", message.action.action)
+                if (message.seq != null) obj.put("seq", message.seq)
+                if (message.mac != null) obj.put("mac", message.mac)
             }
             is MediaMessage.SeekCommandMessage -> {
                 obj.put("type", "cmd")
                     .put("action", "seek")
                     .put("position_ms", message.positionMs.coerceAtLeast(0L))
+                if (message.seq != null) obj.put("seq", message.seq)
+                if (message.mac != null) obj.put("mac", message.mac)
             }
             is MediaMessage.SelectSourceMessage -> {
                 obj.put("type", "cmd")
                     .put("action", "select_source")
                     .put("source", message.source)
+                if (message.seq != null) obj.put("seq", message.seq)
+                if (message.mac != null) obj.put("mac", message.mac)
             }
             is MediaMessage.HostStatsMessage -> {
                 obj.put("type", "host_stats")
@@ -514,6 +594,8 @@ object MediaProtocol {
             is MediaMessage.DeckExecMessage -> {
                 obj.put("type", "deck_exec")
                     .put("button_id", message.buttonId)
+                if (message.seq != null) obj.put("seq", message.seq)
+                if (message.mac != null) obj.put("mac", message.mac)
             }
             is MediaMessage.TeamsUnreadMessage -> {
                 obj.put("type", "teams_unread").put("count", message.count).put("read", message.read)
@@ -554,18 +636,23 @@ object MediaProtocol {
 
     fun encodePaired(token: String): String = serializeLine(MediaMessage.PairedResponse(token))
 
-    fun encodeAuthOk(nonce: String, proof: String): String =
-        serializeLine(MediaMessage.AuthOk(nonce, proof))
+    fun encodeAuthChallengeResp(clientNonce: String, serverNonce: String): String =
+        serializeLine(MediaMessage.AuthChallengeResp(clientNonce, serverNonce))
 
-    fun encodeCommand(command: MediaCommand): String = serializeLine(MediaMessage.CommandMessage(command))
+    fun encodeAuthOk(clientNonce: String, serverNonce: String, proof: String): String =
+        serializeLine(MediaMessage.AuthOk(clientNonce, serverNonce, proof))
 
-    fun encodeSeek(positionMs: Long): String =
-        serializeLine(MediaMessage.SeekCommandMessage(positionMs.coerceAtLeast(0L)))
+    fun encodeCommand(command: MediaCommand, seq: Long? = null, mac: String? = null): String =
+        serializeLine(MediaMessage.CommandMessage(command, seq, mac))
 
-    fun encodeSelectSource(source: String): String =
-        serializeLine(MediaMessage.SelectSourceMessage(source))
+    fun encodeSeek(positionMs: Long, seq: Long? = null, mac: String? = null): String =
+        serializeLine(MediaMessage.SeekCommandMessage(positionMs.coerceAtLeast(0L), seq, mac))
 
-    fun encodeDeckExec(buttonId: String): String = serializeLine(MediaMessage.DeckExecMessage(buttonId))
+    fun encodeSelectSource(source: String, seq: Long? = null, mac: String? = null): String =
+        serializeLine(MediaMessage.SelectSourceMessage(source, seq, mac))
+
+    fun encodeDeckExec(buttonId: String, seq: Long? = null, mac: String? = null): String =
+        serializeLine(MediaMessage.DeckExecMessage(buttonId, seq, mac))
 
     fun encodeRoles(work: Boolean, homelab: Boolean): String =
         JSONObject().put("type", "roles").put("work", work).put("homelab", homelab).toString() + "\n"

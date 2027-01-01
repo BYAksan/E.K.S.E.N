@@ -1,7 +1,10 @@
 import asyncio
+import json
 
 from vision_media_agent import app
 from vision_media_agent.config import AgentConfig
+
+from tests.auth_helpers import accept_mutual_auth
 
 
 def _config(token="old"):
@@ -16,17 +19,64 @@ async def _no_mdns():
 
 
 def test_saved_pairing_is_kept_and_rejected_one_asks_for_pin(monkeypatch, tmp_path):
+    valid_tokens = {"old", "new"}
+    received_frames = []
+
     async def handle(reader, writer):
-        line = await reader.readline()
-        if b'"pair"' in line:
-            ok = b'"123456"' in line
-            writer.write(b'{"type":"paired","token":"new"}\n' if ok else b'{"type":"error","reason":"invalid_pin"}\n')
-        elif b'"old"' in line or b'"new"' in line:
-            await asyncio.sleep(0.5)
-        else:
-            writer.write(b'{"type":"error","reason":"unauthorized"}\n')
-        await writer.drain()
-        writer.close()
+        try:
+            line = await reader.readline()
+            if not line:
+                return
+            msg = json.loads(line.decode("utf-8"))
+            received_frames.append(msg)
+            if msg.get("type") == "pair":
+                ok = msg.get("pin") == "123456"
+                writer.write(b'{"type":"paired","token":"new"}\n' if ok else b'{"type":"error","reason":"invalid_pin"}\n')
+                await writer.drain()
+                return
+            if msg.get("type") == "auth_challenge":
+                client_nonce = msg["client_nonce"]
+                device_id = msg["device_id"]
+                server_nonce = "1" * 32
+                writer.write(
+                    (json.dumps({
+                        "type": "auth_challenge_resp",
+                        "client_nonce": client_nonce,
+                        "server_nonce": server_nonce,
+                        "proto": 3,
+                    }) + "\n").encode("utf-8")
+                )
+                await writer.drain()
+                auth_line = await reader.readline()
+                if not auth_line:
+                    return
+                auth_msg = json.loads(auth_line.decode("utf-8"))
+                received_frames.append(auth_msg)
+                assert "token" not in auth_msg
+                from vision_media_agent.client import compute_client_auth_proof, compute_server_auth_proof
+                matched_tok = next(
+                    (
+                        tok for tok in valid_tokens
+                        if auth_msg.get("proof") == compute_client_auth_proof(tok, device_id, client_nonce, server_nonce)
+                    ),
+                    None,
+                )
+                if matched_tok is not None:
+                    proof = compute_server_auth_proof(matched_tok, device_id, client_nonce, server_nonce)
+                    writer.write(
+                        (json.dumps({
+                            "type": "auth_ok",
+                            "client_nonce": client_nonce,
+                            "server_nonce": server_nonce,
+                            "proof": proof,
+                            "proto": 3,
+                        }) + "\n").encode("utf-8")
+                    )
+                else:
+                    writer.write(b'{"type":"error","reason":"unauthorized"}\n')
+                await writer.drain()
+        finally:
+            writer.close()
 
     asked = []
     pins = iter(["000000", "123456"])
@@ -68,8 +118,6 @@ def test_install_writes_service_and_launchers(tmp_path):
 
 
 def test_connect_pins_last_host_and_verifies_mdns_fallback(monkeypatch, tmp_path):
-    import json
-    from vision_media_agent.client import compute_server_auth_proof
     from vision_media_agent.config import load_config
 
     async def run():
@@ -78,20 +126,12 @@ def test_connect_pins_last_host_and_verifies_mdns_fallback(monkeypatch, tmp_path
         legit_received = []
 
         async def handle_legit(reader, writer):
-            line = await reader.readline()
-            msg = json.loads(line.decode("utf-8"))
-            legit_received.append(msg)
-            if msg.get("type") == "auth_challenge":
-                proof = compute_server_auth_proof(canary_token, msg["device_id"], msg["nonce"])
-                writer.write(
-                    (json.dumps({"type": "auth_ok", "nonce": msg["nonce"], "proof": proof}) + "\n").encode("utf-8")
-                )
-                await writer.drain()
-                auth_line = await reader.readline()
-                if auth_line:
-                    legit_received.append(json.loads(auth_line.decode("utf-8")))
-            await asyncio.sleep(0.3)
-            writer.close()
+            try:
+                await accept_mutual_auth(reader, writer, canary_token, received=legit_received)
+            except (EOFError, PermissionError):
+                pass
+            finally:
+                writer.close()
 
         async def handle_rogue(reader, writer):
             line = await reader.readline()
@@ -112,13 +152,14 @@ def test_connect_pins_last_host_and_verifies_mdns_fallback(monkeypatch, tmp_path
         monkeypatch.setattr(app, "ask", lambda *_args, **_kwargs: None)
 
         async with legit_server, rogue_server:
-            # 1. When pinned last_host is reachable, spoofed mDNS is ignored.
+            # 1. When pinned last_host is reachable, spoofed mDNS is ignored and mutual auth runs without plaintext token.
             cfg_path = tmp_path / "pinned.json"
             cfg = _config(token=canary_token)
             cfg.port = legit_port
             assert await app.connect(cfg, cfg_path)
             assert not rogue_received
-            assert legit_received and legit_received[0]["type"] == "auth"
+            assert [m["type"] for m in legit_received[:2]] == ["auth_challenge", "auth"]
+            assert all("token" not in m for m in legit_received)
             assert load_config(cfg_path).port == legit_port
 
             # 2. When pinned last_host is unreachable, rogue mDNS fails verification and never gets token.

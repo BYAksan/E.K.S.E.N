@@ -14,14 +14,13 @@ import sys
 from pathlib import Path
 
 from vision_media_agent.client import (
+    AuthNotConfiguredError,
     PairingError,
     ProtocolError,
     ServerAuthError,
     UnauthorizedError,
-    decode_ndjson_line,
-    encode_ndjson_line,
+    authenticate_mutual_session,
     pair_once,
-    verify_server_identity,
 )
 from vision_media_agent.config import AgentConfig, load_config, save_config
 from vision_media_agent.discovery import discover_via_mdns
@@ -61,38 +60,28 @@ async def check_pairing(
     config: AgentConfig,
     wait: float = 2.0,
     *,
-    verify_server: bool = False,
+    verify_server: bool = True,
 ) -> str:
-    """Return ``ok``, ``monitor``, ``unauthorized`` or ``unreachable`` for the saved token."""
+    """Return ``ok``, ``unauthorized`` or ``unreachable`` for the saved token using mutual HMAC auth."""
+    if not config.token or not config.token.strip():
+        return "unauthorized"
+    _ = verify_server  # Mutual server verification is always enforced; plaintext token is never sent.
     try:
         reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=5.0)
     except (OSError, asyncio.TimeoutError):
         return "unreachable"
     try:
-        if verify_server:
-            await verify_server_identity(reader, writer, config, timeout=max(wait, 2.0))
-        writer.write(encode_ndjson_line({
-            "type": "auth",
-            "device_id": config.device_id,
-            "device_name": config.device_name,
-            "token": config.token,
-        }))
-        await writer.drain()
-        try:
-            line = await asyncio.wait_for(reader.readline(), timeout=wait)
-        except asyncio.TimeoutError:
-            return "ok"  # the tablet stays silent on success
-        if not line:
-            # A rejected token gets an error line first; a bare close means another
-            # connection with our own id (the running agent) took the session over.
-            return "ok"
-        msg = decode_ndjson_line(line)
-        if msg.get("type") == "role" and msg.get("role") == "monitor":
-            return "monitor"
-        return "unauthorized" if msg.get("type") == "error" else "ok"
-    except UnauthorizedError:
+        await authenticate_mutual_session(
+            reader,
+            writer,
+            config,
+            supports_roles=False,
+            timeout=max(wait, 2.0),
+        )
+        return "ok"
+    except (UnauthorizedError, AuthNotConfiguredError):
         return "unauthorized"
-    except (OSError, ProtocolError, ServerAuthError):
+    except (OSError, asyncio.TimeoutError, ProtocolError, ServerAuthError):
         return "unreachable"
     finally:
         writer.close()

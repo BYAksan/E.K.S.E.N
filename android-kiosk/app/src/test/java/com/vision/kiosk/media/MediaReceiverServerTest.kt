@@ -60,6 +60,58 @@ class MediaReceiverServerTest {
         server = null
     }
 
+    private fun performMutualAuth(
+        sock: Socket,
+        deviceId: String,
+        deviceName: String,
+        token: String,
+        clientNonce: String = "0123456789abcdef0123456789abcdef"
+    ): Pair<BufferedReader, String> {
+        val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+        val challenge = """{"type":"auth_challenge","device_id":"$deviceId","client_nonce":"$clientNonce","proto":3}""" + "\n"
+        sock.getOutputStream().write(challenge.toByteArray(Charsets.UTF_8))
+        sock.getOutputStream().flush()
+
+        val respLine = reader.readLine()
+        assertNotNull("Expected auth_challenge_resp line", respLine)
+        val challengeResp = (MediaProtocol.parseLine(respLine!!) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.AuthChallengeResp
+        assertEquals(clientNonce, challengeResp.clientNonce)
+        assertTrue(challengeResp.serverNonce.length >= MediaPairingManager.MIN_NONCE_LENGTH)
+
+        val tokenHash = MediaPairingManager.sha256Hex(token)
+        val clientProof = MediaPairingManager.computeClientAuthProofHex(
+            tokenHash,
+            deviceId,
+            clientNonce,
+            challengeResp.serverNonce
+        )
+        val auth = """{"type":"auth","device_id":"$deviceId","device_name":"$deviceName","proof":"$clientProof","proto":3}""" + "\n"
+        sock.getOutputStream().write(auth.toByteArray(Charsets.UTF_8))
+        sock.getOutputStream().flush()
+
+        val okLine = reader.readLine()
+        assertNotNull("Expected auth_ok line", okLine)
+        val authOk = (MediaProtocol.parseLine(okLine!!) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.AuthOk
+        assertEquals(clientNonce, authOk.clientNonce)
+        assertEquals(challengeResp.serverNonce, authOk.serverNonce)
+        val expectedServerProof = MediaPairingManager.computeServerAuthProofHex(
+            tokenHash,
+            deviceId,
+            clientNonce,
+            challengeResp.serverNonce
+        )
+        assertEquals(expectedServerProof, authOk.proof)
+        val sessionKey = MediaPairingManager.deriveSessionKeyHex(
+            tokenHash,
+            deviceId,
+            clientNonce,
+            challengeResp.serverNonce
+        )
+        return reader to sessionKey
+    }
+
     private fun connectAndAuth(
         port: Int,
         deviceId: String,
@@ -67,10 +119,7 @@ class MediaReceiverServerTest {
         token: String
     ): Pair<Socket, BufferedReader> {
         val sock = Socket("127.0.0.1", port).apply { soTimeout = 3_000 }
-        val auth = """{"type":"auth","device_id":"$deviceId","device_name":"$deviceName","token":"$token"}""" + "\n"
-        sock.getOutputStream().write(auth.toByteArray(Charsets.UTF_8))
-        sock.getOutputStream().flush()
-        val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+        val (reader, _) = performMutualAuth(sock, deviceId, deviceName, token)
         return sock to reader
     }
 
@@ -193,10 +242,10 @@ class MediaReceiverServerTest {
 
         // Medya bir PC'ye, bildirim odaklama öbür PC'ye gider.
         assertTrue(srv.sendCommand(MediaCommand.NEXT, "pc-b"))
-        assertEquals(
-            MediaProtocol.MediaMessage.CommandMessage(MediaCommand.NEXT),
-            (MediaProtocol.parseLine(readerB.readLine()) as MediaProtocol.ParseResult.Ok).message
-        )
+        val cmdMsg = (MediaProtocol.parseLine(readerB.readLine()) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.CommandMessage
+        assertEquals(MediaCommand.NEXT, cmdMsg.action)
+        assertNotNull(cmdMsg.mac)
         assertTrue(srv.sendDeckExec("pc-a", "lock"))
         assertTrue(readerA.readLine().contains("lock"))
         sockA.close()
@@ -345,10 +394,10 @@ class MediaReceiverServerTest {
         assertNull(readerOld.readLine())
         assertTrue(srv.sendCommandToActive(MediaCommand.PREVIOUS))
         val cmdLine = readerNew.readLine()
-        assertEquals(
-            MediaProtocol.MediaMessage.CommandMessage(MediaCommand.PREVIOUS),
-            (MediaProtocol.parseLine(cmdLine) as MediaProtocol.ParseResult.Ok).message
-        )
+        val prevCmd = (MediaProtocol.parseLine(cmdLine) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.CommandMessage
+        assertEquals(MediaCommand.PREVIOUS, prevCmd.action)
+        assertNotNull(prevCmd.mac)
         sockOld.close()
         sockNew.close()
 
@@ -440,7 +489,9 @@ class MediaReceiverServerTest {
             val cmdLine = reader.readLine()
             assertNotNull("Expected NEXT command after rapid restarts", cmdLine)
             val parsed = MediaProtocol.parseLine(cmdLine!!) as MediaProtocol.ParseResult.Ok
-            assertEquals(MediaProtocol.MediaMessage.CommandMessage(MediaCommand.NEXT), parsed.message)
+            val cmdMsg = parsed.message as MediaProtocol.MediaMessage.CommandMessage
+            assertEquals(MediaCommand.NEXT, cmdMsg.action)
+            assertNotNull(cmdMsg.mac)
         }
         srv.stop()
 
@@ -480,8 +531,10 @@ class MediaReceiverServerTest {
                 assertTrue(iterSrv.sendCommandToActive(MediaCommand.NEXT))
                 val line = cReader.readLine()
                 assertNotNull("Cycle $iter missed NEXT command", line)
-                val msg = (MediaProtocol.parseLine(line!!) as MediaProtocol.ParseResult.Ok).message
-                assertEquals(MediaProtocol.MediaMessage.CommandMessage(MediaCommand.NEXT), msg)
+                val msg = (MediaProtocol.parseLine(line!!) as MediaProtocol.ParseResult.Ok)
+                    .message as MediaProtocol.MediaMessage.CommandMessage
+                assertEquals(MediaCommand.NEXT, msg.action)
+                assertNotNull(msg.mac)
             }
             iterSrv.stop()
             assertTrue("Cycle $iter errors: $iterErrors", iterErrors.isEmpty())
@@ -621,7 +674,9 @@ class MediaReceiverServerTest {
                     val cmdLine = reader.readLine()
                     assertNotNull("Expected NEXT command from final cross-instance server", cmdLine)
                     val parsed = MediaProtocol.parseLine(cmdLine!!) as MediaProtocol.ParseResult.Ok
-                    assertEquals(MediaProtocol.MediaMessage.CommandMessage(MediaCommand.NEXT), parsed.message)
+                    val cmdMsg = parsed.message as MediaProtocol.MediaMessage.CommandMessage
+                    assertEquals(MediaCommand.NEXT, cmdMsg.action)
+                    assertNotNull(cmdMsg.mac)
                 }
                 srv2.stop()
             }
@@ -722,7 +777,9 @@ class MediaReceiverServerTest {
                 val cmdLine = reader.readLine()
                 assertNotNull("4-thread trial $trial missed NEXT command", cmdLine)
                 val parsed = MediaProtocol.parseLine(cmdLine!!) as MediaProtocol.ParseResult.Ok
-                assertEquals(MediaProtocol.MediaMessage.CommandMessage(MediaCommand.NEXT), parsed.message)
+                val cmdMsg = parsed.message as MediaProtocol.MediaMessage.CommandMessage
+                assertEquals(MediaCommand.NEXT, cmdMsg.action)
+                assertNotNull(cmdMsg.mac)
             }
             srv.stop()
             assertTrue("4-thread trial $trial errors: $errors", errors.isEmpty())
@@ -770,7 +827,7 @@ class MediaReceiverServerTest {
 
     @Test
     fun authChallenge_provesServerIdentityAndRejectsUnknownOrDuplicate() = runBlocking {
-        val srv = MediaReceiverServer(port = 0, pairingManager = pairingManager)
+        val srv = MediaReceiverServer(port = 0, pairingManager = pairingManager, clockMs = { fakeNowMs })
         server = srv
         srv.start()
         val port = srv.awaitBoundPort()
@@ -778,63 +835,185 @@ class MediaReceiverServerTest {
         val pin = pairingManager.generatePin()
         val token = ((MediaProtocol.parseLine(pairOverTcp(port, pin, "pc-auth", "Auth-PC")) as MediaProtocol.ParseResult.Ok)
             .message as MediaProtocol.MediaMessage.PairedResponse).token
+        val tokenHash = MediaPairingManager.sha256Hex(token)
 
-        // 1) Unknown device is rejected with unauthorized
+        // 1) Unknown device gets a uniform auth_challenge_resp (no device_id enumeration / no oracle),
+        //    and is only rejected with unauthorized after submitting its proof.
         Socket("127.0.0.1", port).use { sock ->
             sock.soTimeout = 3_000
-            val req = """{"type":"auth_challenge","device_id":"unknown","nonce":"0123456789abcdef0123456789abcdef"}""" + "\n"
+            val clientNonce = "0123456789abcdef0123456789abcdef"
+            val req = """{"type":"auth_challenge","device_id":"unknown","client_nonce":"$clientNonce","proto":3}""" + "\n"
             sock.getOutputStream().write(req.toByteArray(Charsets.UTF_8))
             sock.getOutputStream().flush()
-            val line = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8)).readLine()
-            val parsed = MediaProtocol.parseLine(line) as MediaProtocol.ParseResult.Ok
-            assertEquals(MediaProtocol.ERR_UNAUTHORIZED, (parsed.message as MediaProtocol.MediaMessage.ErrorMessage).reason)
+            val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+            val challengeResp = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.AuthChallengeResp
+            assertEquals(clientNonce, challengeResp.clientNonce)
+            assertEquals(32, challengeResp.serverNonce.length)
+
+            val forgedAuth = """{"type":"auth","device_id":"unknown","device_name":"X","proof":"${"0".repeat(64)}","proto":3}""" + "\n"
+            sock.getOutputStream().write(forgedAuth.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+            val errResp = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.ErrorMessage
+            assertEquals(MediaProtocol.ERR_UNAUTHORIZED, errResp.reason)
         }
 
-        // 2) Known device gets valid HMAC-SHA256(sha256Hex(token), "deviceId:nonce") proof, then completes auth
+        // 2) Duplicate auth_challenge before auth is rejected with bad_request,
+        //    and server_nonce is unique per TCP connection.
+        var firstServerNonce = ""
         Socket("127.0.0.1", port).use { sock ->
             sock.soTimeout = 3_000
-            val nonce = "fedcba9876543210fedcba9876543210"
-            val req = """{"type":"auth_challenge","device_id":"pc-auth","nonce":"$nonce"}""" + "\n"
+            val clientNonce = "fedcba9876543210fedcba9876543210"
+            val req = """{"type":"auth_challenge","device_id":"pc-auth","client_nonce":"$clientNonce","proto":3}""" + "\n"
             sock.getOutputStream().write(req.toByteArray(Charsets.UTF_8))
             sock.getOutputStream().flush()
 
             val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
-            val challengeResp = MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok
-            val authOk = challengeResp.message as MediaProtocol.MediaMessage.AuthOk
-            assertEquals(nonce, authOk.nonce)
-            val expectedProof = MediaPairingManager.hmacSha256Hex(
-                MediaPairingManager.sha256Hex(token),
-                "pc-auth:$nonce"
-            )
-            assertEquals(expectedProof, authOk.proof)
+            val challengeResp = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.AuthChallengeResp
+            assertEquals(clientNonce, challengeResp.clientNonce)
+            firstServerNonce = challengeResp.serverNonce
 
-            // Duplicate auth_challenge before auth is rejected with bad_request
             sock.getOutputStream().write(req.toByteArray(Charsets.UTF_8))
             sock.getOutputStream().flush()
             val dupResp = MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok
             assertEquals(MediaProtocol.ERR_BAD_REQUEST, (dupResp.message as MediaProtocol.MediaMessage.ErrorMessage).reason)
         }
 
-        // 3) Valid auth_challenge followed by auth establishes authenticated session
+        // 3) Replaying proof computed for firstServerNonce on a new connection fails with unauthorized.
         Socket("127.0.0.1", port).use { sock ->
             sock.soTimeout = 3_000
-            val nonce = "00112233445566778899aabbccddeeff"
-            val challenge = """{"type":"auth_challenge","device_id":"pc-auth","nonce":"$nonce"}""" + "\n"
-            sock.getOutputStream().write(challenge.toByteArray(Charsets.UTF_8))
+            val clientNonce = "fedcba9876543210fedcba9876543210"
+            val req = """{"type":"auth_challenge","device_id":"pc-auth","client_nonce":"$clientNonce","proto":3}""" + "\n"
+            sock.getOutputStream().write(req.toByteArray(Charsets.UTF_8))
             sock.getOutputStream().flush()
 
             val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
-            val authOk = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
-                .message as MediaProtocol.MediaMessage.AuthOk
-            assertEquals(nonce, authOk.nonce)
+            val challengeResp = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.AuthChallengeResp
+            assertTrue("server_nonce must be unique per connection", challengeResp.serverNonce != firstServerNonce)
 
-            val auth = """{"type":"auth","device_id":"pc-auth","device_name":"Auth-PC","token":"$token"}""" + "\n"
+            val staleProof = MediaPairingManager.computeClientAuthProofHex(tokenHash, "pc-auth", clientNonce, firstServerNonce)
+            val staleAuth = """{"type":"auth","device_id":"pc-auth","device_name":"Auth-PC","proof":"$staleProof","proto":3}""" + "\n"
+            sock.getOutputStream().write(staleAuth.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+            val errResp = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.ErrorMessage
+            assertEquals(MediaProtocol.ERR_UNAUTHORIZED, errResp.reason)
+        }
+
+        // 4) Legacy plaintext token auth is rejected by default (allowLegacyPlaintextAuth = false)
+        Socket("127.0.0.1", port).use { sock ->
+            sock.soTimeout = 3_000
+            val legacyAuth = """{"type":"auth","device_id":"pc-auth","device_name":"Auth-PC","token":"$token"}""" + "\n"
+            sock.getOutputStream().write(legacyAuth.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+            val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+            val errResp = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.ErrorMessage
+            assertEquals(MediaProtocol.ERR_UNAUTHORIZED, errResp.reason)
+        }
+
+        // 5) Valid mutual handshake establishes session, verifies server_proof, and signs outbound cmd/deck_exec
+        Socket("127.0.0.1", port).use { sock ->
+            sock.soTimeout = 3_000
+            val (reader, sessionKey) = performMutualAuth(sock, "pc-auth", "Auth-PC", token)
             val ping = """{"type":"ping"}""" + "\n"
-            sock.getOutputStream().write((auth + ping).toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().write(ping.toByteArray(Charsets.UTF_8))
             sock.getOutputStream().flush()
             val pong = MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok
             assertEquals(MediaProtocol.MediaMessage.Pong, pong.message)
+
+            assertTrue(srv.sendCommand(MediaCommand.PLAY_PAUSE, "pc-auth"))
+            val cmdMsg = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.CommandMessage
+            assertEquals(MediaCommand.PLAY_PAUSE, cmdMsg.action)
+            assertEquals(1L, cmdMsg.seq)
+            assertEquals(
+                MediaPairingManager.computeCommandMacHex(sessionKey, "cmd:1:play_pause"),
+                cmdMsg.mac
+            )
+
+            assertTrue(srv.sendDeckExec("pc-auth", "focus_teams"))
+            val deckMsg = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.DeckExecMessage
+            assertEquals("focus_teams", deckMsg.buttonId)
+            assertEquals(2L, deckMsg.seq)
+            assertEquals(
+                MediaPairingManager.computeCommandMacHex(sessionKey, "deck_exec:2:focus_teams"),
+                deckMsg.mac
+            )
         }
+    }
+
+    @Test
+    fun authRateLimit_blocksIpAfterRepeatedFailuresAndRecoversAfterCooldown() = runBlocking {
+        val srv = MediaReceiverServer(
+            port = 0,
+            pairingManager = pairingManager,
+            clockMs = { fakeNowMs }
+        )
+        server = srv
+        srv.start()
+        val port = srv.awaitBoundPort()
+
+        val pin = pairingManager.generatePin()
+        val token = ((MediaProtocol.parseLine(pairOverTcp(port, pin, "pc-rl", "RL-PC")) as MediaProtocol.ParseResult.Ok)
+            .message as MediaProtocol.MediaMessage.PairedResponse).token
+
+        // Trigger 5 consecutive failed auth attempts from 127.0.0.1
+        repeat(5) { idx ->
+            Socket("127.0.0.1", port).use { sock ->
+                sock.soTimeout = 3_000
+                val clientNonce = "a".repeat(31) + idx.toString()
+                val req = """{"type":"auth_challenge","device_id":"pc-rl","client_nonce":"$clientNonce","proto":3}""" + "\n"
+                sock.getOutputStream().write(req.toByteArray(Charsets.UTF_8))
+                sock.getOutputStream().flush()
+                val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+                assertTrue(MediaProtocol.parseLine(reader.readLine()) is MediaProtocol.ParseResult.Ok)
+
+                val badAuth = """{"type":"auth","device_id":"pc-rl","device_name":"RL-PC","proof":"${"0".repeat(64)}","proto":3}""" + "\n"
+                sock.getOutputStream().write(badAuth.toByteArray(Charsets.UTF_8))
+                sock.getOutputStream().flush()
+                val err = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
+                    .message as MediaProtocol.MediaMessage.ErrorMessage
+                assertEquals(MediaProtocol.ERR_UNAUTHORIZED, err.reason)
+            }
+        }
+        assertEquals(1, srv.trackedAuthFailureCount())
+
+        // During cooldown, even a valid proof from the same IP is rejected
+        Socket("127.0.0.1", port).use { sock ->
+            sock.soTimeout = 3_000
+            val clientNonce = "b".repeat(32)
+            val req = """{"type":"auth_challenge","device_id":"pc-rl","client_nonce":"$clientNonce","proto":3}""" + "\n"
+            sock.getOutputStream().write(req.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+            val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+            val challengeResp = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.AuthChallengeResp
+            val validProof = MediaPairingManager.computeClientAuthProofHex(
+                MediaPairingManager.sha256Hex(token),
+                "pc-rl",
+                clientNonce,
+                challengeResp.serverNonce
+            )
+            val validAuth = """{"type":"auth","device_id":"pc-rl","device_name":"RL-PC","proof":"$validProof","proto":3}""" + "\n"
+            sock.getOutputStream().write(validAuth.toByteArray(Charsets.UTF_8))
+            sock.getOutputStream().flush()
+            val err = (MediaProtocol.parseLine(reader.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.ErrorMessage
+            assertEquals(MediaProtocol.ERR_UNAUTHORIZED, err.reason)
+        }
+
+        // Advance past cooldown -> valid mutual auth succeeds and clears failure tracking
+        fakeNowMs += 2_500L
+        val (okSock, okReader) = connectAndAuth(port, "pc-rl", "RL-PC", token)
+        okSock.use {
+            pingAndExpectPong(it, okReader)
+        }
+        assertEquals(0, srv.trackedAuthFailureCount())
     }
 
 
@@ -1374,10 +1553,7 @@ class MediaReceiverServerTest {
             if (otherIpSocket != null) {
                 otherIpSocket.use { altSock ->
                     altSock.soTimeout = 3_000
-                    val auth = """{"type":"auth","device_id":"ip-3","device_name":"IP-3","token":"$tok3"}""" + "\n"
-                    altSock.getOutputStream().write(auth.toByteArray(Charsets.UTF_8))
-                    altSock.getOutputStream().flush()
-                    val altReader = BufferedReader(InputStreamReader(altSock.getInputStream(), Charsets.UTF_8))
+                    val (altReader, _) = performMutualAuth(altSock, "ip-3", "IP-3", tok3)
                     pingAndExpectPong(altSock, altReader)
                 }
             }
@@ -1595,36 +1771,36 @@ class MediaReceiverServerTest {
 
             // Negatif konum 0L'ye kırpılır ve yalnızca boşluk içeren hedef aktif oturuma (pc-b) düşer
             assertTrue(srv.sendSeek(-500L, "   "))
-            assertEquals(
-                MediaProtocol.MediaMessage.SeekCommandMessage(0L),
-                (MediaProtocol.parseLine(readerB.readLine()) as MediaProtocol.ParseResult.Ok).message
-            )
+            val seekB = (MediaProtocol.parseLine(readerB.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.SeekCommandMessage
+            assertEquals(0L, seekB.positionMs)
+            assertNotNull(seekB.mac)
 
             // Boşluklu hedef cihaz kimliği kırpılarak ilgili cihaza (pc-a) gönderilir
             assertTrue(srv.sendSeek(42_000L, "  pc-a  "))
-            assertEquals(
-                MediaProtocol.MediaMessage.SeekCommandMessage(42_000L),
-                (MediaProtocol.parseLine(readerA.readLine()) as MediaProtocol.ParseResult.Ok).message
-            )
+            val seekA = (MediaProtocol.parseLine(readerA.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.SeekCommandMessage
+            assertEquals(42_000L, seekA.positionMs)
+            assertNotNull(seekA.mac)
 
             // sendSelectSource: boşluklu hedef cihaz ve aktif oturuma geri dönüş (null ve boşluk)
             assertTrue(srv.sendSelectSource("Spotify", "  pc-a  "))
-            assertEquals(
-                MediaProtocol.MediaMessage.SelectSourceMessage("Spotify"),
-                (MediaProtocol.parseLine(readerA.readLine()) as MediaProtocol.ParseResult.Ok).message
-            )
+            val srcA = (MediaProtocol.parseLine(readerA.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.SelectSourceMessage
+            assertEquals("Spotify", srcA.source)
+            assertNotNull(srcA.mac)
 
             assertTrue(srv.sendSelectSource("YouTube"))
-            assertEquals(
-                MediaProtocol.MediaMessage.SelectSourceMessage("YouTube"),
-                (MediaProtocol.parseLine(readerB.readLine()) as MediaProtocol.ParseResult.Ok).message
-            )
+            val srcB1 = (MediaProtocol.parseLine(readerB.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.SelectSourceMessage
+            assertEquals("YouTube", srcB1.source)
+            assertNotNull(srcB1.mac)
 
             assertTrue(srv.sendSelectSource("Chrome", "   "))
-            assertEquals(
-                MediaProtocol.MediaMessage.SelectSourceMessage("Chrome"),
-                (MediaProtocol.parseLine(readerB.readLine()) as MediaProtocol.ParseResult.Ok).message
-            )
+            val srcB2 = (MediaProtocol.parseLine(readerB.readLine()) as MediaProtocol.ParseResult.Ok)
+                .message as MediaProtocol.MediaMessage.SelectSourceMessage
+            assertEquals("Chrome", srcB2.source)
+            assertNotNull(srcB2.mac)
 
             // Bilinmeyen hedef cihaz aktif oturuma düşmeden false döner
             assertFalse(srv.sendSeek(10_000L, "unknown-pc"))

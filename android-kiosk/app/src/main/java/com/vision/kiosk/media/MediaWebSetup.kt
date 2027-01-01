@@ -329,7 +329,7 @@ sys.path[:0] = [str(root / "agent.zip")]
 import asyncio
 from vision_media_agent.app import check_pairing
 from vision_media_agent.config import load_config
-state = asyncio.run(check_pairing("$host", $port, load_config(config)))
+state = asyncio.run(check_pairing("$host", $port, load_config(config), verify_server=True))
 if state not in ("ok", "monitor"):
     sys.exit("Tablete ulaşılamadı ya da eşleşme reddedildi: " + state)
 

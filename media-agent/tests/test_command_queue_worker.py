@@ -16,6 +16,8 @@ from vision_media_agent.backends.base import MediaBackend, MediaSnapshot
 from vision_media_agent.client import run_session
 from vision_media_agent.config import AgentConfig
 
+from tests.auth_helpers import accept_mutual_auth, sign_frame
+
 
 class _SlowCommandBackend(MediaBackend):
     """Backend with configurable delay and FIFO call tracking."""
@@ -107,10 +109,9 @@ def test_ping_pong_survives_three_second_slow_deck_exec_under_read_timeout(
 
         async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             try:
-                raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
-                assert json.loads(raw.decode("utf-8"))["type"] == "auth"
+                _, session_key = await accept_mutual_auth(reader, writer, "a" * 64)
 
-                writer.write(b'{"type":"deck_exec","button_id":"focus_teams"}\n')
+                writer.write(sign_frame(session_key, 1, {"type": "deck_exec", "button_id": "focus_teams"}))
                 await writer.drain()
                 await asyncio.wait_for(focus_started.wait(), timeout=1.0)
 
@@ -154,12 +155,11 @@ def test_ping_pong_responsive_during_slow_media_cmd_and_preserves_fifo(tmp_path:
 
         async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             try:
-                raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
-                assert json.loads(raw.decode("utf-8"))["type"] == "auth"
+                _, session_key = await accept_mutual_auth(reader, writer, "b" * 64)
 
-                writer.write(b'{"type":"cmd","action":"seek","position_ms":15000}\n')
-                writer.write(b'{"type":"cmd","action":"seek","position_ms":45000}\n')
-                writer.write(b'{"type":"cmd","action":"next"}\n')
+                writer.write(sign_frame(session_key, 1, {"type": "cmd", "action": "seek", "position_ms": 15000}))
+                writer.write(sign_frame(session_key, 2, {"type": "cmd", "action": "seek", "position_ms": 45000}))
+                writer.write(sign_frame(session_key, 3, {"type": "cmd", "action": "next"}))
                 await writer.drain()
 
                 await asyncio.wait_for(backend.first_started.wait(), timeout=1.0)
@@ -212,19 +212,16 @@ def test_command_queue_full_drops_excess_without_blocking_reader(
         async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             nonlocal pong_received
             try:
-                raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
-                assert json.loads(raw.decode("utf-8"))["type"] == "auth"
+                _, session_key = await accept_mutual_auth(reader, writer, "c" * 64)
 
                 # First command is immediately picked up by the worker and blocks on gate.
-                writer.write(b'{"type":"cmd","action":"seek","position_ms":1000}\n')
+                writer.write(sign_frame(session_key, 1, {"type": "cmd", "action": "seek", "position_ms": 1000}))
                 await writer.drain()
                 await asyncio.wait_for(backend.first_started.wait(), timeout=1.0)
 
                 # With command_queue_maxsize=2, positions 2000 and 3000 fit; 4000 and 5000 must drop.
-                for pos in (2000, 3000, 4000, 5000):
-                    writer.write(
-                        (json.dumps({"type": "cmd", "action": "seek", "position_ms": pos}) + "\n").encode("utf-8")
-                    )
+                for idx, pos in enumerate((2000, 3000, 4000, 5000), start=2):
+                    writer.write(sign_frame(session_key, idx, {"type": "cmd", "action": "seek", "position_ms": pos}))
                 writer.write(b'{"type":"ping"}\n')
                 await writer.drain()
 
@@ -281,12 +278,11 @@ def test_command_worker_isolates_unexpected_exceptions(
 
         async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             try:
-                raw = await asyncio.wait_for(reader.readline(), timeout=2.0)
-                assert json.loads(raw.decode("utf-8"))["type"] == "auth"
+                _, session_key = await accept_mutual_auth(reader, writer, "d" * 64)
 
-                writer.write(b'{"type":"deck_exec","button_id":"boom"}\n')
-                writer.write(b'{"type":"deck_exec","button_id":"focus_mail"}\n')
-                writer.write(b'{"type":"cmd","action":"next"}\n')
+                writer.write(sign_frame(session_key, 1, {"type": "deck_exec", "button_id": "boom"}))
+                writer.write(sign_frame(session_key, 2, {"type": "deck_exec", "button_id": "focus_mail"}))
+                writer.write(sign_frame(session_key, 3, {"type": "cmd", "action": "next"}))
                 await writer.drain()
 
                 deadline = time.monotonic() + 2.0
@@ -322,10 +318,15 @@ def test_command_worker_cleaned_up_on_disconnect_and_cancellation(tmp_path: Path
 
         async def handle_close(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             try:
-                await asyncio.wait_for(reader.readline(), timeout=2.0)
-                writer.write(b'{"type":"cmd","action":"play_pause"}\n')
+                _, session_key = await accept_mutual_auth(reader, writer, "e" * 64)
+                writer.write(sign_frame(session_key, 1, {"type": "cmd", "action": "play_pause"}))
                 await writer.drain()
                 await asyncio.wait_for(backend_close.first_started.wait(), timeout=1.0)
+                # Drain any already-buffered client frame (e.g. initial state) so closing sends FIN, not RST.
+                try:
+                    await asyncio.wait_for(reader.read(65536), timeout=0.05)
+                except asyncio.TimeoutError:
+                    pass
             finally:
                 writer.close()
                 await writer.wait_closed()
@@ -348,8 +349,8 @@ def test_command_worker_cleaned_up_on_disconnect_and_cancellation(tmp_path: Path
 
         async def handle_cancel(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
             try:
-                await asyncio.wait_for(reader.readline(), timeout=2.0)
-                writer.write(b'{"type":"cmd","action":"play_pause"}\n')
+                _, session_key = await accept_mutual_auth(reader, writer, "e" * 64)
+                writer.write(sign_frame(session_key, 1, {"type": "cmd", "action": "play_pause"}))
                 await writer.drain()
                 await server_done.wait()
             finally:
