@@ -8,14 +8,10 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import com.vision.kiosk.data.AiProfileStore
@@ -29,6 +25,8 @@ import com.vision.kiosk.model.ConnectedPcInfo
 import com.vision.kiosk.model.VisionTheme
 import com.vision.kiosk.ui.ActiveTheme
 import com.vision.kiosk.ui.AppIconRow
+import com.vision.kiosk.ui.KioskFormDialog
+import com.vision.kiosk.ui.KioskFormValidators
 import com.vision.kiosk.ui.LocationPicker
 import com.vision.kiosk.ui.SystemUi
 import com.vision.kiosk.ui.ThemePreview
@@ -293,7 +291,11 @@ class SetupActivity : AppCompatActivity() {
         if (url.isNotBlank() && servers.none { sameUrl(url, it.url) }) pickRow(url, null, true) {}
         if (servers.isEmpty()) emptyNote()
         body.addView(link(getString(R.string.setup_homelab_manual), R.attr.visionAccent) {
-            ask(getString(R.string.setup_homelab_manual), prefs.homelabBaseUrl) { prefs.homelabBaseUrl = it }
+            ask(
+                title = getString(R.string.setup_homelab_manual),
+                current = prefs.homelabBaseUrl,
+                validate = ::validateManualUrl
+            ) { prefs.homelabBaseUrl = it }
         })
 
         heading(getString(R.string.setup_ai))
@@ -308,8 +310,12 @@ class SetupActivity : AppCompatActivity() {
         }
         if (models.isEmpty()) emptyNote()
         body.addView(link(getString(R.string.setup_ai_manual), R.attr.visionAccent) {
-            ask(getString(R.string.setup_ai_manual), "") {
-                if (it.isNotBlank()) useProvider(it.substringAfter("://"), it, "")
+            ask(
+                title = getString(R.string.setup_ai_manual),
+                current = "",
+                validate = ::validateManualUrl
+            ) {
+                useProvider(it.substringAfter("://"), it, "")
             }
         })
         body.addView(link(
@@ -455,25 +461,36 @@ class SetupActivity : AppCompatActivity() {
             setOnClickListener { click() }
         }
 
-    private fun ask(title: String, current: String, secret: Boolean = false, save: (String) -> Unit) {
-        val builder = AlertDialog.Builder(this, ThemeRes.dialogThemeRes(this, isNightActive())).setTitle(title)
-        val field = EditText(builder.context).apply {
+    private fun validateManualUrl(raw: String): String? =
+        KioskFormValidators.validateRequiredUrl(
+            raw = raw,
+            emptyError = getString(R.string.form_url_required),
+            invalidError = getString(R.string.form_invalid_url)
+        )
+
+    private fun ask(
+        title: String,
+        current: String,
+        secret: Boolean = false,
+        validate: (String) -> String? = { null },
+        save: (String) -> Unit
+    ) {
+        KioskFormDialog.showSingleField(
+            night = isNightActive(),
+            context = this,
+            title = title,
+            initialValue = current,
             inputType = InputType.TYPE_CLASS_TEXT or
-                if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            setText(current)
-        }
-        val box = FrameLayout(builder.context).apply {
-            setPadding(dp(20), dp(4), dp(20), 0)
-            addView(field)
-        }
-        builder.setView(box)
-            .setPositiveButton(R.string.set_ok) { _, _ ->
-                save(field.text.toString().trim())
+                if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_URI,
+            secret = secret,
+            positiveTextRes = R.string.set_ok,
+            negativeTextRes = R.string.set_dismiss,
+            validate = validate,
+            onSubmit = { value ->
+                save(value.trim())
                 renderBody()
             }
-            .setNegativeButton(R.string.set_dismiss, null)
-            .show()
+        )
     }
 
     private fun text(content: String, sizeSp: Float, colorAttr: Int) = TextView(this).apply {

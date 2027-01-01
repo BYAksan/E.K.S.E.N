@@ -19,8 +19,8 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.EditorInfo
 import android.widget.CheckBox
+import android.widget.ImageView
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -56,6 +56,9 @@ import com.vision.kiosk.ui.AppIconRow
 import com.vision.kiosk.ui.WeatherGroup
 import com.vision.kiosk.ui.ThemeSchedule
 import com.vision.kiosk.data.PrefsWeatherCache
+import com.vision.kiosk.ui.KioskFormDialog
+import com.vision.kiosk.ui.KioskFormValidators
+import com.vision.kiosk.ui.KioskInputField
 import com.vision.kiosk.ui.LocationPicker
 import com.vision.kiosk.ui.SystemUi
 import com.vision.kiosk.ui.ThemePreview
@@ -167,6 +170,7 @@ class SettingsActivity : AppCompatActivity() {
         SystemUi.applyOrientation(this, prefs.isFlipped180)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        SystemUi.applyImePadding(binding.contentScroll)
 
         aiStore = AiProfileStore.fromPrefs(prefs)
         batteryMonitor = BatteryPowerMonitor(this) { if (section == Section.SYSTEM) render() }
@@ -676,23 +680,25 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun addCoordinateRow(label: Int, current: Double, limit: Double, save: (Double) -> Unit) {
         val formatted = String.format(Locale.US, "%.4f", current)
+        val rangeLimit = limit.toInt()
         addRow(getString(label), value = value(formatted, chevron = true)) {
             editText(
                 getString(label),
                 formatted,
                 inputType = InputType.TYPE_CLASS_NUMBER or
-                    InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
-            ) { raw ->
-                val number = raw.trim().replace(',', '.').toDoubleOrNull()
-                if (number == null || number !in -limit..limit) {
-                    toast(R.string.set_bad_coord)
-                    false
-                } else {
-                    save(number)
-                    prefs.cityName = getString(R.string.custom_location)
-                    prefs.provinceName = ""
-                    true
+                    InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED,
+                validate = { raw ->
+                    if (KioskFormValidators.parseCoordinateInRange(raw, limit) == null) {
+                        getString(R.string.set_coord_range_error_fmt, -rangeLimit, rangeLimit)
+                    } else {
+                        null
+                    }
                 }
+            ) { raw ->
+                val number = KioskFormValidators.parseCoordinateInRange(raw, limit) ?: return@editText
+                save(number)
+                prefs.cityName = getString(R.string.custom_location)
+                prefs.provinceName = ""
             }
         }
     }
@@ -881,9 +887,11 @@ class SettingsActivity : AppCompatActivity() {
             setTextColor(color(R.attr.visionTextPrimary))
             setHintTextColor(color(R.attr.visionTextMuted))
             backgroundTintList = ColorStateList.valueOf(color(R.attr.visionAccent))
-            isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_SEARCH
+        }
+        KioskInputField.attachSearchAction(field) { text ->
+            searchQuery = text
+            searchSymbols(results, debounceMs = 0L)
         }
         field.doAfterTextChanged {
             searchQuery = it.toString()
@@ -917,8 +925,8 @@ class SettingsActivity : AppCompatActivity() {
         binding.content.addView(wrap, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
-    /** Yazma durunca (400 ms) arar; yalnız sonuç listesini yeniler, klavye kapanmaz. */
-    private fun searchSymbols(results: LinearLayout) {
+    /** Yazma durunca (400 ms) ya da Ara tuşunda anında arar; yalnız sonuç listesini yeniler. */
+    private fun searchSymbols(results: LinearLayout, debounceMs: Long = 400L) {
         searchJob?.cancel()
         searchMessage = null
         if (searchQuery.trim().length < 2) {
@@ -927,7 +935,7 @@ class SettingsActivity : AppCompatActivity() {
             return
         }
         searchJob = testScope.launch {
-            delay(400)
+            if (debounceMs > 0L) delay(debounceMs)
             val query = searchQuery
             // Türk hisseleri cihazdaki listeden hemen gelir; kripto internetten eklenir.
             val local = bistList.search(query)
@@ -1073,7 +1081,6 @@ class SettingsActivity : AppCompatActivity() {
         val manual = url.isNotBlank() && servers.none { sameUrl(url, it.url) }
         addTextRow(R.string.set_address_manual, if (manual) url else "", InputType.TYPE_TEXT_VARIATION_URI) {
             prefs.homelabBaseUrl = it
-            true
         }
         addSecretRow(R.string.set_api_key, prefs.homelabApiKey) { prefs.homelabApiKey = it }
         addRow(
@@ -1104,7 +1111,6 @@ class SettingsActivity : AppCompatActivity() {
                 binding.content.post {
                     editText(getString(R.string.set_app_host), current, InputType.TYPE_CLASS_TEXT) {
                         prefs.lowLevelHost = it.trim().ifBlank { VisionPrefs.DEFAULT_LOW_LEVEL_HOST }
-                        true
                     }
                 }
             }
@@ -1253,7 +1259,6 @@ class SettingsActivity : AppCompatActivity() {
                 binding.content.post {
                     editText(getString(R.string.set_hermes), current, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) {
                         prefs.hermesWebUrl = it.trim().ifBlank { VisionPrefs.DEFAULT_HERMES_WEB_URL }
-                        true
                     }
                 }
             }
@@ -1300,22 +1305,25 @@ class SettingsActivity : AppCompatActivity() {
         }
         addTextRow(R.string.set_profile_name, profile.name) {
             saveProfile(profile.copy(name = it.trim().ifBlank { "Profil" }))
-            true
         }
         addTextRow(
-            R.string.set_profile_url, profile.baseUrl, InputType.TYPE_TEXT_VARIATION_URI,
-            getString(R.string.set_profile_url_desc)
-        ) {
-            // Adresi boş profil depoda saklanmaz; boş girişi kabul etme.
-            if (it.isBlank()) false else {
-                saveProfile(profile.copy(baseUrl = it))
-                true
+            R.string.set_profile_url,
+            profile.baseUrl,
+            InputType.TYPE_TEXT_VARIATION_URI,
+            getString(R.string.set_profile_url_desc),
+            validate = { raw ->
+                KioskFormValidators.validateRequiredUrl(
+                    raw = raw,
+                    emptyError = getString(R.string.form_url_required),
+                    invalidError = getString(R.string.form_invalid_url)
+                )
             }
+        ) {
+            saveProfile(profile.copy(baseUrl = it.trim()))
         }
         addSecretRow(R.string.set_api_key, profile.apiKey) { saveProfile(profile.copy(apiKey = it)) }
         addTextRow(R.string.set_profile_model, profile.defaultModel) {
             saveProfile(profile.copy(defaultModel = it))
-            true
         }
         addRow(
             getString(R.string.set_profile_prompt),
@@ -1331,7 +1339,6 @@ class SettingsActivity : AppCompatActivity() {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             ) {
                 saveProfile(profile.copy(systemPrompt = it))
-                true
             }
         }
         addTestRow { testAi() }
@@ -1609,7 +1616,8 @@ class SettingsActivity : AppCompatActivity() {
         current: String,
         variation: Int = 0,
         subtitle: String? = null,
-        save: (String) -> Boolean
+        validate: (String) -> String? = { null },
+        save: (String) -> Unit
     ) {
         val empty = current.isBlank()
         addRow(
@@ -1617,7 +1625,13 @@ class SettingsActivity : AppCompatActivity() {
             subtitle,
             value(if (empty) getString(R.string.set_empty) else current, chevron = true, muted = empty)
         ) {
-            editText(getString(label), current, InputType.TYPE_CLASS_TEXT or variation, save = save)
+            editText(
+                getString(label),
+                current,
+                InputType.TYPE_CLASS_TEXT or variation,
+                validate = validate,
+                save = save
+            )
         }
     }
 
@@ -1638,7 +1652,6 @@ class SettingsActivity : AppCompatActivity() {
                 secret = true
             ) {
                 save(it.trim())
-                true
             }
         }
     }
@@ -1712,62 +1725,33 @@ class SettingsActivity : AppCompatActivity() {
     private fun dialog(): AlertDialog.Builder =
         AlertDialog.Builder(this, ThemeRes.dialogThemeRes(this, isNightActive()))
 
-    /** [save] false dönerse pencere açık kalır. */
+    /** [validate] hata metni dönerse pencere açık kalır ve alan altında satır içi hata gösterilir. */
     private fun editText(
         title: String,
         current: String,
         inputType: Int = InputType.TYPE_CLASS_TEXT,
         hint: String? = null,
         secret: Boolean = false,
-        save: (String) -> Boolean
+        validate: (String) -> String? = { null },
+        save: (String) -> Unit
     ) {
-        val builder = dialog().setTitle(title)
-        val field = EditText(builder.context).apply {
-            this.inputType = inputType
-            this.hint = hint
-            setText(current)
-            setSelection(text.length)
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            if (inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0) maxLines = 4
-        }
-        val box = LinearLayout(builder.context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(4), dp(20), 0)
-            addView(field, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }
-        if (secret) {
-            box.addView(
-                CheckBox(builder.context).apply {
-                    setText(R.string.set_show)
-                    setOnCheckedChangeListener { _, shown ->
-                        field.inputType = InputType.TYPE_CLASS_TEXT or
-                            if (shown) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                            else InputType.TYPE_TEXT_VARIATION_PASSWORD
-                        field.setSelection(field.text.length)
-                    }
-                }
-            )
-        }
-        val alert = builder
-            .setView(FrameLayout(builder.context).apply { addView(box) })
-            .setPositiveButton(R.string.set_ok, null)
-            .setNegativeButton(R.string.set_dismiss, null)
-            .create()
-        // Klavye açılınca pencere yukarıda kalsın, düğmeler örtülmesin.
-        alert.window?.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or
-                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        )
-        alert.show()
-        sentenceCaseButtons(alert)
-        alert.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            if (save(field.text.toString())) {
+        KioskFormDialog.showSingleField(
+            night = isNightActive(),
+            context = this,
+            title = title,
+            initialValue = current,
+            hint = hint,
+            inputType = inputType,
+            secret = secret,
+            positiveTextRes = R.string.set_ok,
+            negativeTextRes = R.string.set_dismiss,
+            validate = validate,
+            onSubmit = { value ->
+                save(value)
                 testStatus = null
-                alert.dismiss()
                 render()
             }
-        }
-        field.requestFocus()
+        )
     }
 
     /** Pencere düğmeleri BÜYÜK HARF olmasın. */

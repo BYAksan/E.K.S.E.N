@@ -35,6 +35,10 @@
 
     <string name="set_city">Şehir</string>
     <string name="set_bad_coord">Geçerli bir koordinat girin.</string>
+    <string name="set_coord_range_error_fmt">Geçerli bir değer girin (%1$d..%2$d).</string>
+    <string name="form_title_required">Başlık boş bırakılamaz.</string>
+    <string name="form_url_required">Sunucu adresi boş bırakılamaz.</string>
+    <string name="form_invalid_url">Geçerli bir http:// veya https:// adresi girin.</string>
 
     <string name="set_api_key">API anahtarı</string>
     <string name="set_refresh">Yenileme aralığı</string>
