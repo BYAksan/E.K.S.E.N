@@ -775,6 +775,105 @@ class MediaReceiverServer(
         return true
     }
 
+    private fun isActiveHomelabSession(
+        serverScope: CoroutineScope,
+        sessionId: Long,
+        deviceId: String
+    ): Boolean {
+        val isCurrent = synchronized(sessionsLock) {
+            running && serverScope.isActive && activeSessions[deviceId]?.sessionId == sessionId
+        }
+        return isCurrent && pairingManager.hasFeature(deviceId, PcFeature.HOMELAB)
+    }
+
+    private fun handleAuthenticatedMessage(
+        serverScope: CoroutineScope,
+        sessionId: Long,
+        currentAuth: ClientSession,
+        msg: MediaProtocol.MediaMessage
+    ) {
+        when (msg) {
+            is MediaProtocol.MediaMessage.StateUpdate -> {
+                var snap: MediaDisplaySnapshot? = null
+                var pcs: List<ConnectedPcInfo>? = null
+                var seq = 0L
+                synchronized(sessionsLock) {
+                    if (running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId) {
+                        snap = sessionSelector.onState(currentAuth.deviceId, msg.state)
+                        pcs = sessionSelector.getConnectedPcs()
+                        seq = ++snapshotSequence
+                    }
+                }
+                if (snap != null) {
+                    emitSnapshot(snap!!, seq)
+                }
+                pcs?.let { onConnectedPcsChanged(it) }
+            }
+
+            is MediaProtocol.MediaMessage.Ignored -> Unit
+
+            is MediaProtocol.MediaMessage.HostStatsMessage -> {
+                if (isActiveHomelabSession(serverScope, sessionId, currentAuth.deviceId)) {
+                    onHostStats(currentAuth.deviceId, msg.stats)
+                }
+            }
+
+            is MediaProtocol.MediaMessage.AgentsMessage -> {
+                if (isActiveHomelabSession(serverScope, sessionId, currentAuth.deviceId)) {
+                    onAgents(currentAuth.deviceId, msg.items)
+                }
+            }
+
+            is MediaProtocol.MediaMessage.PresenceMessage -> {
+                if (!pairingManager.hasFeature(currentAuth.deviceId, PcFeature.WORK)) return
+                var pcs: List<ConnectedPcInfo>? = null
+                synchronized(sessionsLock) {
+                    if (running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId) {
+                        sessionSelector.onPresence(currentAuth.deviceId, msg.presence)
+                        pcs = sessionSelector.getConnectedPcs()
+                    }
+                }
+                if (pcs != null) {
+                    onPresenceChanged(currentAuth.deviceId, msg.presence)
+                    onConnectedPcsChanged(pcs!!)
+                }
+            }
+
+            is MediaProtocol.MediaMessage.TeamsUnreadMessage -> {
+                if (!pairingManager.hasFeature(currentAuth.deviceId, PcFeature.WORK)) return
+                TabletWorkNotifications.onPcTeamsUnread(msg.read)
+            }
+
+            is MediaProtocol.MediaMessage.WorkNotificationsMessage -> {
+                if (!pairingManager.hasFeature(currentAuth.deviceId, PcFeature.WORK)) return
+                var notifs: List<WorkNotificationItem>? = null
+                var pcs: List<ConnectedPcInfo>? = null
+                synchronized(sessionsLock) {
+                    if (running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId) {
+                        sessionSelector.onWorkNotifications(
+                            currentAuth.deviceId,
+                            msg.items
+                        )
+                        notifs = sessionSelector.getAllWorkNotifications()
+                        pcs = sessionSelector.getConnectedPcs()
+                    }
+                }
+                notifs?.let { onWorkNotificationsChanged(it) }
+                pcs?.let { onConnectedPcsChanged(it) }
+            }
+
+            is MediaProtocol.MediaMessage.Ping -> {
+                currentAuth.enqueue(MediaProtocol.encodePong())
+            }
+
+            is MediaProtocol.MediaMessage.Pong -> {
+                // lastInboundAtMs zaten yukarıda güncellendi.
+            }
+
+            else -> Unit
+        }
+    }
+
     private suspend fun handleClient(
         serverScope: CoroutineScope,
         sessionId: Long,
@@ -979,150 +1078,14 @@ class MediaReceiverServer(
                                         }
                                     }
 
-                                    is MediaProtocol.MediaMessage.StateUpdate -> {
-                                        if (currentAuth == null) {
-                                            sendAndCloseDirect(
-                                                socket,
-                                                null,
-                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
-                                            )
-                                            break
-                                        }
-                                        var snap: MediaDisplaySnapshot? = null
-                                        var pcs: List<ConnectedPcInfo>? = null
-                                        var seq = 0L
-                                        synchronized(sessionsLock) {
-                                            if (running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId) {
-                                                snap = sessionSelector.onState(currentAuth.deviceId, msg.state)
-                                                pcs = sessionSelector.getConnectedPcs()
-                                                seq = ++snapshotSequence
-                                            }
-                                        }
-                                        if (snap != null) {
-                                            emitSnapshot(snap!!, seq)
-                                        }
-                                        pcs?.let { onConnectedPcsChanged(it) }
-                                    }
-
-                                    is MediaProtocol.MediaMessage.Ignored -> {
-                                        if (currentAuth == null) {
-                                            sendAndCloseDirect(
-                                                socket,
-                                                null,
-                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
-                                            )
-                                            break
-                                        }
-                                    }
-
-                                    is MediaProtocol.MediaMessage.HostStatsMessage -> {
-                                        if (currentAuth == null) {
-                                            sendAndCloseDirect(
-                                                socket,
-                                                null,
-                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
-                                            )
-                                            break
-                                        }
-                                        val isCurrent = synchronized(sessionsLock) {
-                                            running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId
-                                        }
-                                        if (isCurrent && pairingManager.hasFeature(currentAuth.deviceId, PcFeature.HOMELAB)) {
-                                            onHostStats(currentAuth.deviceId, msg.stats)
-                                        }
-                                    }
-
-                                    is MediaProtocol.MediaMessage.AgentsMessage -> {
-                                        if (currentAuth == null) {
-                                            sendAndCloseDirect(
-                                                socket,
-                                                null,
-                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
-                                            )
-                                            break
-                                        }
-                                        val isCurrent = synchronized(sessionsLock) {
-                                            running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId
-                                        }
-                                        if (isCurrent && pairingManager.hasFeature(currentAuth.deviceId, PcFeature.HOMELAB)) {
-                                            onAgents(currentAuth.deviceId, msg.items)
-                                        }
-                                    }
-
-                                    is MediaProtocol.MediaMessage.PresenceMessage -> {
-                                        if (currentAuth == null) {
-                                            sendAndCloseDirect(
-                                                socket,
-                                                null,
-                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
-                                            )
-                                            break
-                                        }
-                                        if (!pairingManager.hasFeature(currentAuth.deviceId, PcFeature.WORK)) continue
-                                        var pcs: List<ConnectedPcInfo>? = null
-                                        synchronized(sessionsLock) {
-                                            if (running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId) {
-                                                sessionSelector.onPresence(currentAuth.deviceId, msg.presence)
-                                                pcs = sessionSelector.getConnectedPcs()
-                                            }
-                                        }
-                                        if (pcs != null) {
-                                            onPresenceChanged(currentAuth.deviceId, msg.presence)
-                                            onConnectedPcsChanged(pcs!!)
-                                        }
-                                    }
-
-                                    is MediaProtocol.MediaMessage.TeamsUnreadMessage -> {
-                                        if (currentAuth == null) {
-                                            sendAndCloseDirect(
-                                                socket,
-                                                null,
-                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
-                                            )
-                                            break
-                                        }
-                                        if (!pairingManager.hasFeature(currentAuth.deviceId, PcFeature.WORK)) continue
-                                        TabletWorkNotifications.onPcTeamsUnread(msg.read)
-                                    }
-
-                                    is MediaProtocol.MediaMessage.WorkNotificationsMessage -> {
-                                        if (currentAuth == null) {
-                                            sendAndCloseDirect(
-                                                socket,
-                                                null,
-                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
-                                            )
-                                            break
-                                        }
-                                        if (!pairingManager.hasFeature(currentAuth.deviceId, PcFeature.WORK)) continue
-                                        var notifs: List<WorkNotificationItem>? = null
-                                        var pcs: List<ConnectedPcInfo>? = null
-                                        synchronized(sessionsLock) {
-                                            if (running && serverScope.isActive && activeSessions[currentAuth.deviceId]?.sessionId == sessionId) {
-                                                sessionSelector.onWorkNotifications(
-                                                    currentAuth.deviceId,
-                                                    msg.items
-                                                )
-                                                notifs = sessionSelector.getAllWorkNotifications()
-                                                pcs = sessionSelector.getConnectedPcs()
-                                            }
-                                        }
-                                        notifs?.let { onWorkNotificationsChanged(it) }
-                                        pcs?.let { onConnectedPcsChanged(it) }
-                                    }
-
-                                    is MediaProtocol.MediaMessage.Ping -> {
-                                        if (currentAuth == null) {
-                                            sendAndCloseDirect(
-                                                socket,
-                                                null,
-                                                MediaProtocol.encodeError(MediaProtocol.ERR_UNAUTHORIZED)
-                                            )
-                                            break
-                                        }
-                                        currentAuth.enqueue(MediaProtocol.encodePong())
-                                    }
-
+                                    is MediaProtocol.MediaMessage.StateUpdate,
+                                    is MediaProtocol.MediaMessage.Ignored,
+                                    is MediaProtocol.MediaMessage.HostStatsMessage,
+                                    is MediaProtocol.MediaMessage.AgentsMessage,
+                                    is MediaProtocol.MediaMessage.PresenceMessage,
+                                    is MediaProtocol.MediaMessage.TeamsUnreadMessage,
+                                    is MediaProtocol.MediaMessage.WorkNotificationsMessage,
+                                    is MediaProtocol.MediaMessage.Ping,
                                     is MediaProtocol.MediaMessage.Pong -> {
                                         if (currentAuth == null) {
                                             sendAndCloseDirect(
@@ -1132,7 +1095,7 @@ class MediaReceiverServer(
                                             )
                                             break
                                         }
-                                        // lastInboundAtMs zaten yukarıda güncellendi.
+                                        handleAuthenticatedMessage(serverScope, sessionId, currentAuth, msg)
                                     }
 
                                     is MediaProtocol.MediaMessage.CommandMessage,
