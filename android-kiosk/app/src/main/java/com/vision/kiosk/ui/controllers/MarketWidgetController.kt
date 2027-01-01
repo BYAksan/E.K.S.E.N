@@ -27,6 +27,10 @@ import com.vision.kiosk.data.VisionPrefs
 import com.vision.kiosk.model.MarketQuote
 import com.vision.kiosk.ui.SparklineView
 import com.vision.kiosk.ui.ThemeRes
+import com.vision.kiosk.ui.UiKit
+import com.vision.kiosk.ui.applyInteractiveControl
+import com.vision.kiosk.ui.applyMinTextSize
+import com.vision.kiosk.ui.dpToPx
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -111,9 +115,10 @@ class MarketWidgetController(
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dpToPx(UiKit.MIN_TOUCH_TARGET_DP)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(36f)
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
 
@@ -129,7 +134,7 @@ class MarketWidgetController(
             setTypeface(typeface, Typeface.BOLD)
         }
         statusLabel = TextView(context).apply {
-            textSize = 11f
+            applyMinTextSize(12f)
             fontFeatureSettings = "tnum"
             text = context.getString(R.string.market_loading)
             maxLines = 1
@@ -140,12 +145,14 @@ class MarketWidgetController(
         titleRow.addView(statusLabel)
 
         refreshButton = ImageButton(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(48f), dp(36f))
+            val touchSize = context.dpToPx(UiKit.MIN_TOUCH_TARGET_DP)
+            layoutParams = LinearLayout.LayoutParams(touchSize, touchSize)
             setBackgroundResource(android.R.color.transparent)
             setImageResource(R.drawable.ic_refresh)
-            setPadding(dp(12f), dp(7f), dp(12f), dp(7f))
+            setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
             contentDescription = context.getString(R.string.market_refresh_cd)
             setOnClickListener { refresh(force = true) }
+            applyInteractiveControl(borderless = true)
         }
 
         header.addView(titleRow)

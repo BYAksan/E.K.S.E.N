@@ -46,20 +46,30 @@ object ThemeRes {
         return InsetDrawable(base, 0, insetPx, 0, insetPx)
     }
 
-    /** Aktif tema rengine uyumlu sınırlı ön plan dalga/odak drawable'ını döner. */
-    fun selectableForeground(context: Context): Drawable? {
+    /** Aktif tema rengine uyumlu sınırlı veya sınırsız ön plan dalga/odak drawable'ını döner. */
+    fun selectableForeground(context: Context, borderless: Boolean = false): Drawable? {
+        val attr = if (borderless) {
+            android.R.attr.selectableItemBackgroundBorderless
+        } else {
+            android.R.attr.selectableItemBackground
+        }
         val tv = TypedValue()
-        if (!context.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) return null
+        if (!context.theme.resolveAttribute(attr, tv, true)) return null
         return if (tv.resourceId != 0) context.getDrawable(tv.resourceId) else null
     }
 
     /**
      * Programatik oluşturulan etkileşimli görünümlere tema uyumlu ön plan dalga geri bildirimi ekler.
      * [clipToBackgroundOutline] true ise dalga efekti arka planın yuvarlatılmış köşelerine kırpılır.
+     * [borderless] true ise sınırsız (borderless) dalga efekti uygulanır.
      */
-    fun applyInteractiveForeground(view: View, clipToBackgroundOutline: Boolean = false) {
+    fun applyInteractiveForeground(
+        view: View,
+        clipToBackgroundOutline: Boolean = false,
+        borderless: Boolean = false
+    ) {
         if (view.foreground == null) {
-            view.foreground = selectableForeground(view.context)
+            view.foreground = selectableForeground(view.context, borderless = borderless)
         }
         if (clipToBackgroundOutline) {
             applyClipToOutline(view)

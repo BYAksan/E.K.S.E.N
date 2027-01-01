@@ -79,15 +79,14 @@ object ThemePreview {
 
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            isClickable = true
-            isFocusable = true
             isSelected = active
             contentDescription = name
             setOnClickListener { onClick() }
+            applyInteractiveControl()
             addView(sample, LinearLayout.LayoutParams(MATCH_PARENT, dp(84)))
             addView(TextView(context).apply {
                 text = name
-                textSize = 14f
+                applyMinTextSize(14f)
                 setTextColor(
                     ThemeRes.color(context, if (active) R.attr.visionTextPrimary else R.attr.visionTextMuted)
                 )
