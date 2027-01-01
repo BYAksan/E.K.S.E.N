@@ -434,9 +434,7 @@ class AiTabController(
         updateTtsToggleUi()
         updateSendStopUi()
 
-        if (themeRes.bool(context, R.attr.visionIsMonospace)) {
-            applyMonospaceRecursive(aiRoot)
-        }
+        themeRes.applyMonospaceIfNeeded(context, aiRoot)
 
         profileSpinner.adapter?.let { (it as? ArrayAdapter<*>)?.notifyDataSetChanged() }
         modelSpinner.adapter?.let { (it as? ArrayAdapter<*>)?.notifyDataSetChanged() }
@@ -1461,15 +1459,6 @@ class AiTabController(
     }
 
     private fun dp(value: Float): Int = (value * context.resources.displayMetrics.density).toInt()
-
-    private fun applyMonospaceRecursive(view: View) {
-        if (view is TextView) view.typeface = Typeface.MONOSPACE
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                applyMonospaceRecursive(view.getChildAt(i))
-            }
-        }
-    }
 
     // --------------------------------------------------- RecyclerView Adapter
 
