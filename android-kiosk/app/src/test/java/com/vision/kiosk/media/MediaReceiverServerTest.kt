@@ -1930,7 +1930,7 @@ class MediaReceiverServerTest {
             """{"type":"cmd","action":"select_source","source":"Spotify"}""",
             """{"type":"deck_exec","button_id":"lock"}""",
             """{"type":"paired","token":"${"a".repeat(64)}"}""",
-            """{"type":"auth_ok","nonce":"0123456789abcdef","proof":"fedcba9876543210"}""",
+            """{"type":"auth_ok","client_nonce":"${"1".repeat(32)}","server_nonce":"${"2".repeat(32)}","proof":"${"a".repeat(64)}","proto":3}""",
             """{"type":"error","reason":"bad_request"}"""
         )
 

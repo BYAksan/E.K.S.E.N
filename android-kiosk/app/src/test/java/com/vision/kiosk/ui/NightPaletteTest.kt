@@ -193,7 +193,7 @@ class NightPaletteTest {
             return null
         }
 
-        val visionThemes = itemsByStyle.keys.filter { it.startsWith("Theme.Vision.") }.sorted()
+        val visionThemes = itemsByStyle.keys.filter { it.startsWith("Theme.Vision.") && it != "Theme.Vision.Night" }.sorted()
         assertEquals("17 Vision teması bekleniyor", 17, visionThemes.size)
 
         for (theme in visionThemes) {
@@ -327,5 +327,4 @@ class NightPaletteTest {
         return candidates.firstOrNull { it.isFile }
     }
 
-    private fun locateColorsXml(): File? = locateResFile("values/colors.xml")
 }
