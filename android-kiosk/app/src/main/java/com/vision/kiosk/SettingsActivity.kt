@@ -156,11 +156,13 @@ class SettingsActivity : AppCompatActivity() {
 
     private lateinit var createdTheme: VisionTheme
     private val startRenderGuard = SettingsStartRenderGuard()
+    private var createdNightActive: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = VisionPrefs.get(this)
         createdTheme = ActiveTheme.of(prefs)
-        setTheme(createdTheme.styleRes)
+        createdNightActive = isNightActive()
+        setTheme(if (createdNightActive) R.style.Theme_Vision_Night else createdTheme.styleRes)
         super.onCreate(savedInstanceState)
         SystemUi.applyOrientation(this, prefs.isFlipped180)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
@@ -196,8 +198,8 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Kurulum ekranından dönüşte stil değişmiş olabilir.
-        if (ActiveTheme.of(prefs) != createdTheme) {
+        // Kurulum ekranından dönüşte stil veya gece durumu değişmiş olabilir.
+        if (ActiveTheme.of(prefs) != createdTheme || isNightActive() != createdNightActive) {
             recreate()
             return
         }
@@ -512,6 +514,10 @@ class SettingsActivity : AppCompatActivity() {
             contentDescription = getString(R.string.set_night)
             setOnCheckedChangeListener { _, checked ->
                 prefs.nightModeScheduleEnabled = checked
+                if (isNightActive() != createdNightActive) {
+                    recreate()
+                    return@setOnCheckedChangeListener
+                }
                 applyNightBrightness()
                 renderSectionList()
             }
@@ -546,9 +552,13 @@ class SettingsActivity : AppCompatActivity() {
     private fun pickTime(minutes: Int, save: (Int) -> Unit) {
         TimePickerDialog(
             this,
-            ThemeRes.resId(this, R.attr.visionDialogTheme),
+            ThemeRes.dialogThemeRes(this, isNightActive()),
             { _, hour, minute ->
                 save(hour * 60 + minute)
+                if (isNightActive() != createdNightActive) {
+                    recreate()
+                    return@TimePickerDialog
+                }
                 applyNightBrightness()
                 render()
             },
@@ -1700,7 +1710,7 @@ class SettingsActivity : AppCompatActivity() {
     // ------------------------------------------------------------ pencereler
 
     private fun dialog(): AlertDialog.Builder =
-        AlertDialog.Builder(this, ThemeRes.resId(this, R.attr.visionDialogTheme))
+        AlertDialog.Builder(this, ThemeRes.dialogThemeRes(this, isNightActive()))
 
     /** [save] false dönerse pencere açık kalır. */
     private fun editText(
@@ -1793,7 +1803,7 @@ class SettingsActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------- gece
 
-    private fun applyNightBrightness() {
+    private fun isNightActive(): Boolean {
         val fromMain = intent?.getBooleanExtra(MainActivity.EXTRA_NIGHT_ACTIVE, false) ?: false
         val c = Calendar.getInstance()
         val nowMinutes = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
@@ -1804,9 +1814,13 @@ class SettingsActivity : AppCompatActivity() {
             nowMinutes,
             ManualOverride.NONE
         ).isActive
+        return fromMain || scheduled
+    }
+
+    private fun applyNightBrightness() {
         val lp = window.attributes
         lp.screenBrightness =
-            if (fromMain || scheduled) NightModeHelper.NIGHT_BRIGHTNESS else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            if (isNightActive()) NightModeHelper.NIGHT_BRIGHTNESS else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window.attributes = lp
     }
 

@@ -55,11 +55,14 @@ object NightPalette {
 
         R.attr.visionCardDrawable,
         R.attr.visionCardAltDrawable,
-        R.attr.visionButtonDrawable -> R.drawable.bg_night_line
+        R.attr.visionButtonDrawable,
+        R.attr.visionDangerButtonDrawable -> R.drawable.bg_night_line
 
         R.attr.visionDialogDrawable -> R.drawable.bg_night_dialog
 
         R.attr.visionHeroDrawable -> R.drawable.bg_night_ring
+
+        R.attr.visionPillInactiveDrawable -> R.drawable.bg_night_flat
 
         else -> R.drawable.bg_night_flat
     }

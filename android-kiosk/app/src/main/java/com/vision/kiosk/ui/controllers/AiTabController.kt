@@ -3,7 +3,6 @@ package com.vision.kiosk.ui.controllers
 import android.net.Uri
 import android.content.ActivityNotFoundException
 import android.Manifest
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -35,6 +34,7 @@ import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -689,15 +689,19 @@ class AiTabController(
     }
 
     private fun showEditHermesUrlDialog() {
-        val edit = EditText(context).apply {
+        val builder = AlertDialog.Builder(context, ThemeRes.dialogThemeRes(context, isNightMode))
+        val density = context.resources.displayMetrics.density
+        val padH = (24 * density).toInt()
+        val padV = (16 * density).toInt()
+        val edit = EditText(builder.context).apply {
             setText(currentHermesUrl())
             hint = context.getString(R.string.ai_hermes_edit_url_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine(true)
-            minHeight = (48 * context.resources.displayMetrics.density).toInt()
-            setPadding(24, 16, 24, 16)
+            minHeight = (48 * density).toInt()
+            setPadding(padH, padV, padH, padV)
         }
-        AlertDialog.Builder(context, ThemeRes.resId(context, R.attr.visionDialogTheme))
+        builder
             .setTitle(R.string.ai_hermes_edit_url_title)
             .setView(edit)
             .setPositiveButton(R.string.apps_add_shortcut_save) { _, _ ->

@@ -34,6 +34,7 @@ import com.vision.kiosk.ui.SystemUi
 import com.vision.kiosk.ui.ThemePreview
 import com.vision.kiosk.ui.ThemeRes
 import com.vision.kiosk.util.NightModeHelper
+import java.util.Calendar
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -394,7 +395,7 @@ class SetupActivity : AppCompatActivity() {
         val value = text(NightModeHelper.formatMinutes(minutes) + "  ›", 15f, R.attr.visionTextMuted)
         row(getString(label), trailing = value) {
             TimePickerDialog(
-                this, ThemeRes.resId(this, R.attr.visionDialogTheme),
+                this, ThemeRes.dialogThemeRes(this, isNightActive()),
                 { _, hour, minute -> save(hour * 60 + minute); renderBody() },
                 minutes / 60, minutes % 60, true
             ).show()
@@ -455,7 +456,7 @@ class SetupActivity : AppCompatActivity() {
         }
 
     private fun ask(title: String, current: String, secret: Boolean = false, save: (String) -> Unit) {
-        val builder = AlertDialog.Builder(this, ThemeRes.resId(this, R.attr.visionDialogTheme)).setTitle(title)
+        val builder = AlertDialog.Builder(this, ThemeRes.dialogThemeRes(this, isNightActive())).setTitle(title)
         val field = EditText(builder.context).apply {
             inputType = InputType.TYPE_CLASS_TEXT or
                 if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_URI
@@ -479,6 +480,18 @@ class SetupActivity : AppCompatActivity() {
         text = content
         textSize = sizeSp
         setTextColor(color(colorAttr))
+    }
+
+    private fun isNightActive(): Boolean {
+        val c = Calendar.getInstance()
+        val nowMinutes = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+        return NightModeHelper.evaluate(
+            prefs.nightModeScheduleEnabled,
+            prefs.nightStartMinutes,
+            prefs.nightEndMinutes,
+            nowMinutes,
+            NightModeHelper.ManualOverride.NONE
+        ).isActive
     }
 
     private fun color(attr: Int) = ThemeRes.color(this, attr)

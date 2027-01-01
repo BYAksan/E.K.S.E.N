@@ -101,6 +101,7 @@ class NightPaletteTest {
         assertEquals(R.drawable.bg_night_line, NightPalette.drawableResForAttr(R.attr.visionCardAltDrawable))
         assertEquals(R.drawable.bg_night_line, NightPalette.drawableResForAttr(R.attr.visionButtonDrawable))
         assertEquals(R.drawable.bg_night_dialog, NightPalette.drawableResForAttr(R.attr.visionDialogDrawable))
+        assertEquals(R.drawable.bg_night_line, NightPalette.drawableResForAttr(R.attr.visionDangerButtonDrawable))
         assertEquals(R.drawable.bg_night_line_strong, NightPalette.drawableResForAttr(R.attr.visionPillActiveDrawable))
         assertEquals(R.drawable.bg_night_line_strong, NightPalette.drawableResForAttr(R.attr.visionPrimaryButtonDrawable))
         assertEquals(R.drawable.bg_night_ring, NightPalette.drawableResForAttr(R.attr.visionHeroDrawable))
@@ -250,11 +251,78 @@ class NightPaletteTest {
         return null
     }
 
-    private fun locateResFile(relativePath: String): File? {
+    @Test
+    fun themesXml_definesNightActivityAndDialogOverlayStyles() {
+        val themesXml = locateResFile("values/themes.xml")
+        assertNotNull("themes.xml bulunamadı", themesXml)
+        val xml = themesXml!!.readText()
+
+        val nightThemeMatch = Regex(
+            """<style\s+name="Theme\.Vision\.Night"\s+parent="Base\.Theme\.Vision"[^>]*>([\s\S]*?)</style>"""
+        ).find(xml)
+        assertNotNull("Theme.Vision.Night bulunamadı", nightThemeMatch)
+        val nightThemeBody = nightThemeMatch!!.groupValues[1]
+        for (expected in listOf(
+            """name="visionBackground">@color/night_root_black""",
+            """name="visionTopBarBg">@color/night_root_black""",
+            """name="visionTextPrimary">@color/night_amber_primary""",
+            """name="visionTextSecondary">@color/night_amber_secondary""",
+            """name="visionTextMuted">@color/night_amber_muted""",
+            """name="visionDividerColor">@color/night_amber_track""",
+            """name="visionCardDrawable">@drawable/bg_night_line""",
+            """name="visionPrimaryButtonDrawable">@drawable/bg_night_line_strong""",
+            """name="visionDangerButtonDrawable">@drawable/bg_night_line""",
+            """name="visionPillInactiveDrawable">@drawable/bg_night_flat""",
+            """name="visionDialogTheme">@style/ThemeOverlay.Vision.Dialog.Night"""
+        )) {
+            assertTrue("Theme.Vision.Night eksik token: $expected", nightThemeBody.contains(expected))
+        }
+
+        val dialogOverlayMatch = Regex(
+            """<style\s+name="ThemeOverlay\.Vision\.Dialog\.Night"\s+parent="ThemeOverlay\.AppCompat\.Dialog\.Alert"[^>]*>([\s\S]*?)</style>"""
+        ).find(xml)
+        assertNotNull("ThemeOverlay.Vision.Dialog.Night bulunamadı", dialogOverlayMatch)
+        val dialogOverlayBody = dialogOverlayMatch!!.groupValues[1]
+        for (expected in listOf(
+            """name="android:windowBackground">@color/night_root_black""",
+            """name="android:background">@color/night_root_black""",
+            """name="android:textColorPrimary">@color/night_amber_primary""",
+            """name="android:textColorSecondary">@color/night_amber_secondary""",
+            """name="colorAccent">@color/night_amber_primary"""
+        )) {
+            assertTrue("ThemeOverlay.Vision.Dialog.Night eksik token: $expected", dialogOverlayBody.contains(expected))
+        }
+    }
+
+    @Test
+    fun tabControllers_useAppCompatAlertDialogInsteadOfFrameworkAlertDialog() {
+        for (relPath in listOf(
+            "java/com/vision/kiosk/ui/controllers/AppsTabController.kt",
+            "java/com/vision/kiosk/ui/controllers/AiTabController.kt"
+        )) {
+            val file = locateMainFile(relPath)
+            assertNotNull("$relPath bulunamadı", file)
+            val src = file!!.readText()
+            assertTrue(
+                "$relPath android.app.AlertDialog içe aktarmamalı",
+                !src.contains("import android.app.AlertDialog")
+            )
+            assertTrue(
+                "$relPath androidx.appcompat.app.AlertDialog içe aktarmalı",
+                src.contains("import androidx.appcompat.app.AlertDialog")
+            )
+        }
+    }
+
+    private fun locateColorsXml(): File? = locateResFile("values/colors.xml")
+
+    private fun locateResFile(relPath: String): File? = locateMainFile("res/$relPath")
+
+    private fun locateMainFile(relPath: String): File? {
         val candidates = listOf(
-            File("src/main/res/$relativePath"),
-            File("app/src/main/res/$relativePath"),
-            File("android-kiosk/app/src/main/res/$relativePath")
+            File("src/main/$relPath"),
+            File("app/src/main/$relPath"),
+            File("android-kiosk/app/src/main/$relPath")
         )
         return candidates.firstOrNull { it.isFile }
     }

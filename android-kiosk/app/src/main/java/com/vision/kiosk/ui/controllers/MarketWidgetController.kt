@@ -338,7 +338,8 @@ class MarketWidgetController(
         activeDetailDialog?.dismiss()
         historyJob?.cancel()
 
-        val view = LayoutInflater.from(context).inflate(R.layout.dialog_market_detail, null)
+        val themedCtx = ThemeRes.themedContext(context, isNightMode)
+        val view = LayoutInflater.from(themedCtx).inflate(R.layout.dialog_market_detail, null)
         val root = view.findViewById<View>(R.id.marketDetailRoot)
         val titleTv = view.findViewById<TextView>(R.id.marketDetailTitle)
         val symbolTv = view.findViewById<TextView>(R.id.marketDetailSymbol)
@@ -402,7 +403,7 @@ class MarketWidgetController(
         setupConverterIfSupported(quote, converterBox, unitLabel, unitInput, tryInput)
         applyDetailDialogTheme(detailViews)
 
-        val dialogTheme = ThemeRes.resId(context, R.attr.visionDialogTheme)
+        val dialogTheme = ThemeRes.dialogThemeRes(context, isNightMode)
         val builder = if (dialogTheme != 0) AlertDialog.Builder(context, dialogTheme) else AlertDialog.Builder(context)
         val dialog = builder.setView(view).create()
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))

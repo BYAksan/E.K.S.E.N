@@ -3,7 +3,7 @@ package com.vision.kiosk.ui.controllers
 import android.util.TypedValue
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.app.AlertDialog
+import android.graphics.drawable.Drawable
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -26,6 +26,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import com.vision.kiosk.R
 import com.vision.kiosk.data.AppShortcutsRegistry
@@ -350,15 +351,15 @@ class AppsTabController(
     }
 
     fun applyTheme() {
-        val bg = ThemeRes.color(context, R.attr.visionBackground)
-        val topBg = ThemeRes.color(context, R.attr.visionTopBarBg)
-        val divider = ThemeRes.color(context, R.attr.visionDividerColor)
-        val textPrimary = ThemeRes.color(context, R.attr.visionTextPrimary)
-        val textSecondary = ThemeRes.color(context, R.attr.visionTextSecondary)
-        val textMuted = ThemeRes.color(context, R.attr.visionTextMuted)
-        val accent = ThemeRes.color(context, R.attr.visionAccent)
-        val warning = ThemeRes.color(context, R.attr.visionWarning)
-        val danger = ThemeRes.color(context, R.attr.visionDanger)
+        val bg = ThemeRes.color(context, R.attr.visionBackground, nightActive)
+        val topBg = ThemeRes.color(context, R.attr.visionTopBarBg, nightActive)
+        val divider = ThemeRes.color(context, R.attr.visionDividerColor, nightActive)
+        val textPrimary = ThemeRes.color(context, R.attr.visionTextPrimary, nightActive)
+        val textSecondary = ThemeRes.color(context, R.attr.visionTextSecondary, nightActive)
+        val textMuted = ThemeRes.color(context, R.attr.visionTextMuted, nightActive)
+        val accent = ThemeRes.color(context, R.attr.visionAccent, nightActive)
+        val warning = ThemeRes.color(context, R.attr.visionWarning, nightActive)
+        val danger = ThemeRes.color(context, R.attr.visionDanger, nightActive)
 
         webOverlay.setBackgroundColor(bg)
         webTopBar.setBackgroundColor(topBg)
@@ -367,11 +368,11 @@ class AppsTabController(
         webUrl.setTextColor(textMuted)
         webProgressBar.progressTintList = ColorStateList.valueOf(accent)
 
-        btnWebBack.background = ThemeRes.drawable(context, R.attr.visionButtonDrawable)
+        btnWebBack.background = ThemeRes.drawable(context, R.attr.visionButtonDrawable, nightActive)
         btnWebBack.imageTintList = ColorStateList.valueOf(textPrimary)
-        btnWebReload.background = ThemeRes.drawable(context, R.attr.visionButtonDrawable)
+        btnWebReload.background = ThemeRes.drawable(context, R.attr.visionButtonDrawable, nightActive)
         btnWebReload.imageTintList = ColorStateList.valueOf(textPrimary)
-        btnWebClose.background = ThemeRes.drawable(context, R.attr.visionDangerButtonDrawable)
+        btnWebClose.background = ThemeRes.drawable(context, R.attr.visionDangerButtonDrawable, nightActive)
         btnWebClose.imageTintList = ColorStateList.valueOf(danger)
 
         if (nightActive) {
@@ -383,21 +384,15 @@ class AppsTabController(
         }
 
         webErrorOverlay.setBackgroundColor(bg)
-        webErrorIcon.imageTintList = ColorStateList.valueOf(if (nightActive) nightPrimary() else warning)
-        webErrorTitle.setTextColor(if (nightActive) nightPrimary() else textPrimary)
-        webErrorSubtitle.setTextColor(if (nightActive) nightSecondary() else textSecondary)
-        webErrorDetail.setTextColor(if (nightActive) nightMuted() else textMuted)
-        btnWebRetry.background = if (nightActive) {
-            ContextCompat.getDrawable(context, R.drawable.bg_night_line_strong)
-        } else {
-            ThemeRes.drawable(context, R.attr.visionPrimaryButtonDrawable)
-        }
-        btnWebRetry.setTextColor(
-            if (nightActive) nightPrimary() else ThemeRes.color(context, R.attr.visionPrimaryButtonTextColor)
-        )
+        webErrorIcon.imageTintList = ColorStateList.valueOf(warning)
+        webErrorTitle.setTextColor(textPrimary)
+        webErrorSubtitle.setTextColor(textSecondary)
+        webErrorDetail.setTextColor(textMuted)
+        btnWebRetry.background = ThemeRes.drawable(context, R.attr.visionPrimaryButtonDrawable, nightActive)
+        btnWebRetry.setTextColor(ThemeRes.color(context, R.attr.visionPrimaryButtonTextColor, nightActive))
 
         pinnedDivider.setBackgroundColor(if (nightActive) nightMuted() else divider)
-        homelabEmptyText.setTextColor(if (nightActive) nightMuted() else textMuted)
+        homelabEmptyText.setTextColor(textMuted)
         btnScanHomelab.background = if (nightActive) {
             ContextCompat.getDrawable(context, R.drawable.bg_night_flat)
         } else {
@@ -444,12 +439,12 @@ class AppsTabController(
     private fun updateNightBypassButtonUi() {
         btnWebNightBypass.visibility = if (nightActive) View.VISIBLE else View.GONE
         if (nightDimBypassed) {
-            btnWebNightBypass.background = ThemeRes.drawable(context, R.attr.visionPillActiveDrawable)
-            btnWebNightBypass.setTextColor(ThemeRes.color(context, R.attr.visionPillActiveTextColor))
+            btnWebNightBypass.background = ThemeRes.drawable(context, R.attr.visionPillActiveDrawable, nightActive)
+            btnWebNightBypass.setTextColor(ThemeRes.color(context, R.attr.visionPillActiveTextColor, nightActive))
             btnWebNightBypass.setText(R.string.apps_web_night_bypass_on)
         } else {
-            btnWebNightBypass.background = ThemeRes.drawable(context, R.attr.visionPillInactiveDrawable)
-            btnWebNightBypass.setTextColor(ThemeRes.color(context, R.attr.visionTextSecondary))
+            btnWebNightBypass.background = ThemeRes.drawable(context, R.attr.visionPillInactiveDrawable, nightActive)
+            btnWebNightBypass.setTextColor(ThemeRes.color(context, R.attr.visionTextSecondary, nightActive))
             btnWebNightBypass.setText(R.string.apps_web_night_bypass)
         }
     }
@@ -616,22 +611,24 @@ class AppsTabController(
     }
 
     private fun showAddShortcutDialog() {
-        val form = LinearLayout(context).apply {
+        val builder = AlertDialog.Builder(context, ThemeRes.dialogThemeRes(context, nightActive))
+        val dialogContext = builder.context
+        val form = LinearLayout(dialogContext).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(4))
         }
-        val titleEdit = EditText(context).apply {
+        val titleEdit = EditText(dialogContext).apply {
             hint = context.getString(R.string.apps_add_shortcut_name_hint)
             setSingleLine(true)
             minHeight = dp(48)
         }
-        val urlEdit = EditText(context).apply {
+        val urlEdit = EditText(dialogContext).apply {
             hint = context.getString(R.string.apps_add_shortcut_url_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine(true)
             minHeight = dp(48)
         }
-        val subtitleEdit = EditText(context).apply {
+        val subtitleEdit = EditText(dialogContext).apply {
             hint = context.getString(R.string.apps_add_shortcut_subtitle_hint)
             setSingleLine(true)
             minHeight = dp(48)
@@ -640,7 +637,7 @@ class AppsTabController(
         form.addView(urlEdit)
         form.addView(subtitleEdit)
 
-        AlertDialog.Builder(context, ThemeRes.resId(context, R.attr.visionDialogTheme))
+        builder
             .setTitle(R.string.apps_add_shortcut_title)
             .setView(form)
             .setPositiveButton(R.string.apps_add_shortcut_save) { _, _ ->
@@ -673,7 +670,7 @@ class AppsTabController(
 
     private fun showDeleteCustomShortcutDialog(shortcut: AppShortcut) {
         if (shortcut.id in BUILT_IN_IDS) return
-        AlertDialog.Builder(context, ThemeRes.resId(context, R.attr.visionDialogTheme))
+        AlertDialog.Builder(context, ThemeRes.dialogThemeRes(context, nightActive))
             .setTitle(R.string.apps_delete_shortcut_title)
             .setMessage(context.getString(R.string.apps_delete_shortcut_msg_fmt, shortcut.title))
             .setPositiveButton(R.string.apps_delete_shortcut_confirm) { _, _ ->
@@ -847,7 +844,6 @@ class AppsTabController(
     }
 
     private fun nightPrimary(): Int = ContextCompat.getColor(context, R.color.night_amber_primary)
-    private fun nightSecondary(): Int = ContextCompat.getColor(context, R.color.night_amber_secondary)
     private fun nightMuted(): Int = ContextCompat.getColor(context, R.color.night_amber_muted)
 
     private fun dp(value: Int): Int = (value * density).toInt()
