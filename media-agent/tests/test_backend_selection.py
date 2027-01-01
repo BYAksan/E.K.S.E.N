@@ -318,6 +318,364 @@ def test_windows_smtc_slices_returned_buffer_and_prunes_stale_sessions() -> None
     asyncio.run(_run())
 
 
+def test_windows_smtc_skips_stopped_sessions_and_reads_active_sessions_in_parallel() -> None:
+    class _FakePlaybackType:
+        VIDEO = 2
+        MUSIC = 1
+
+    class _FakeStatus:
+        PLAYING = 4
+        PAUSED = 5
+        STOPPED = 2
+
+    class _FakeMediaProps:
+        def __init__(self, title: str, artist: str) -> None:
+            self.title = title
+            self.artist = artist
+            self.album_artist = ""
+            self.playback_type = _FakePlaybackType.MUSIC
+            self.thumbnail = None
+
+    class _FakePlaybackInfo:
+        def __init__(self, status: int) -> None:
+            self.playback_status = status
+            self.playback_type = _FakePlaybackType.MUSIC
+            self.controls = None
+
+    in_flight = 0
+    max_in_flight = 0
+
+    class _FakeSession:
+        def __init__(
+            self,
+            aumid: str,
+            status: int,
+            title: str,
+            artist: str,
+            *,
+            delay: float = 0.0,
+            timeline_error: Exception | None = None,
+        ) -> None:
+            self.source_app_user_model_id = aumid
+            self._status = status
+            self._props = _FakeMediaProps(title, artist)
+            self._delay = delay
+            self._timeline_error = timeline_error
+            self.media_props_calls = 0
+            self.timeline_calls = 0
+
+        def get_playback_info(self) -> _FakePlaybackInfo:
+            return _FakePlaybackInfo(self._status)
+
+        async def try_get_media_properties_async(self) -> _FakeMediaProps:
+            nonlocal in_flight, max_in_flight
+            self.media_props_calls += 1
+            in_flight += 1
+            max_in_flight = max(max_in_flight, in_flight)
+            try:
+                if self._delay > 0:
+                    await asyncio.sleep(self._delay)
+                return self._props
+            finally:
+                in_flight -= 1
+
+        def get_timeline_properties(self):
+            self.timeline_calls += 1
+            if self._timeline_error is not None:
+                raise self._timeline_error
+            return None
+
+    class _FakeManager:
+        def __init__(self, sessions: list[_FakeSession]) -> None:
+            self.sessions = sessions
+
+        def get_sessions(self) -> list[_FakeSession]:
+            return list(self.sessions)
+
+    async def _run() -> None:
+        stopped_sessions = [
+            _FakeSession(f"StoppedApp{i}.exe", _FakeStatus.STOPPED, f"Old {i}", "Nobody", delay=0.05)
+            for i in range(4)
+        ]
+        active_playing = _FakeSession("Spotify.exe", _FakeStatus.PLAYING, "Track A", "Artist A", delay=0.03)
+        active_paused = _FakeSession("msedge.exe", _FakeStatus.PAUSED, "Video B", "Creator B", delay=0.03)
+
+        backend = WindowsSmtcBackend(retry_delay_sec=0.0)
+        manager = _FakeManager([*stopped_sessions, active_playing, active_paused])
+        backend._manager = manager
+        backend._import_winrt = lambda: (_FakePlaybackType, None, _FakeStatus, None, None)  # type: ignore[method-assign]
+
+        collected = await backend._collect_sessions()
+        assert len(collected) == 2
+        assert max_in_flight == 2
+        assert active_playing.media_props_calls == 1
+        assert active_playing.timeline_calls == 1
+        assert active_paused.media_props_calls == 1
+        assert active_paused.timeline_calls == 1
+        for stopped in stopped_sessions:
+            assert stopped.media_props_calls == 0
+            assert stopped.timeline_calls == 0
+
+        snap = await backend.snapshot()
+        assert snap.status == "playing"
+        assert snap.app == "Spotify"
+        assert snap.title == "Track A"
+        for stopped in stopped_sessions:
+            assert stopped.media_props_calls == 0
+            assert stopped.timeline_calls == 0
+
+        # Error in one active session inside gather must not block other active sessions
+        broken_session = _FakeSession(
+            "Broken.exe",
+            _FakeStatus.PLAYING,
+            "Crash",
+            "Err",
+            delay=0.01,
+            timeline_error=RuntimeError("unexpected winrt failure"),
+        )
+        manager.sessions = [broken_session, active_paused]
+        snap2 = await backend.snapshot()
+        assert snap2.status == "paused"
+        assert snap2.title == "Video B"
+        # Stopped/removed Spotify session keys must be pruned
+        assert "Spotify.exe#4" not in backend._last_active_ts
+        assert "Spotify.exe#4" not in backend._last_signatures
+
+    asyncio.run(_run())
+
+
+def test_windows_smtc_commands_use_cached_winner_without_rescan() -> None:
+    class _FakePlaybackType:
+        VIDEO = 2
+        MUSIC = 1
+
+    class _FakeStatus:
+        PLAYING = 4
+        PAUSED = 5
+        STOPPED = 2
+
+    class _FakeControls:
+        def __init__(self, toggle: bool = False) -> None:
+            self.is_play_pause_toggle_enabled = toggle
+
+    class _FakePlaybackInfo:
+        def __init__(self, status: int, toggle: bool = False) -> None:
+            self.playback_status = status
+            self.playback_type = _FakePlaybackType.MUSIC
+            self.controls = _FakeControls(toggle=toggle)
+
+    class _FakeMediaProps:
+        def __init__(self, title: str, artist: str) -> None:
+            self.title = title
+            self.artist = artist
+            self.album_artist = ""
+            self.playback_type = _FakePlaybackType.MUSIC
+            self.thumbnail = None
+
+    class _FakeSession:
+        def __init__(self, aumid: str, status: int, title: str, artist: str) -> None:
+            self.source_app_user_model_id = aumid
+            self.status = status
+            self.toggle_enabled = False
+            self._props = _FakeMediaProps(title, artist)
+            self.actions: list[str] = []
+            self.media_props_calls = 0
+
+        def get_playback_info(self) -> _FakePlaybackInfo:
+            return _FakePlaybackInfo(self.status, toggle=self.toggle_enabled)
+
+        async def try_get_media_properties_async(self) -> _FakeMediaProps:
+            self.media_props_calls += 1
+            return self._props
+
+        def get_timeline_properties(self):
+            return None
+
+        async def try_toggle_play_pause_async(self) -> bool:
+            self.actions.append("toggle")
+            return True
+
+        async def try_pause_async(self) -> bool:
+            self.actions.append("pause")
+            return True
+
+        async def try_play_async(self) -> bool:
+            self.actions.append("play")
+            return True
+
+        async def try_skip_next_async(self) -> bool:
+            self.actions.append("next")
+            return True
+
+        async def try_skip_previous_async(self) -> bool:
+            self.actions.append("previous")
+            return True
+
+        async def try_change_playback_position_async(self, ticks: int) -> bool:
+            self.actions.append(f"seek:{ticks}")
+            return True
+
+    class _FakeManager:
+        def __init__(self, sessions: list[_FakeSession]) -> None:
+            self.sessions = sessions
+            self.get_sessions_calls = 0
+
+        def get_sessions(self) -> list[_FakeSession]:
+            self.get_sessions_calls += 1
+            return list(self.sessions)
+
+    async def _run() -> None:
+        spotify = _FakeSession("Spotify.exe", _FakeStatus.PLAYING, "Track 1", "Artist 1")
+        manager = _FakeManager([spotify])
+        backend = WindowsSmtcBackend(retry_delay_sec=0.0)
+        backend._manager = manager
+        backend._import_winrt = lambda: (_FakePlaybackType, None, _FakeStatus, None, None)  # type: ignore[method-assign]
+
+        snap = await backend.snapshot()
+        assert snap.app == "Spotify"
+        assert backend._last_winner_session is spotify
+        assert manager.get_sessions_calls == 1
+        media_props_calls_after_snapshot = spotify.media_props_calls
+
+        # All commands should hit cached winner directly without rescanning sessions
+        assert await backend.play_pause() is True
+        spotify.status = _FakeStatus.PAUSED
+        assert await backend.play_pause() is True
+        spotify.toggle_enabled = True
+        assert await backend.play_pause() is True
+        assert await backend.next() is True
+        assert await backend.previous() is True
+        assert await backend.seek(30_000) is True
+
+        assert manager.get_sessions_calls == 1
+        assert spotify.media_props_calls == media_props_calls_after_snapshot
+        assert spotify.actions == ["pause", "play", "toggle", "next", "previous", f"seek:{30_000 * 10_000}"]
+
+    asyncio.run(_run())
+
+
+def test_windows_smtc_commands_fallback_on_stale_error_and_avoid_double_invoke() -> None:
+    class _FakePlaybackType:
+        VIDEO = 2
+        MUSIC = 1
+
+    class _FakeStatus:
+        PLAYING = 4
+        PAUSED = 5
+        STOPPED = 2
+
+    class _FakePlaybackInfo:
+        def __init__(self, status: int) -> None:
+            self.playback_status = status
+            self.playback_type = _FakePlaybackType.MUSIC
+            self.controls = None
+
+    class _FakeMediaProps:
+        def __init__(self, title: str, artist: str) -> None:
+            self.title = title
+            self.artist = artist
+            self.album_artist = ""
+            self.playback_type = _FakePlaybackType.MUSIC
+            self.thumbnail = None
+
+    class _FakeSession:
+        def __init__(self, aumid: str, status: int, title: str, artist: str) -> None:
+            self.source_app_user_model_id = aumid
+            self.status = status
+            self._props = _FakeMediaProps(title, artist)
+            self.info_error: Exception | None = None
+            self.cmd_error: Exception | None = None
+            self.cmd_result = True
+            self.calls: list[str] = []
+
+        def get_playback_info(self) -> _FakePlaybackInfo:
+            if self.info_error is not None:
+                raise self.info_error
+            return _FakePlaybackInfo(self.status)
+
+        async def try_get_media_properties_async(self) -> _FakeMediaProps:
+            return self._props
+
+        def get_timeline_properties(self):
+            return None
+
+        async def try_pause_async(self) -> bool:
+            self.calls.append("pause")
+            if self.cmd_error is not None:
+                raise self.cmd_error
+            return self.cmd_result
+
+        async def try_skip_next_async(self) -> bool:
+            self.calls.append("next")
+            if self.cmd_error is not None:
+                raise self.cmd_error
+            return self.cmd_result
+
+        async def try_skip_previous_async(self) -> bool:
+            self.calls.append("previous")
+            if self.cmd_error is not None:
+                raise self.cmd_error
+            return self.cmd_result
+
+        async def try_change_playback_position_async(self, ticks: int) -> bool:
+            self.calls.append(f"seek:{ticks}")
+            if self.cmd_error is not None:
+                raise self.cmd_error
+            return self.cmd_result
+
+    class _FakeManager:
+        def __init__(self, sessions: list[_FakeSession]) -> None:
+            self.sessions = sessions
+
+        def get_sessions(self) -> list[_FakeSession]:
+            return list(self.sessions)
+
+    async def _run() -> None:
+        first = _FakeSession("Spotify.exe", _FakeStatus.PLAYING, "Song 1", "Artist 1")
+        second = _FakeSession("VLC.exe", _FakeStatus.PLAYING, "Movie 2", "Director 2")
+        manager = _FakeManager([first])
+        backend = WindowsSmtcBackend(retry_delay_sec=0.0)
+        backend._manager = manager
+        backend._import_winrt = lambda: (_FakePlaybackType, None, _FakeStatus, None, None)  # type: ignore[method-assign]
+
+        # Prime cache with first
+        await backend.snapshot()
+        assert backend._last_winner_session is first
+
+        # 1. Cached session stops -> clears cache and falls back to second
+        first.status = _FakeStatus.STOPPED
+        manager.sessions = [first, second]
+        assert await backend.play_pause() is True
+        assert first.calls == []
+        assert second.calls == ["pause"]
+        assert backend._last_winner_session is second
+
+        # 2. Cached session raises on get_playback_info -> falls back to third
+        third = _FakeSession("msedge.exe", _FakeStatus.PLAYING, "Clip 3", "Channel 3")
+        second.info_error = RuntimeError("session closed")
+        manager.sessions = [third]
+        assert await backend.next() is True
+        assert third.calls == ["next"]
+        assert backend._last_winner_session is third
+
+        # 3. Cached session returns False -> falls back to fourth
+        fourth = _FakeSession("MusicBee.exe", _FakeStatus.PLAYING, "Track 4", "Band 4")
+        third.cmd_result = False
+        manager.sessions = [fourth]
+        assert await backend.previous() is True
+        assert third.calls == ["next", "previous"]
+        assert fourth.calls == ["previous"]
+        assert backend._last_winner_session is fourth
+
+        # 4. Cached session fails AND fallback selects the SAME session -> must NOT invoke twice
+        fourth.cmd_error = RuntimeError("seek unsupported")
+        manager.sessions = [fourth]
+        assert await backend.seek(12_000) is False
+        assert fourth.calls == ["previous", f"seek:{12_000 * 10_000}"]
+
+    asyncio.run(_run())
+
+
 def test_state_payload_lists_sources_only_when_there_is_a_choice():
     from dataclasses import replace
 
