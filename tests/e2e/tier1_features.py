@@ -27,7 +27,6 @@ from helpers import (
     adapter_default_config_path,
     adapter_disable_mdns,
     adapter_discover_tablet,
-    adapter_fetch_artwork,
     adapter_get_backend,
     adapter_load_config,
     adapter_process_artwork,
