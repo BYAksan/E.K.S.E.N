@@ -2,6 +2,9 @@
 
 Numaralar 2026-12-28'de geriye dönük verildi; ara sürümler ayrı ayrı dağıtılmadı.
 
+## 3.1.1 (2027-01-01)
+- Bildirimlerde Tümü, Homelab ve Teams/Mail yeniden başlığın yanında.
+
 ## 3.1.0 (2027-01-01)
 - Stitch Loop PR 33–62 birleştirildi.
 - **Bilgisayar bağlantısı değişti (proto v3):** eşleşme anahtarı artık ağdan açık gitmiyor, iki taraf da birbirini doğruluyor, komutlar imzalı. Eşleşmeler korunur; her bilgisayardaki program tabletin sayfasından yeniden kurulmalı, eski program bağlanamaz.

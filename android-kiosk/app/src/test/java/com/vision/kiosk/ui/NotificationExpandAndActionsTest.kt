@@ -165,22 +165,12 @@ class NotificationExpandAndActionsTest {
     // ---------- Layout XML structure verification ----------
 
     @Test
-    fun infoPanelNotificationsHeader_usesTwoVerticalRowsWithFullWidth48dpFilterChips() {
+    fun infoPanelNotificationsHeader_keeps48dpFilterChipsBesideTheTitle() {
         val root = parseXml("layout/layout_info_panel.xml")
         val byId = allElements(root).associateBy { viewId(it) }
 
-        val header = byId["notificationsHeader"] ?: error("notificationsHeader missing")
-        assertEquals("vertical", header.getAttributeNS(ANDROID_NS, "orientation"))
-
-        val titleRow = byId["notificationsTitleRow"] ?: error("notificationsTitleRow missing")
         val filterRow = byId["notifFilterRow"] ?: error("notifFilterRow missing")
-        assertEquals(header, titleRow.parentNode)
-        assertEquals(header, filterRow.parentNode)
-        assertEquals("match_parent", filterRow.getAttributeNS(ANDROID_NS, "layout_width"))
-
-        for (badgeId in listOf("notificationsTitle", "notificationsCountBadge", "notificationsCriticalBadge")) {
-            assertEquals(titleRow, byId[badgeId]?.parentNode)
-        }
+        assertEquals(byId["notificationsTitle"]?.parentNode, filterRow.parentNode)
         for (chipId in listOf("btnNotifFilterAll", "btnNotifFilterHomelab", "btnNotifFilterWork")) {
             val chip = byId[chipId] ?: error("$chipId missing")
             assertEquals(filterRow, chip.parentNode)
